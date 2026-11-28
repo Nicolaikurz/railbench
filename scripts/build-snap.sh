@@ -5,15 +5,36 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PROJECT_ROOT"
 source "$SCRIPT_DIR/release-cleanup.sh"
+ensure_user_bin_paths
 
-HOST_ARCH="$(uname -m)"
-DEFAULT_TARGET="x64"
-if [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
-    DEFAULT_TARGET="arm64"
-fi
-
-TARGET="${1:-$DEFAULT_TARGET}"
+HOST_ARCH="$(normalize_linux_arch "$(uname -m)")"
 VERSION="$(resolve_railbench_version "$PROJECT_ROOT")"
+
+RAW_TARGET="${1:-}"
+if [ -z "$RAW_TARGET" ]; then
+    CROSS_ARCH="aarch64"
+    HOST_SHORT="x64"
+    if [ "$HOST_ARCH" = "aarch64" ]; then
+        CROSS_ARCH="x86_64"
+        HOST_SHORT="arm64"
+    fi
+    if has_linux_cross_compiler "$CROSS_ARCH"; then
+        TARGET="all"
+    else
+        TARGET="$HOST_SHORT"
+        NOTE_CROSS=1
+    fi
+else
+    case "$RAW_TARGET" in
+        x64|amd64|x86_64) TARGET="x64" ;;
+        arm64|aarch64|arm) TARGET="arm64" ;;
+        all) TARGET="all" ;;
+        *)
+            echo "Unknown architecture: $RAW_TARGET (choose x64, arm64, or all)"
+            exit 1
+            ;;
+    esac
+fi
 
 if ! command -v snapcraft &> /dev/null; then
     echo "⚠️  snapcraft CLI is required to build Snap packages."
@@ -21,10 +42,34 @@ if ! command -v snapcraft &> /dev/null; then
     exit 1
 fi
 
+check_snap_arch_prereqs() {
+    local LINUX_ARCH="$1"
+    if ! has_linux_cross_compiler "$LINUX_ARCH"; then
+        print_linux_cross_compile_help "${LINUX_ARCH}-unknown-linux-gnu" "$LINUX_ARCH"
+        exit 1
+    fi
+}
+
+case "$TARGET" in
+    x64) check_snap_arch_prereqs "x86_64" ;;
+    arm64) check_snap_arch_prereqs "aarch64" ;;
+    all)
+        check_snap_arch_prereqs "x86_64"
+        check_snap_arch_prereqs "aarch64"
+        ;;
+esac
+
 echo "=== Building Native Rust Snap Package (RAILbench v${VERSION}) ==="
 echo "Target Architecture: $TARGET"
+if [ "${NOTE_CROSS:-0}" -eq 1 ]; then
+    echo "• Defaulting to host architecture ($TARGET); install a Linux cross-compiler for 'all'."
+fi
 
-archive_old_binaries "$PROJECT_ROOT/release" "*.snap"
+case "$TARGET" in
+    x64) archive_old_binaries "$PROJECT_ROOT/release" "*_amd64.snap" ;;
+    arm64) archive_old_binaries "$PROJECT_ROOT/release" "*_arm64.snap" ;;
+    all) archive_old_binaries "$PROJECT_ROOT/release" "*.snap" ;;
+esac
 
 build_snap_arch() {
     local ARCH_LABEL="$1"     # amd64 | arm64
@@ -33,12 +78,13 @@ build_snap_arch() {
 
     echo ""
     echo "• Compiling Rust release binary ($RUST_TARGET)..."
-    cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
+    compile_linux_rust_binary "$PROJECT_ROOT" "$RUST_TARGET" "$ARCH_LABEL"
 
     rm -rf "$STAGE_DIR" "$PROJECT_ROOT/snap"
     mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/share/applications" "$STAGE_DIR/share/icons/hicolor/512x512/apps" "$PROJECT_ROOT/snap"
     cp "$PROJECT_ROOT/rust/target/$RUST_TARGET/release/railbench-app" "$STAGE_DIR/bin/railbench"
     chmod +x "$STAGE_DIR/bin/railbench"
+    strip_linux_binary "$STAGE_DIR/bin/railbench" "$ARCH_LABEL"
     [ -f "$PROJECT_ROOT/build/icon.png" ] && cp "$PROJECT_ROOT/build/icon.png" "$STAGE_DIR/share/icons/hicolor/512x512/apps/railbench.png"
 
     cat > "$PROJECT_ROOT/snap/snapcraft.yaml" <<EOF
@@ -51,6 +97,8 @@ description: |
   terrain editor, train cab simulator, and electrical traction voltage simulator.
 grade: stable
 confinement: strict
+platforms:
+  ${ARCH_LABEL}:
 
 apps:
   railbench:

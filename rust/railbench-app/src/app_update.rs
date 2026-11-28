@@ -100,7 +100,9 @@ impl eframe::App for RailbenchApp {
             }
         }
 
-        if let Some(incoming) = self.collab.poll() {
+        if let Some(mut incoming) = self.collab.poll() {
+            let min_next_seq = railbench_core::snapping::deduplicate_layout_piece_ids(&mut incoming);
+            self.next_piece_seq = self.next_piece_seq.max(min_next_seq);
             self.layout = incoming;
             self.layout_version = self.layout_version.wrapping_add(1);
             if let Some(by) = self.collab.last_remote_update_by.take() {

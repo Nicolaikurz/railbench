@@ -548,7 +548,10 @@ mod pipeline;
 mod callback;
 
 use pipeline::*;
-pub use callback::{init_wgpu_3d_resources, release_wgpu_3d_resources};
-pub(super) use callback::Viewport3DCallback;
+pub use callback::{
+    init_wgpu_3d_resources, is_wgpu_renderer_active, release_wgpu_3d_resources,
+    set_wgpu_renderer_active,
+};
+pub(super) use callback::{paint_glow_fallback_notice, Viewport3DCallback};
 #[cfg(test)]
 pub(super) use callback::{should_render_shadow_map, VEHICLE_SHADOW_MIN_INTERVAL_MS};

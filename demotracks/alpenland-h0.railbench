@@ -3197,12 +3197,20 @@
         {
           "x": -73.61644943911563,
           "y": 1.5612064160781074,
-          "angle": 90.0
+          "angle": 90.0,
+          "connectedTo": {
+            "pieceId": "piece-24",
+            "connectorIndex": 1
+          }
         },
         {
           "x": -25.385594801513605,
           "y": -178.4387935839219,
-          "angle": 300.0
+          "angle": 300.0,
+          "connectedTo": {
+            "pieceId": "piece-6",
+            "connectorIndex": 0
+          }
         }
       ],
       "hasCatenary": true,
@@ -3220,7 +3228,11 @@
         {
           "x": -25.385594801513605,
           "y": -178.4387935839219,
-          "angle": 120.0
+          "angle": 120.0,
+          "connectedTo": {
+            "pieceId": "piece-5",
+            "connectorIndex": 1
+          }
         },
         {
           "x": 106.38355056088426,
@@ -3677,7 +3689,11 @@
         {
           "x": -73.61644943911563,
           "y": 1.5612064160781074,
-          "angle": 270.0
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "piece-5",
+            "connectorIndex": 0
+          }
         }
       ],
       "hasCatenary": true,
@@ -3759,7 +3775,7 @@
           "y": 467.05916309782805,
           "angle": 271.20000000000005,
           "connectedTo": {
-            "pieceId": "piece-5",
+            "pieceId": "piece-27",
             "connectorIndex": 0
           }
         },
@@ -3772,7 +3788,7 @@
       "layerId": "layer-1"
     },
     {
-      "id": "piece-5",
+      "id": "piece-27",
       "catalogId": "ST-S200",
       "transform": {
         "x": 483.1502417441951,

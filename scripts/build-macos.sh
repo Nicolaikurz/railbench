@@ -6,6 +6,15 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PROJECT_ROOT"
 source "$SCRIPT_DIR/release-cleanup.sh"
 
+for _bin_dir in "$HOME/.cargo/bin" "$HOME/.local/bin"; do
+    if [ -d "$_bin_dir" ]; then
+        case ":$PATH:" in
+            *":$_bin_dir:"*) ;;
+            *) export PATH="$_bin_dir:$PATH" ;;
+        esac
+    fi
+done
+
 # Usage:
 #   ./scripts/build-macos.sh [x64|arm64|universal|all] [dmg|zip|both]
 ARG1="${1:-all}"
@@ -68,20 +77,148 @@ case "$ARCH" in
         ;;
 esac
 
+ensure_rust_target() {
+    local TGT="$1"
+    if [ "$TGT" = "universal2-apple-darwin" ]; then
+        ensure_rust_target "x86_64-apple-darwin"
+        ensure_rust_target "aarch64-apple-darwin"
+        return 0
+    fi
+    if command -v rustup &> /dev/null && ! rustup target list --installed | grep -qx "$TGT"; then
+        echo "• Installing Rust target $TGT via rustup..."
+        rustup target add "$TGT"
+    fi
+}
+
+find_macos_sdk() {
+    if [ -n "${SDKROOT:-}" ] && [ -d "$SDKROOT/System/Library/Frameworks" ]; then
+        echo "$SDKROOT"
+        return 0
+    fi
+
+    local -a search_dirs=(
+        "$HOME/macos-sdk"
+        "$HOME/.local/share/macos-sdk"
+        "$HOME/.cache/macos-sdk"
+        "$PROJECT_ROOT/sdk"
+        "/opt/osxcross/target/SDK"
+        "/usr/local/osxcross/target/SDK"
+    )
+    local -a candidates=()
+    local dir sdk
+    for dir in "${search_dirs[@]}"; do
+        [ -d "$dir" ] || continue
+        for sdk in "$dir"/MacOSX*.sdk; do
+            if [ -d "$sdk/System/Library/Frameworks" ]; then
+                candidates+=("$sdk")
+            fi
+        done
+    done
+
+    if [ "${#candidates[@]}" -eq 0 ]; then
+        return 0
+    fi
+
+    printf '%s\n' "${candidates[@]}" | sort -V | tail -n 1
+}
+
+print_linux_macos_sdk_help() {
+    echo "Linking macOS GUI frameworks (AppKit, Metal, CoreGraphics, Foundation, libobjc) from Linux"
+    echo "requires an extracted MacOSX*.sdk directory containing System/Library/Frameworks."
+    echo ""
+    echo "Setup on Linux:"
+    echo "  1. Extract Xcode's MacOSX.sdk or an archived MacOSX*.sdk.tar.xz into ~/macos-sdk/ (auto-detected):"
+    echo "       mkdir -p ~/macos-sdk && tar -xf MacOSX*.sdk.tar.xz -C ~/macos-sdk"
+    echo "     Or export an existing SDK location explicitly:"
+    echo "       export SDKROOT=/path/to/MacOSX.sdk"
+    echo "  2. Install target toolchains (if not already present):"
+    echo "       cargo install cargo-zigbuild"
+    echo "       rustup target add x86_64-apple-darwin aarch64-apple-darwin"
+    echo ""
+    echo "Alternative (when no MacOSX.sdk is extracted locally):"
+    echo "  Build natively on macOS or via GitHub Actions (runs-on: macos-latest)."
+}
+
+preflight_cross_compile() {
+    if ! command -v cargo-zigbuild &> /dev/null || ! command -v zig &> /dev/null; then
+        echo "⚠️  Building macOS binaries from Linux requires 'cargo-zigbuild' + 'zig' (or run natively on macOS)."
+        echo ""
+        print_linux_macos_sdk_help
+        exit 1
+    fi
+
+    if [ -n "${SDKROOT:-}" ] && [ ! -d "$SDKROOT/System/Library/Frameworks" ]; then
+        echo "⚠️  SDKROOT is set to '$SDKROOT', which does not contain System/Library/Frameworks."
+        echo ""
+        print_linux_macos_sdk_help
+        exit 1
+    fi
+
+    local MACOS_SDK
+    MACOS_SDK="$(find_macos_sdk)"
+    if [ -z "$MACOS_SDK" ]; then
+        echo "⚠️  No macOS SDK (MacOSX*.sdk) found for Linux cross-compilation."
+        echo ""
+        print_linux_macos_sdk_help
+        exit 1
+    fi
+
+    export SDKROOT="$MACOS_SDK"
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+    echo "• Using macOS SDK: $SDKROOT (MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET)"
+}
+
 compile_darwin_binary() {
     local RUST_TARGET="$1"
     if [ "$IS_MACOS" = true ]; then
+        export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+        ensure_rust_target "$RUST_TARGET"
         cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
-    elif command -v cargo-zigbuild &> /dev/null; then
-        cargo zigbuild --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
     else
-        echo "⚠️  Building macOS binaries from Linux requires 'cargo-zigbuild' + 'zig' (or run natively on macOS)."
-        echo ""
-        echo "Install:"
-        echo "  cargo install cargo-zigbuild"
-        echo "  rustup target add $RUST_TARGET"
+        if [ -z "${SDKROOT:-}" ] || [ ! -d "$SDKROOT/System/Library/Frameworks" ]; then
+            preflight_cross_compile
+        fi
+        export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+        ensure_rust_target "$RUST_TARGET"
+        cargo zigbuild --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
+    fi
+}
+
+bundle_app_icon() {
+    local RESOURCES_DIR="$1"
+    local STAGE_DIR="$2"
+
+    if [ -f "$PROJECT_ROOT/build/icon.icns" ]; then
+        cp "$PROJECT_ROOT/build/icon.icns" "$RESOURCES_DIR/icon.icns"
+        return 0
+    fi
+
+    if [ ! -f "$PROJECT_ROOT/build/icon.png" ]; then
         return 1
     fi
+
+    if [ "$IS_MACOS" = true ] && command -v sips &> /dev/null && command -v iconutil &> /dev/null; then
+        local ICONSET_DIR="$STAGE_DIR/icon.iconset"
+        mkdir -p "$ICONSET_DIR"
+        sips -z 16 16     "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_16x16.png"      > /dev/null
+        sips -z 32 32     "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_16x16@2x.png"   > /dev/null
+        sips -z 32 32     "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_32x32.png"      > /dev/null
+        sips -z 64 64     "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_32x32@2x.png"   > /dev/null
+        sips -z 128 128   "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_128x128.png"    > /dev/null
+        sips -z 256 256   "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_128x128@2x.png" > /dev/null
+        sips -z 256 256   "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_256x256.png"    > /dev/null
+        sips -z 512 512   "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_256x256@2x.png" > /dev/null
+        sips -z 512 512   "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_512x512.png"    > /dev/null
+        sips -z 1024 1024 "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_512x512@2x.png" > /dev/null
+        iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/icon.icns"
+        return 0
+    elif command -v png2icns &> /dev/null; then
+        png2icns "$RESOURCES_DIR/icon.icns" "$PROJECT_ROOT/build/icon.png" > /dev/null
+        return 0
+    fi
+
+    echo "⚠️  build/icon.icns not found (and no converter available); app bundle will use generic icon."
+    return 1
 }
 
 sign_app_bundle() {
@@ -121,14 +258,25 @@ create_app_bundle() {
         compile_darwin_binary "aarch64-apple-darwin"
         cp "$PROJECT_ROOT/rust/target/aarch64-apple-darwin/release/railbench-app" "$BIN_DEST"
     else
-        compile_darwin_binary "x86_64-apple-darwin"
-        compile_darwin_binary "aarch64-apple-darwin"
-        lipo -create \
-            "$PROJECT_ROOT/rust/target/x86_64-apple-darwin/release/railbench-app" \
-            "$PROJECT_ROOT/rust/target/aarch64-apple-darwin/release/railbench-app" \
-            -output "$BIN_DEST"
+        if [ "$IS_MACOS" = false ]; then
+            compile_darwin_binary "universal2-apple-darwin"
+            cp "$PROJECT_ROOT/rust/target/universal2-apple-darwin/release/railbench-app" "$BIN_DEST"
+        else
+            compile_darwin_binary "x86_64-apple-darwin"
+            compile_darwin_binary "aarch64-apple-darwin"
+            lipo -create \
+                "$PROJECT_ROOT/rust/target/x86_64-apple-darwin/release/railbench-app" \
+                "$PROJECT_ROOT/rust/target/aarch64-apple-darwin/release/railbench-app" \
+                -output "$BIN_DEST"
+        fi
     fi
     chmod +x "$BIN_DEST"
+
+    local ICON_PLIST_ENTRY=""
+    if bundle_app_icon "$APP_BUNDLE/Contents/Resources" "$STAGE_DIR"; then
+        ICON_PLIST_ENTRY="    <key>CFBundleIconFile</key>
+    <string>icon</string>"
+    fi
 
     cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -139,7 +287,8 @@ create_app_bundle() {
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>railbench</string>
-    <key>CFBundleIdentifier</key>
+${ICON_PLIST_ENTRY:+${ICON_PLIST_ENTRY}
+}    <key>CFBundleIdentifier</key>
     <string>io.github.Nicolaikurz.railbench</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
@@ -158,10 +307,6 @@ create_app_bundle() {
 </dict>
 </plist>
 EOF
-
-    if [ -f "$PROJECT_ROOT/build/icon.png" ]; then
-        cp "$PROJECT_ROOT/build/icon.png" "$APP_BUNDLE/Contents/Resources/icon.png"
-    fi
 
     sign_app_bundle "$APP_BUNDLE"
 
@@ -209,6 +354,10 @@ EOF
 
     rm -rf "$STAGE_DIR"
 }
+
+if [ "$IS_MACOS" = false ]; then
+    preflight_cross_compile
+fi
 
 [ "$WANT_DMG" = true ] && archive_old_binaries "$PROJECT_ROOT/release" "*-mac-*.dmg"
 [ "$WANT_ZIP" = true ] && archive_old_binaries "$PROJECT_ROOT/release" "*-mac-*.zip"

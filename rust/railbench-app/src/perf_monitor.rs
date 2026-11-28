@@ -33,6 +33,14 @@ impl Default for GpuAdapterMeta {
 impl GpuAdapterMeta {
     pub fn from_creation_context(cc: &eframe::CreationContext<'_>) -> Self {
         let Some(rs) = &cc.wgpu_render_state else {
+            if cc.gl.is_some() {
+                return Self {
+                    name: "OpenGL (glow fallback)".into(),
+                    backend: "OpenGL".into(),
+                    device_type: "Fallback".into(),
+                    driver: String::new(),
+                };
+            }
             return Self::default();
         };
         let info = rs.adapter.get_info();

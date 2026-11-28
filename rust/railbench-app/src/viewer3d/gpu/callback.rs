@@ -1,4 +1,43 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::*;
+
+static WGPU_RENDERER_ACTIVE: AtomicBool = AtomicBool::new(true);
+
+pub fn set_wgpu_renderer_active(active: bool) {
+    WGPU_RENDERER_ACTIVE.store(active, Ordering::Relaxed);
+}
+
+pub fn is_wgpu_renderer_active() -> bool {
+    WGPU_RENDERER_ACTIVE.load(Ordering::Relaxed)
+}
+
+pub(in crate::viewer3d) fn paint_glow_fallback_notice(
+    painter: &egui::Painter,
+    rect: Rect,
+    clear_color: [f64; 3],
+    is_de: bool,
+) {
+    let to_u8 = |v: f64| -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 };
+    let bg = Color32::from_rgb(
+        to_u8(clear_color[0]),
+        to_u8(clear_color[1]),
+        to_u8(clear_color[2]),
+    );
+    painter.rect_filled(rect, 0.0, bg);
+    let msg = if is_de {
+        "OpenGL (glow) Fallback aktiv — 3D-Hardware-Ansicht benötigt einen wgpu/Metal/Vulkan GPU-Adapter"
+    } else {
+        "OpenGL (glow) fallback active — 3D hardware view requires a wgpu/Metal/Vulkan GPU adapter"
+    };
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        msg,
+        egui::FontId::proportional(13.0),
+        Color32::from_rgb(226, 232, 240),
+    );
+}
 
 pub(in crate::viewer3d) const VEHICLE_SHADOW_MIN_INTERVAL_MS: u64 = 120;
 
@@ -224,6 +263,8 @@ impl egui_wgpu::CallbackTrait for Viewport3DCallback {
 }
 
 pub fn init_wgpu_3d_resources(cc: &eframe::CreationContext<'_>, surface_msaa_samples: u32) {
+    let has_wgpu = cc.wgpu_render_state.is_some();
+    set_wgpu_renderer_active(has_wgpu);
     if let Some(render_state) = &cc.wgpu_render_state {
         let mut res = render_state.renderer.write();
         let state = Gpu3DState::new(

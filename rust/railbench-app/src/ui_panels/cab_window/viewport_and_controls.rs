@@ -86,20 +86,47 @@ impl CabCameraSmoother {
             .clamp(0.001, 0.05);
         self.last_update = Some(now);
 
-        let (k_pos, k_ang) = match mode {
-            CabCameraMode::Cab => (26.0_f32, 16.0_f32),
-            CabCameraMode::Roof => (22.0_f32, 14.0_f32),
-            CabCameraMode::Chase => (14.0_f32, 10.0_f32),
+        let k_ang = match mode {
+            CabCameraMode::Cab => {
+                // Keep horizontal XZ locked to the loco pose so max-speed motion never lags the eye back into cab geometry.
+                self.eye[0] = raw_eye[0];
+                self.eye[2] = raw_eye[2];
+                let alpha_y = 1.0 - (-dt * 26.0_f32).exp();
+                self.eye[1] = (self.eye[1] + (raw_eye[1] - self.eye[1]) * alpha_y)
+                    .clamp(raw_eye[1] - 0.35, raw_eye[1] + 2.0);
+                let alpha_ang = 1.0 - (-dt * 24.0_f32).exp();
+                let new_yaw = self.yaw_rad + wrap_angle_pi(raw_yaw - self.yaw_rad) * alpha_ang;
+                let yaw_err = wrap_angle_pi(new_yaw - raw_yaw).clamp(-0.05, 0.05);
+                self.yaw_rad = (raw_yaw + yaw_err).rem_euclid(std::f32::consts::TAU);
+                let new_pitch = self.pitch_rad + (raw_pitch - self.pitch_rad) * alpha_ang;
+                self.pitch_rad = raw_pitch + (new_pitch - raw_pitch).clamp(-0.04, 0.04);
+                return (self.eye, self.yaw_rad, self.pitch_rad);
+            }
+            CabCameraMode::Roof => {
+                let alpha_pos = 1.0 - (-dt * 22.0_f32).exp();
+                for i in 0..3 {
+                    self.eye[i] += (raw_eye[i] - self.eye[i]) * alpha_pos;
+                }
+                let dx = self.eye[0] - raw_eye[0];
+                let dz = self.eye[2] - raw_eye[2];
+                let xz_dist = dx.hypot(dz);
+                if xz_dist > 2.5 {
+                    let s = 2.5 / xz_dist;
+                    self.eye[0] = raw_eye[0] + dx * s;
+                    self.eye[2] = raw_eye[2] + dz * s;
+                }
+                14.0_f32
+            }
+            CabCameraMode::Chase => {
+                let alpha_pos = 1.0 - (-dt * 14.0_f32).exp();
+                for i in 0..3 {
+                    self.eye[i] += (raw_eye[i] - self.eye[i]) * alpha_pos;
+                }
+                10.0_f32
+            }
         };
-        let alpha_pos = 1.0 - (-dt * k_pos).exp();
         let alpha_ang = 1.0 - (-dt * k_ang).exp();
-
-        for i in 0..3 {
-            self.eye[i] += (raw_eye[i] - self.eye[i]) * alpha_pos;
-        }
-        let yaw_delta = (raw_yaw - self.yaw_rad + std::f32::consts::PI)
-            .rem_euclid(std::f32::consts::TAU)
-            - std::f32::consts::PI;
+        let yaw_delta = wrap_angle_pi(raw_yaw - self.yaw_rad);
         self.yaw_rad = (self.yaw_rad + yaw_delta * alpha_ang).rem_euclid(std::f32::consts::TAU);
         self.pitch_rad += (raw_pitch - self.pitch_rad) * alpha_ang;
 
@@ -107,26 +134,30 @@ impl CabCameraSmoother {
     }
 }
 
+fn wrap_angle_pi(angle: f32) -> f32 {
+    (angle + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
 /// Returns `(fwd_frac, height_frac, side_frac, default_pitch_rad)` for `CabCameraMode::Cab`
 /// so each locomotive looks over its authentic hood/boiler without clipping into cab walls.
 pub(crate) fn cab_camera_offsets(kind: VehicleKind, driving_back: bool) -> (f32, f32, f32, f32) {
     match kind {
-        VehicleKind::Br243 => (0.505, 0.78, 0.0, -0.05),
+        VehicleKind::Br243 => (0.515, 0.78, 0.0, -0.05),
         VehicleKind::Br96Mallet => {
             if driving_back {
-                (0.395, 0.88, 0.0, -0.05)
+                (0.410, 0.88, 0.0, -0.05)
             } else {
-                (-0.214, 0.90, 0.34, -0.04)
+                (-0.202, 0.90, 0.34, -0.04)
             }
         }
         VehicleKind::V60Diesel => {
             if driving_back {
-                (0.190, 0.89, 0.14, -0.05)
+                (0.215, 0.89, 0.14, -0.05)
             } else {
-                (0.068, 0.89, 0.14, -0.05)
+                (0.095, 0.89, 0.14, -0.05)
             }
         }
-        _ => (0.495, 0.80, 0.0, -0.04),
+        _ => (0.515, 0.80, 0.0, -0.04),
     }
 }
 
@@ -158,10 +189,15 @@ pub(super) fn draw_active_cab_viewport(
         crate::vehicle_sim::ROAD_TOP_Y_MM as f32
     };
 
+    let (base_x, base_y, base_z, pose_hdg_deg, pose_pitch_rad) = if let Some(p) = pose {
+        (p.x, p.y, p.z, p.heading_deg, p.pitch_rad)
+    } else {
+        (v.world_x, v.world_y, v.world_z, v.heading_deg, v.pitch_rad)
+    };
     let driving_back = v.velocity_mm_s < -1.0 || (v.velocity_mm_s.abs() <= 1.0 && v.reverse);
     let fwd_sign = if driving_back { -1.0_f32 } else { 1.0_f32 };
-    let yaw_rad = (v.heading_deg as f32).to_radians();
-    let pitch_rad = v.pitch_rad as f32;
+    let yaw_rad = (pose_hdg_deg as f32).to_radians();
+    let pitch_rad = pose_pitch_rad as f32;
     let cp = pitch_rad.cos();
     let sp = pitch_rad.sin();
     let fx = yaw_rad.cos() * cp * fwd_sign;
@@ -171,7 +207,7 @@ pub(super) fn draw_active_cab_viewport(
     let rx = -yaw_rad.sin() * fwd_sign;
     let rz = yaw_rad.cos() * fwd_sign;
 
-    let base = [v.world_x as f32, v.world_z as f32 + y_off, v.world_y as f32];
+    let base = [base_x as f32, base_z as f32 + y_off, base_y as f32];
     let (raw_eye, look_dist, fov_deg, default_pitch) = match app.cab_camera_mode {
         CabCameraMode::Cab => {
             let (fwd_frac, height_frac, side_frac, cab_pitch) =

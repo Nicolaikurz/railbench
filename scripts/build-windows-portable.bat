@@ -2,8 +2,19 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0\.."
 
-set "ARCH=%~1"
-if "%ARCH%"=="" set "ARCH=x64"
+set "RAW_ARCH=%~1"
+if "%RAW_ARCH%"=="" set "RAW_ARCH=all"
+set "ARCH="
+if /i "%RAW_ARCH%"=="x64" set "ARCH=x64"
+if /i "%RAW_ARCH%"=="x86_64" set "ARCH=x64"
+if /i "%RAW_ARCH%"=="arm64" set "ARCH=arm64"
+if /i "%RAW_ARCH%"=="aarch64" set "ARCH=arm64"
+if /i "%RAW_ARCH%"=="arm" set "ARCH=arm64"
+if /i "%RAW_ARCH%"=="all" set "ARCH=all"
+if "%ARCH%"=="" (
+    echo [ERROR] Unknown architecture: %RAW_ARCH% ^(choose x64, arm64, or all^)
+    exit /b 1
+)
 
 set "PKG_PATCH=1"
 for /f "tokens=3 delims=." %%p in ('powershell -NoProfile -Command "(Select-String -Path 'rust\Cargo.toml' -Pattern '^\s*version\s*=\s*\"([^\"]+)\"').Matches.Groups[1].Value"') do set "PKG_PATCH=%%p"
@@ -15,7 +26,14 @@ echo Application        : railbench v%APP_VERSION%
 echo Target Architecture: %ARCH%
 
 if not exist "release\old" mkdir "release\old"
-for %%f in (release\*-win-*.zip release\*-portable-*.exe) do (
+if /i "%ARCH%"=="x64" (
+    set "ARCHIVE_GLOBS=release\*-win-x64.zip release\*-portable-x64*.exe"
+) else if /i "%ARCH%"=="arm64" (
+    set "ARCHIVE_GLOBS=release\*-win-arm64.zip release\*-portable-arm64*.exe"
+) else (
+    set "ARCHIVE_GLOBS=release\*-win-*.zip release\*-portable-*.exe"
+)
+for %%f in (%ARCHIVE_GLOBS%) do (
     if exist "%%f" (
         echo * Archiving old binary -^> release\old\%%~nxf
         move /y "%%f" "release\old\%%~nxf" >nul
@@ -30,9 +48,6 @@ if /i "%ARCH%"=="x64" (
     call :package_target x64 x86_64-pc-windows-msvc
     if !errorlevel! neq 0 exit /b !errorlevel!
     call :package_target arm64 aarch64-pc-windows-msvc
-) else (
-    echo [ERROR] Unknown architecture: %ARCH% ^(choose x64, arm64, or all^)
-    exit /b 1
 )
 
 if %errorlevel% neq 0 exit /b %errorlevel%
@@ -56,6 +71,10 @@ set "EXE_SRC=rust\target\%RUST_TARGET%\release\railbench-app.exe"
 
 echo.
 echo * Compiling Rust release binary (%RUST_TARGET%)...
+where rustup >nul 2>nul
+if %errorlevel% equ 0 (
+    call rustup target add %RUST_TARGET% >nul 2>nul
+)
 call cargo build --release --manifest-path rust\Cargo.toml -p railbench-app --target %RUST_TARGET%
 if %errorlevel% neq 0 (
     echo [ERROR] cargo build failed for %RUST_TARGET%!

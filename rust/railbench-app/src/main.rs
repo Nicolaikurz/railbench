@@ -546,16 +546,6 @@ fn main() -> eframe::Result<()> {
     let saved_cfg = AppSettings::load_from_disk();
     let win_w = saved_cfg.window_width.unwrap_or(1360.0).max(800.0);
     let win_h = saved_cfg.window_height.unwrap_or(860.0).max(600.0);
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title(version::full_app_title())
-        .with_inner_size([win_w, win_h])
-        .with_decorations(false)
-        .with_resizable(true);
-    if saved_cfg.window_maximized {
-        viewport = viewport.with_maximized(true);
-    } else if let (Some(wx), Some(wy)) = (saved_cfg.window_x, saved_cfg.window_y) {
-        viewport = viewport.with_position([wx, wy]);
-    }
 
     // Parse optional CLI file path, CLI flags & env vars (including Electron-compatible aliases)
     let args: Vec<String> = std::env::args().collect();
@@ -578,27 +568,54 @@ fn main() -> eframe::Result<()> {
         .or_else(|| std::env::var("RAILBENCH_CONNECT").ok());
     let cli_file_path = cli.file_path;
 
-    let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
-    if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = wgpu_options.wgpu_setup {
-        create_new.power_preference = if saved_cfg.use_discrete_gpu {
-            eframe::egui_wgpu::wgpu::PowerPreference::HighPerformance
-        } else {
-            eframe::egui_wgpu::wgpu::PowerPreference::LowPower
-        };
-    }
+    let build_options = |renderer: eframe::Renderer| -> eframe::NativeOptions {
+        let mut viewport = egui::ViewportBuilder::default()
+            .with_title(version::full_app_title())
+            .with_inner_size([win_w, win_h])
+            .with_decorations(false)
+            .with_resizable(true);
+        if saved_cfg.window_maximized {
+            viewport = viewport.with_maximized(true);
+        } else if let (Some(wx), Some(wy)) = (saved_cfg.window_x, saved_cfg.window_y) {
+            viewport = viewport.with_position([wx, wy]);
+        }
 
-    let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Wgpu,
-        multisampling: viewer3d::WINDOW_MSAA_SAMPLES as u16,
-        wgpu_options,
-        viewport,
-        ..Default::default()
+        let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = wgpu_options.wgpu_setup
+        {
+            create_new.power_preference = if saved_cfg.use_discrete_gpu {
+                eframe::egui_wgpu::wgpu::PowerPreference::HighPerformance
+            } else {
+                eframe::egui_wgpu::wgpu::PowerPreference::LowPower
+            };
+        }
+
+        let multisampling = if renderer == eframe::Renderer::Wgpu {
+            viewer3d::WINDOW_MSAA_SAMPLES as u16
+        } else {
+            0
+        };
+
+        eframe::NativeOptions {
+            renderer,
+            multisampling,
+            wgpu_options,
+            viewport,
+            ..Default::default()
+        }
     };
-    eframe::run_native(
-        "RAILbench",
-        options,
+
+    let build_creator = || -> eframe::AppCreator<'static> {
+        let cli_file_path = cli_file_path.clone();
+        let cli_password = cli_password.clone();
+        let cli_room = cli_room.clone();
+        let cli_connect = cli_connect.clone();
         Box::new(move |cc| {
-            init_wgpu_3d_resources(cc, viewer3d::WINDOW_MSAA_SAMPLES);
+            let has_wgpu = cc.wgpu_render_state.is_some();
+            viewer3d::set_wgpu_renderer_active(has_wgpu);
+            if has_wgpu {
+                init_wgpu_3d_resources(cc, viewer3d::WINDOW_MSAA_SAMPLES);
+            }
             let mut app = RailbenchApp::from_saved_settings();
             app.perf_monitor.set_gpu_from_creation_context(cc);
             if let Some(ref fpath) = cli_file_path {
@@ -628,8 +645,25 @@ fn main() -> eframe::Result<()> {
                 app.collab.connect_with_layout(Some(&initial));
             }
             Ok(Box::new(app))
-        }),
-    )
+        })
+    };
+
+    let result = eframe::run_native(
+        "RAILbench",
+        build_options(eframe::Renderer::Wgpu),
+        build_creator(),
+    );
+
+    if let Err(eframe::Error::Wgpu(_)) = result {
+        eprintln!("wgpu adapter unavailable; falling back to OpenGL (glow) renderer");
+        eframe::run_native(
+            "RAILbench",
+            build_options(eframe::Renderer::Glow),
+            build_creator(),
+        )
+    } else {
+        result
+    }
 }
 
 

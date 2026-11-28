@@ -669,3 +669,57 @@ fn paste_and_duplicate_do_not_bind_to_original_group_id() {
     assert_ne!(new_gid, orig_gid);
     assert_eq!(app.layout.pieces[4].group_id.as_deref(), Some(new_gid.as_str()));
 }
+
+#[test]
+fn open_layout_deduplicates_piece_ids_and_bumps_next_piece_seq() {
+    let mut app = make_bare_app();
+    let json = r#"{
+        "name": "DupLoadTest",
+        "scale": "H0",
+        "pieces": [
+            {
+                "id": "piece-5",
+                "catalogId": "24188",
+                "layerId": "layer-0",
+                "transform": { "x": 0.0, "y": 0.0, "rotation": 0.0 },
+                "connectors": [
+                    { "x": 0.0, "y": 0.0, "angle": 180.0 },
+                    { "x": 188.3, "y": 0.0, "angle": 0.0 }
+                ]
+            },
+            {
+                "id": "piece-40",
+                "catalogId": "24188",
+                "layerId": "layer-1",
+                "transform": { "x": 188.3, "y": 200.0, "rotation": 0.0 },
+                "connectors": [
+                    { "x": 188.3, "y": 200.0, "angle": 180.0 },
+                    { "x": 376.6, "y": 200.0, "angle": 0.0 }
+                ]
+            },
+            {
+                "id": "piece-5",
+                "catalogId": "ST-S200",
+                "layerId": "layer-1",
+                "transform": { "x": 0.0, "y": 400.0, "rotation": 0.0 },
+                "connectors": [
+                    { "x": 0.0, "y": 400.0, "angle": 180.0 },
+                    { "x": 200.0, "y": 400.0, "angle": 0.0 }
+                ]
+            }
+        ]
+    }"#;
+    app.open_layout_json_str(json, "dup-test.railbench", None);
+    let ids: Vec<&str> = app.layout.pieces.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids[0], "piece-5");
+    assert_eq!(ids[1], "piece-40");
+    assert_ne!(ids[2], "piece-5");
+    assert_ne!(ids[2], "piece-40");
+    assert!(app.next_piece_seq > 40, "expected next_piece_seq > 40, got {}", app.next_piece_seq);
+
+    let e24188 = crate::catalog::find_entry(&app.catalogs, "24188").expect("24188").clone();
+    app.place_catalog_entry(&e24188);
+    let unique: std::collections::HashSet<&str> =
+        app.layout.pieces.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(unique.len(), app.layout.pieces.len());
+}

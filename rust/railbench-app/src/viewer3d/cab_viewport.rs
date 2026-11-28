@@ -112,22 +112,26 @@ pub fn draw_cab_viewport_3d(
         low_gpu_mode,
     );
 
-    let cb = egui_wgpu::Callback::new_paint_callback(
-        rect,
-        Viewport3DCallback {
-            uniforms,
-            bundle: cached_bundle.clone(),
-            vehicles_mesh,
-            time_of_day,
-            env_mode,
-            viewport_px: [px_w, px_h],
-            clear_color: sky.clear_color,
-            is_cab_view: true,
-            shadows_enabled: !low_gpu_mode,
-            day_night_active,
-        },
-    );
-    ui.painter().add(cb);
+    if is_wgpu_renderer_active() {
+        let cb = egui_wgpu::Callback::new_paint_callback(
+            rect,
+            Viewport3DCallback {
+                uniforms,
+                bundle: cached_bundle.clone(),
+                vehicles_mesh,
+                time_of_day,
+                env_mode,
+                viewport_px: [px_w, px_h],
+                clear_color: sky.clear_color,
+                is_cab_view: true,
+                shadows_enabled: !low_gpu_mode,
+                day_night_active,
+            },
+        );
+        ui.painter().add(cb);
+    } else {
+        paint_glow_fallback_notice(&ui.painter_at(rect), rect, sky.clear_color, is_de);
+    }
 
     let painter = ui.painter_at(rect);
 

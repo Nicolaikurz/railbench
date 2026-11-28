@@ -267,6 +267,12 @@ pub(super) fn draw_cab_titlebar(
         .show(vp_ctx, |ui| {
             crate::theme::style_toolbar_ui(ui, p);
             ui.horizontal(|ui| {
+                if crate::theme::USE_MACOS_WINDOW_CHROME {
+                    if crate::theme::draw_macos_window_controls(ui, vp_ctx, p) {
+                        app.show_cab_window = false;
+                    }
+                    ui.add_space(8.0);
+                }
                 let (tr_r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
                 paint_icon(ui.painter(), tr_r, Icon::Train, p.toolbar_accent);
                 ui.add_space(2.0);
@@ -292,10 +298,12 @@ pub(super) fn draw_cab_titlebar(
                 );
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::theme::draw_os_window_controls(ui, vp_ctx, p) {
-                        app.show_cab_window = false;
+                    if !crate::theme::USE_MACOS_WINDOW_CHROME {
+                        if crate::theme::draw_os_window_controls(ui, vp_ctx, p) {
+                            app.show_cab_window = false;
+                        }
+                        ui.add_space(8.0);
                     }
-                    ui.add_space(8.0);
                     Frame::new()
                         .fill(p.toolbar_btn)
                         .corner_radius(CornerRadius::same(10))
@@ -746,7 +754,7 @@ mod tests {
         // First sample snaps immediately
         let (e0, y0, p0) = sm.update(
             "veh-1",
-            CabCameraMode::Cab,
+            CabCameraMode::Chase,
             false,
             [10.0, 20.0, 30.0],
             0.1,
@@ -760,7 +768,7 @@ mod tests {
         // Small step + wrap across 0 / 2pi moves smoothly via shortest arc (no 2pi flip)
         let (e1, y1, _) = sm.update(
             "veh-1",
-            CabCameraMode::Cab,
+            CabCameraMode::Chase,
             false,
             [20.0, 20.0, 30.0],
             std::f32::consts::TAU - 0.1,
@@ -773,7 +781,7 @@ mod tests {
         // Switching vehicle snaps immediately without lag
         let (e2, y2, _) = sm.update(
             "veh-2",
-            CabCameraMode::Cab,
+            CabCameraMode::Chase,
             false,
             [500.0, 20.0, -40.0],
             1.2,
@@ -786,7 +794,7 @@ mod tests {
         // Switching camera mode snaps immediately too
         let (e3, _, _) = sm.update(
             "veh-2",
-            CabCameraMode::Chase,
+            CabCameraMode::Cab,
             false,
             [420.0, 80.0, -40.0],
             1.2,
@@ -794,5 +802,43 @@ mod tests {
             Some(0.016),
         );
         assert_eq!(e3, [420.0, 80.0, -40.0]);
+    }
+
+    #[test]
+    fn cab_camera_never_lags_into_loco_cab_at_max_speed() {
+        let mut sm = CabCameraSmoother::default();
+        let speed_mm_s = 280.0_f32;
+        let dt = 0.033_f32;
+        let mut x = 0.0_f32;
+        for step in 0..60 {
+            x += speed_mm_s * dt;
+            let z = (step as f32 * 0.05).sin() * 20.0;
+            let raw_eye = [x, 12.0 + (step as f32 * 0.1).sin() * 0.1, z];
+            let raw_yaw = 0.3 + (step as f32 * 0.04).sin() * 0.01;
+            let raw_pitch = -0.05;
+            let (eye, yaw, pitch) = sm.update(
+                "br243",
+                CabCameraMode::Cab,
+                false,
+                raw_eye,
+                raw_yaw,
+                raw_pitch,
+                Some(dt),
+            );
+            assert!(
+                (eye[0] - raw_eye[0]).abs() < 1e-4 && (eye[2] - raw_eye[2]).abs() < 1e-4,
+                "cab camera XZ must stay locked at step {step}: smoothed={eye:?}, raw={raw_eye:?}"
+            );
+            assert!(
+                eye[1] >= raw_eye[1] - 0.35 - 1e-4 && eye[1] <= raw_eye[1] + 2.0 + 1e-4,
+                "cab camera Y must stay clamped near eye height"
+            );
+            let yaw_diff = ((yaw - raw_yaw + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI)
+                .abs();
+            assert!(yaw_diff <= 0.05 + 1e-4, "cab yaw lag exceeded clamp: {yaw_diff}");
+            assert!((pitch - raw_pitch).abs() <= 0.04 + 1e-4, "cab pitch lag exceeded clamp");
+        }
     }
 }

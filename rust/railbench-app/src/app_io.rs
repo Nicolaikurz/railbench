@@ -853,6 +853,8 @@ impl RailbenchApp {
                 if !self.is_3d_mode {
                     self.release_3d_cpu_memory();
                 }
+                let min_next_seq = railbench_core::snapping::deduplicate_layout_piece_ids(&mut loaded);
+                self.next_piece_seq = self.next_piece_seq.max(min_next_seq);
                 update_layout_connections(&mut loaded, 4.0, 35.0, 1.0);
                 crate::catalog::disconnect_cross_type_connections(&mut loaded, &self.catalogs);
                 self.push_undo();

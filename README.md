@@ -39,11 +39,11 @@ railbench-app --server --port 3000 --password mysecret --room layout1 --connect
 
 | Target / Package | Command | Output |
 |---|---|---|
-| **Native binary (current OS/arch)** | `./scripts/build-rust-native.sh` | `release/railbench-<ver>-native-<os>-<arch>` |
-| **Linux AppImage (`x64` / `arm64`)** | `./scripts/build-linux-appimage.sh x64` | `release/railbench-<ver>-x64.AppImage` |
-| **Linux Flatpak (`x64` / `arm64`)** | `./scripts/build-flatpak.sh x64` | `release/railbench-<ver>-x86_64.flatpak` |
-| **Linux Snap (`x64` / `arm64`)** | `./scripts/build-snap.sh x64` | `release/railbench_<ver>_amd64.snap` |
-| **Windows Portable ZIP (`x64` / `arm64`)** | `scripts/build-windows-portable.bat` or `./scripts/build-windows-portable.sh x64` | `release/railbench-<ver>-win-x64.zip` |
+| **Native binary (host or `x64` / `arm64` / triple)** | `./scripts/build-rust-native.sh` | `release/railbench-<ver>-native-<os>-<arch>` |
+| **Linux AppImage (`all` default, `x64` / `arm64`)** | `./scripts/build-linux-appimage.sh` | `release/railbench-<ver>-{x64,arm64}.AppImage` |
+| **Linux Flatpak (`x64` / `arm64` / `all`)** | `./scripts/build-flatpak.sh x64` | `release/railbench-<ver>-{x86_64,aarch64}.flatpak` |
+| **Linux Snap (`x64` / `arm64` / `all`)** | `./scripts/build-snap.sh` | `release/railbench_<ver>_{amd64,arm64}.snap` |
+| **Windows Portable ZIP (`all` default, `x64` / `arm64`)** | `scripts/build-windows-portable.bat` or `./scripts/build-windows-portable.sh` | `release/railbench-<ver>-win-{x64,arm64}.zip` |
 | **macOS `.dmg` & `.zip` (`arm64` / `x64` / `universal`)** | `./scripts/build-macos.sh` | `release/railbench-<ver>-mac-*.dmg` / `.zip` |
 
 See [Build & Binary Execution Guide](docs/BUILD_GUIDE.md) for prerequisites and cross-compilation details.

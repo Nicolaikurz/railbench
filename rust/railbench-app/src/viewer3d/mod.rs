@@ -747,7 +747,10 @@ mod gpu;
 #[allow(unused_imports)]
 use gpu::*;
 #[allow(unused_imports)]
-pub use gpu::{init_wgpu_3d_resources, release_wgpu_3d_resources};
+pub use gpu::{
+    init_wgpu_3d_resources, is_wgpu_renderer_active, release_wgpu_3d_resources,
+    set_wgpu_renderer_active,
+};
 mod viewport;
 #[allow(unused_imports)]
 use viewport::*;

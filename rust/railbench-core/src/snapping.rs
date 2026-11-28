@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::geometry::norm_angle_deg;
 use crate::types::{ConnectorRef, Layout, TrackPiece};
@@ -58,6 +58,7 @@ pub fn match_connectors_spatial(
         let gx = (x1 * inv_cell).floor() as i32;
         let gy = (y1 * inv_cell).floor() as i32;
 
+        let mut best: Option<(f64, i32, i32)> = None;
         for dx in -1..=1 {
             let cx = gx + dx;
             for dy in -1..=1 {
@@ -70,7 +71,8 @@ pub fn match_connectors_spatial(
                     if p2 == p1 {
                         continue;
                     }
-                    if (h1 - connectors[b2 + 3]).abs() > height_tolerance {
+                    let dh = (h1 - connectors[b2 + 3]).abs();
+                    if dh > height_tolerance {
                         continue;
                     }
                     let ddx = x1 - connectors[b2];
@@ -80,12 +82,15 @@ pub fn match_connectors_spatial(
                     }
                     let diff_a = (norm_angle_deg(a1 - connectors[b2 + 2]) - 180.0).abs();
                     if diff_a <= angle_tolerance {
-                        return (p2, connectors[b2 + 5] as i32);
+                        let score = ddx * ddx + ddy * ddy + (dh * 4.0) * (dh * 4.0);
+                        if best.is_none_or(|(bs, _, _)| score < bs) {
+                            best = Some((score, p2, connectors[b2 + 5] as i32));
+                        }
                     }
                 }
             }
         }
-        (-1, -1)
+        best.map_or((-1, -1), |(_, mp, mc)| (mp, mc))
     };
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -166,10 +171,8 @@ pub fn update_layout_connections(
     let mut flat = Vec::with_capacity(total_conns * 6);
     for (p_idx, p) in layout.pieces.iter().enumerate() {
         let lh = if has_nonzero_layer {
-            p.layer_id
-                .as_deref()
-                .and_then(|id| layer_heights.get(id).copied())
-                .unwrap_or(0.0)
+            let lid = p.layer_id.as_deref().unwrap_or("layer-1");
+            layer_heights.get(lid).copied().unwrap_or(0.0)
         } else {
             0.0
         };
@@ -221,6 +224,73 @@ pub fn update_layout_connections(
     for (p_idx, c_idx, new_ref) in updates {
         layout.pieces[p_idx].connectors[c_idx].connected_to = new_ref;
     }
+}
+
+fn scan_numeric_suffix(id: &str, max_seq: &mut u64) {
+    if let Some(num) = id.rsplit('-').next().and_then(|s| s.parse::<u64>().ok()) {
+        if num > *max_seq {
+            *max_seq = num;
+        }
+    }
+}
+
+/// Ensures every `TrackPiece` in `layout.pieces` has a unique `id` (renaming duplicates to
+/// fresh `piece-<N>` IDs) and returns the minimum safe `next_piece_seq` above all existing numeric suffixes.
+pub fn deduplicate_layout_piece_ids(layout: &mut Layout) -> u64 {
+    let mut max_seq = 0_u64;
+    let mut existing_piece_ids = HashSet::with_capacity(layout.pieces.len());
+    for p in &layout.pieces {
+        scan_numeric_suffix(&p.id, &mut max_seq);
+        existing_piece_ids.insert(p.id.clone());
+        if let Some(ref gid) = p.group_id {
+            scan_numeric_suffix(gid, &mut max_seq);
+        }
+    }
+    if let Some(ref models) = layout.models {
+        for m in models {
+            scan_numeric_suffix(&m.id, &mut max_seq);
+        }
+    }
+    if let Some(ref layers) = layout.layers {
+        for l in layers {
+            scan_numeric_suffix(&l.id, &mut max_seq);
+            if let Some(ref plates) = l.plates {
+                for pl in plates {
+                    scan_numeric_suffix(&pl.id, &mut max_seq);
+                }
+            }
+        }
+    }
+    if let Some(ref boards) = layout.baseboards {
+        for b in boards {
+            if let Some(ref id) = b.id {
+                scan_numeric_suffix(id, &mut max_seq);
+            }
+        }
+    }
+    if let Some(ref b) = layout.baseboard {
+        if let Some(ref id) = b.id {
+            scan_numeric_suffix(id, &mut max_seq);
+        }
+    }
+
+    let mut next_seq = max_seq.saturating_add(1).max(1);
+    let mut seen_ids = HashSet::with_capacity(layout.pieces.len());
+    for p in &mut layout.pieces {
+        if !seen_ids.insert(p.id.clone()) {
+            loop {
+                let candidate = format!("piece-{next_seq}");
+                next_seq = next_seq.saturating_add(1);
+                if !existing_piece_ids.contains(&candidate) && seen_ids.insert(candidate.clone()) {
+                    existing_piece_ids.insert(candidate.clone());
+                    p.id = candidate;
+                    break;
+                }
+            }
+        }
+    }
+
+    next_seq
 }
 
 #[cfg(test)]
@@ -289,5 +359,111 @@ mod tests {
         update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
         assert_eq!(layout.pieces[0].connectors[1].connected_to, None);
         assert_eq!(layout.pieces[1].connectors[0].connected_to, None);
+    }
+
+    #[test]
+    fn match_connectors_spatial_prefers_closest_3d_elevation_match() {
+        // Query at (100, 0, z=0, ang=0):
+        //  - Piece 1 at (100.2, 0, z=0.8, ang=180): slightly closer in XY, but dz=0.8
+        //  - Piece 2 at (100.5, 0, z=0.0, ang=180): exact same elevation dz=0.0
+        let conns = [
+            100.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            100.2, 0.0, 180.0, 0.8, 1.0, 0.0,
+            100.5, 0.0, 180.0, 0.0, 2.0, 0.0,
+        ];
+        let matched = match_connectors_spatial(&conns, 4.0, 35.0, 1.0);
+        assert_eq!(matched[0], 2, "must pick piece 2 at exact same Z height");
+        assert_eq!(matched[1], 0);
+    }
+
+    #[test]
+    fn update_layout_connections_treats_none_layer_id_as_layer_1_height() {
+        let mut layout = crate::io::load_layout_json(
+            r#"{
+                "name": "LayerHeightTest",
+                "scale": "H0",
+                "layers": [
+                    { "id": "layer-1", "name": "Level 1", "visible": true, "locked": false, "heightMm": 50.0 },
+                    { "id": "layer-0", "name": "Level 0", "visible": true, "locked": false, "heightMm": 0.0 }
+                ],
+                "pieces": [
+                    {
+                        "id": "a",
+                        "catalogId": "24188",
+                        "transform": { "x": 0.0, "y": 0.0, "rotation": 0.0 },
+                        "connectors": [
+                            { "x": 0.0, "y": 0.0, "angle": 180.0 },
+                            { "x": 188.3, "y": 0.0, "angle": 0.0 }
+                        ]
+                    },
+                    {
+                        "id": "b_low",
+                        "catalogId": "24188",
+                        "layerId": "layer-0",
+                        "transform": { "x": 188.3, "y": 0.0, "rotation": 0.0 },
+                        "connectors": [
+                            { "x": 188.3, "y": 0.0, "angle": 180.0 },
+                            { "x": 376.6, "y": 0.0, "angle": 0.0 }
+                        ]
+                    },
+                    {
+                        "id": "b_high",
+                        "catalogId": "24188",
+                        "layerId": "layer-1",
+                        "transform": { "x": 188.3, "y": 0.0, "rotation": 0.0 },
+                        "connectors": [
+                            { "x": 188.3, "y": 0.0, "angle": 180.0 },
+                            { "x": 376.6, "y": 0.0, "angle": 0.0 }
+                        ]
+                    }
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+        assert_eq!(
+            layout.pieces[0].connectors[1].connected_to,
+            Some(ConnectorRef { piece_id: "b_high".into(), connector_index: 0 }),
+            "piece with layerId: None must inherit layer-1 height and only link to b_high"
+        );
+        assert_eq!(layout.pieces[1].connectors[0].connected_to, None);
+    }
+
+    #[test]
+    fn deduplicate_layout_piece_ids_renames_duplicates_and_returns_next_seq() {
+        let mut layout = crate::io::load_layout_json(
+            r#"{
+                "name": "DupTest",
+                "scale": "H0",
+                "pieces": [
+                    {
+                        "id": "piece-5",
+                        "catalogId": "24188",
+                        "transform": { "x": 0.0, "y": 0.0, "rotation": 0.0 },
+                        "connectors": []
+                    },
+                    {
+                        "id": "piece-24",
+                        "catalogId": "24188",
+                        "transform": { "x": 200.0, "y": 0.0, "rotation": 0.0 },
+                        "connectors": []
+                    },
+                    {
+                        "id": "piece-5",
+                        "catalogId": "ST-S200",
+                        "transform": { "x": 400.0, "y": 0.0, "rotation": 0.0 },
+                        "connectors": []
+                    }
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        let next_seq = deduplicate_layout_piece_ids(&mut layout);
+        assert_eq!(layout.pieces[0].id, "piece-5");
+        assert_eq!(layout.pieces[1].id, "piece-24");
+        assert_eq!(layout.pieces[2].id, "piece-25");
+        assert_eq!(next_seq, 26);
     }
 }

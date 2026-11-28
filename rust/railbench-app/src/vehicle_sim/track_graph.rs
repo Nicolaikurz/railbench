@@ -8,6 +8,19 @@ use crate::model_tools::scale_factor_from_h0;
 
 use super::{VehicleDomain, VehicleInstance, VehicleRenderPose};
 
+const MAX_LINK_DIST_MM: f64 = 6.0;
+const MAX_LINK_DZ_MM: f64 = 2.5;
+const FALLBACK_DIST_MM: f64 = 5.0;
+const FALLBACK_DZ_MM: f64 = 2.0;
+
+#[inline]
+fn connector_world_z(piece: &TrackPiece, conn_idx: usize, layer_h: f64) -> f64 {
+    layer_h
+        + piece
+            .elevation
+            .map_or(0.0, |el| if conn_idx == 0 { el.start } else { el.end })
+}
+
 pub(super) struct CachedPieceTrack<'a> {
     pub(super) entry: Option<&'a CatalogEntry>,
     pub(super) is_special: bool,
@@ -38,7 +51,7 @@ impl<'a> TrackWalkCache<'a> {
     ) -> Self {
         let mut piece_by_id = HashMap::with_capacity(layout.pieces.len());
         for (i, p) in layout.pieces.iter().enumerate() {
-            piece_by_id.insert(p.id.as_str(), i);
+            piece_by_id.entry(p.id.as_str()).or_insert(i);
         }
         let mut layer_heights = HashMap::new();
         if let Some(layers) = &layout.layers {
@@ -106,19 +119,30 @@ impl<'a> TrackWalkCache<'a> {
         let want_road = domain == VehicleDomain::Road;
         let cur_lh = self.get_or_sample(piece_idx).layer_h;
         let cur_piece = &self.layout.pieces[piece_idx];
+        let cur_pid = cur_piece.id.as_str();
         let c = cur_piece.connectors.get(exit_conn)?;
-        let cur_z = cur_lh
-            + cur_piece
-                .elevation
-                .map_or(0.0, |el| if exit_conn == 0 { el.start } else { el.end });
+        let cur_z = connector_world_z(cur_piece, exit_conn, cur_lh);
         let cur_ang = c.angle;
         let (cx, cy) = (c.x, c.y);
 
         if let Some(ref link) = c.connected_to {
             if let Some(next_idx) = self.piece_idx(&link.piece_id) {
-                let cached = self.get_or_sample(next_idx);
-                if cached.is_road == want_road && !(want_road && cached.is_special) {
-                    return Some((next_idx, link.connector_index));
+                let (valid_domain, olh) = {
+                    let cached = self.get_or_sample(next_idx);
+                    (
+                        cached.is_road == want_road && !(want_road && cached.is_special),
+                        cached.layer_h,
+                    )
+                };
+                if valid_domain {
+                    let other = &self.layout.pieces[next_idx];
+                    if let Some(oc) = other.connectors.get(link.connector_index) {
+                        let d = (oc.x - cx).hypot(oc.y - cy);
+                        let oz = connector_world_z(other, link.connector_index, olh);
+                        if d <= MAX_LINK_DIST_MM && (oz - cur_z).abs() <= MAX_LINK_DZ_MM {
+                            return Some((next_idx, link.connector_index));
+                        }
+                    }
                 }
             }
         }
@@ -127,30 +151,36 @@ impl<'a> TrackWalkCache<'a> {
             if oi == piece_idx {
                 continue;
             }
-            let cached = self.get_or_sample(oi);
-            if cached.is_road != want_road || (want_road && cached.is_special) {
+            let (valid_domain, olh) = {
+                let cached = self.get_or_sample(oi);
+                (
+                    cached.is_road == want_road && !(want_road && cached.is_special),
+                    cached.layer_h,
+                )
+            };
+            if !valid_domain {
                 continue;
             }
-            let olh = cached.layer_h;
             let other = &self.layout.pieces[oi];
             for (ci, oc) in other.connectors.iter().enumerate() {
-                let d = (oc.x - cx).hypot(oc.y - cy);
-                if d >= 5.0 {
+                if oc.connected_to.as_ref().is_some_and(|r| r.piece_id != cur_pid) {
                     continue;
                 }
-                let oz = olh
-                    + other
-                        .elevation
-                        .map_or(0.0, |el| if ci == 0 { el.start } else { el.end });
-                if (oz - cur_z).abs() > 12.0 {
+                let d = (oc.x - cx).hypot(oc.y - cy);
+                if d >= FALLBACK_DIST_MM {
+                    continue;
+                }
+                let dz = (connector_world_z(other, ci, olh) - cur_z).abs();
+                if dz > FALLBACK_DZ_MM {
                     continue;
                 }
                 let diff_a = (railbench_core::geometry::norm_angle_deg(oc.angle - cur_ang) - 180.0).abs();
                 if diff_a > 45.0 {
                     continue;
                 }
-                if best.as_ref().is_none_or(|(bd, _, _)| d < *bd) {
-                    best = Some((d, oi, ci));
+                let score = d + dz * 4.0;
+                if best.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
+                    best = Some((score, oi, ci));
                 }
             }
         }
@@ -411,10 +441,7 @@ pub(super) fn find_connected_next(
     let want_road = domain == VehicleDomain::Road;
     let c = piece.connectors.get(exit_conn)?;
     let cur_lh = layer_height_of(layout, piece);
-    let cur_z = cur_lh
-        + piece
-            .elevation
-            .map_or(0.0, |el| if exit_conn == 0 { el.start } else { el.end });
+    let cur_z = connector_world_z(piece, exit_conn, cur_lh);
 
     let piece_allowed = |p: &TrackPiece| -> bool {
         if is_road_id(catalogs, &p.catalog_id) != want_road {
@@ -432,7 +459,14 @@ pub(super) fn find_connected_next(
     if let Some(ref link) = c.connected_to {
         if let Some(next_p) = layout.pieces.iter().find(|p| p.id == link.piece_id) {
             if piece_allowed(next_p) {
-                return Some((link.piece_id.clone(), link.connector_index));
+                if let Some(oc) = next_p.connectors.get(link.connector_index) {
+                    let d = (oc.x - c.x).hypot(oc.y - c.y);
+                    let olh = layer_height_of(layout, next_p);
+                    let oz = connector_world_z(next_p, link.connector_index, olh);
+                    if d <= MAX_LINK_DIST_MM && (oz - cur_z).abs() <= MAX_LINK_DZ_MM {
+                        return Some((link.piece_id.clone(), link.connector_index));
+                    }
+                }
             }
         }
     }
@@ -443,23 +477,24 @@ pub(super) fn find_connected_next(
         }
         let olh = layer_height_of(layout, other);
         for (ci, oc) in other.connectors.iter().enumerate() {
-            let d = (oc.x - c.x).hypot(oc.y - c.y);
-            if d >= 5.0 {
+            if oc.connected_to.as_ref().is_some_and(|r| r.piece_id != piece.id) {
                 continue;
             }
-            let oz = olh
-                + other
-                    .elevation
-                    .map_or(0.0, |el| if ci == 0 { el.start } else { el.end });
-            if (oz - cur_z).abs() > 12.0 {
+            let d = (oc.x - c.x).hypot(oc.y - c.y);
+            if d >= FALLBACK_DIST_MM {
+                continue;
+            }
+            let dz = (connector_world_z(other, ci, olh) - cur_z).abs();
+            if dz > FALLBACK_DZ_MM {
                 continue;
             }
             let diff_a = (railbench_core::geometry::norm_angle_deg(oc.angle - c.angle) - 180.0).abs();
             if diff_a > 45.0 {
                 continue;
             }
-            if best.as_ref().is_none_or(|(bd, _, _)| d < *bd) {
-                best = Some((d, other.id.clone(), ci));
+            let score = d + dz * 4.0;
+            if best.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
+                best = Some((score, other.id.clone(), ci));
             }
         }
     }

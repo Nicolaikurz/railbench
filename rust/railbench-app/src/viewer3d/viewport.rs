@@ -159,24 +159,28 @@ pub fn draw_viewport_3d(
         low_gpu_mode,
     );
 
-    let cb = egui_wgpu::Callback::new_paint_callback(
-        rect,
-        Viewport3DCallback {
-            uniforms,
-            bundle: cached_bundle.clone(),
-            vehicles_mesh,
-            time_of_day: *time_of_day,
-            env_mode: *env_mode,
-            viewport_px: [px_w, px_h],
-            clear_color: sky.clear_color,
-            is_cab_view: false,
-            shadows_enabled: !low_gpu_mode,
-            day_night_active: *day_night_active,
-        },
-    );
-    ui.painter().add(cb);
-
     let is_de = lang == Lang::De;
+    if is_wgpu_renderer_active() {
+        let cb = egui_wgpu::Callback::new_paint_callback(
+            rect,
+            Viewport3DCallback {
+                uniforms,
+                bundle: cached_bundle.clone(),
+                vehicles_mesh,
+                time_of_day: *time_of_day,
+                env_mode: *env_mode,
+                viewport_px: [px_w, px_h],
+                clear_color: sky.clear_color,
+                is_cab_view: false,
+                shadows_enabled: !low_gpu_mode,
+                day_night_active: *day_night_active,
+            },
+        );
+        ui.painter().add(cb);
+    } else {
+        paint_glow_fallback_notice(&ui.painter_at(rect), rect, sky.clear_color, is_de);
+    }
+
     let p = crate::theme::palette(dark_mode);
 
     // Top-left 3D Controls Bar (Hall & Landscape | Minimal CAD, Edit 3D, Day/Night)

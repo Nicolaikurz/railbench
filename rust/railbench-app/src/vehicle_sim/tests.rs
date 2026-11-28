@@ -833,3 +833,106 @@ fn imported_is_road_system_catalog_restricts_trains_and_allows_cars() {
     assert_eq!(sim.vehicles[0].id, cid);
     assert_eq!(sim.vehicles[0].piece_id, "st1");
 }
+
+#[test]
+fn train_never_jumps_from_bottom_track_to_overhead_track() {
+    let cats = builtin_catalogs();
+    let e24188 = find_entry(&cats, "24188").unwrap();
+
+    // Case 1: Lower open track at z=0 ends directly below an already-connected upper track at z=8
+    let p_low1 = create_piece("low-1".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+    let mut p_up1_a = create_piece(
+        "up1-a".into(),
+        e24188,
+        Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        None,
+    );
+    p_up1_a.elevation = Some(Elevation { start: 8.0, end: 8.0 });
+    let mut p_up1_b = create_piece(
+        "up1-b".into(),
+        e24188,
+        Transform { x: 188.3, y: 0.0, rotation: 0.0 },
+        None,
+    );
+    p_up1_b.elevation = Some(Elevation { start: 8.0, end: 8.0 });
+
+    // Case 2: Lower track with a corrupted connected_to pointing to an overhead track at z=60
+    let mut p_low2 = create_piece("low-2".into(), e24188, Transform { x: 0.0, y: 200.0, rotation: 0.0 }, None);
+    let mut p_up2 = create_piece(
+        "up2".into(),
+        e24188,
+        Transform { x: 188.3, y: 200.0, rotation: 0.0 },
+        None,
+    );
+    p_up2.elevation = Some(Elevation { start: 60.0, end: 60.0 });
+    p_low2.connectors[1].connected_to = Some(railbench_core::types::ConnectorRef {
+        piece_id: "up2".into(),
+        connector_index: 0,
+    });
+
+    let mut layout = make_test_layout(vec![p_low1, p_up1_a, p_up1_b, p_low2]);
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+    layout.pieces.push(p_up2);
+
+    let mut sim = VehicleSimState::default();
+    let v1 = sim.spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("low-1")).unwrap();
+    let v2 = sim.spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("low-2")).unwrap();
+    for v in &mut sim.vehicles {
+        v.throttle = 1.0;
+    }
+    sim.running = true;
+
+    for _ in 0..80 {
+        sim.step(0.05, &layout, &cats);
+        let tr1 = sim.vehicles.iter().find(|v| v.id == v1).unwrap();
+        assert_eq!(tr1.piece_id, "low-1");
+        assert!(tr1.world_z.abs() < 0.5, "train jumped Z to {}", tr1.world_z);
+
+        let tr2 = sim.vehicles.iter().find(|v| v.id == v2).unwrap();
+        assert_eq!(tr2.piece_id, "low-2");
+        assert!(tr2.world_z.abs() < 0.5, "train jumped Z via stale link to {}", tr2.world_z);
+    }
+}
+
+#[test]
+fn alpenland_demo_bottom_loop_drives_without_jumping_layers() {
+    let cats = builtin_catalogs();
+    let raw = include_str!("../../../../demotracks/alpenland-h0.railbench");
+    let mut layout = railbench_core::io::load_layout_json(raw).expect("alpenland-h0 demo parses");
+    railbench_core::snapping::deduplicate_layout_piece_ids(&mut layout);
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+    crate::catalog::disconnect_cross_type_connections(&mut layout, &cats);
+
+    let mut sim = VehicleSimState::default();
+    let vid = sim
+        .spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("piece-6"))
+        .expect("spawn on piece-6");
+    {
+        let v = &mut sim.vehicles[0];
+        v.reverse = true;
+        v.throttle = 1.0;
+    }
+    sim.running = true;
+
+    let mut visited_piece5 = false;
+    let mut reached_piece24 = false;
+    for _ in 0..120 {
+        sim.step(0.05, &layout, &cats);
+        let v = sim.vehicles.iter().find(|x| x.id == vid).unwrap();
+        assert!(
+            (v.world_z - (-120.0)).abs() < 1.0,
+            "loco must remain on shadow-station level (-120 mm), jumped to {} on {}",
+            v.world_z,
+            v.piece_id
+        );
+        if v.piece_id == "piece-5" {
+            visited_piece5 = true;
+        }
+        if v.piece_id == "piece-24" {
+            reached_piece24 = true;
+            break;
+        }
+    }
+    assert!(visited_piece5, "expected loco to traverse layer-0 piece-5");
+    assert!(reached_piece24, "expected loco to reach layer-0 piece-24");
+}
