@@ -269,7 +269,7 @@ impl TerrainBrushState {
             .filter(|m| {
                 m.builtin_id.as_deref() == Some("mountain")
                     && active_lid
-                        .map_or(true, |lid| m.layer_id.as_deref().unwrap_or("layer-1") == lid)
+                        .is_none_or(|lid| m.layer_id.as_deref().unwrap_or("layer-1") == lid)
             })
             .collect();
         if mountains.is_empty() {
@@ -330,7 +330,7 @@ impl TerrainBrushState {
         let push = self
             .stroke_points
             .last()
-            .map_or(true, |last| (snapped.x - last.x).hypot(snapped.y - last.y) >= min_step);
+            .is_none_or(|last| (snapped.x - last.x).hypot(snapped.y - last.y) >= min_step);
         if push {
             self.stroke_points.push(snapped);
         }

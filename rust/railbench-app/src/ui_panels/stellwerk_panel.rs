@@ -20,9 +20,9 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
     let piece_layers = build_piece_layer_map(app);
     let layers = collect_signal_box_layers(app, &piece_layers);
 
-    if let Some(ref sel) = app.stellwerk_selected_layer {
+    if let Some(ref sel) = app.cab_ui.stellwerk_selected_layer {
         if !layers.iter().any(|l| l.id == *sel) {
-            app.stellwerk_selected_layer = None;
+            app.cab_ui.stellwerk_selected_layer = None;
         }
     }
 
@@ -32,9 +32,16 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
         .iter()
         .filter(|pc| {
             find_entry(&app.catalogs, &pc.catalog_id)
-                .map_or(false, |e| crate::is_turnout_kind(&e.kind) && pc.connectors.len() >= 3)
+                .is_some_and(|e| crate::is_turnout_kind(&e.kind) && pc.connectors.len() >= 3)
         })
         .count();
+    let signal_count = app
+        .layout
+        .pieces
+        .iter()
+        .filter(|pc| pc.has_signal == Some(true))
+        .count();
+    let crossing_count = app.vehicle_sim.level_crossings.len();
     let train_count = app
         .vehicle_sim
         .vehicles
@@ -57,7 +64,7 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
             ui.horizontal_wrapped(|ui| {
                 if layers.len() >= 2 {
                     let split_lbl = if is_de { "Getrennte Ebenen" } else { "Split Layers" };
-                    let active = app.stellwerk_split_layers;
+                    let active = app.cab_ui.stellwerk_split_layers;
                     let fill = if active { th.active_fill } else { th.btn_bg };
                     let border = if active { th.active_border } else { th.btn_border };
                     let txt_col = if active { Color32::WHITE } else { th.header_text };
@@ -71,14 +78,14 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                         )
                         .clicked()
                     {
-                        app.stellwerk_split_layers = true;
+                        app.cab_ui.stellwerk_split_layers = true;
                     }
                     ui.separator();
                 }
 
                 for layer in &layers {
-                    let active = (!app.stellwerk_split_layers
-                        && app.stellwerk_selected_layer.as_deref() == Some(layer.id.as_str()))
+                    let active = (!app.cab_ui.stellwerk_split_layers
+                        && app.cab_ui.stellwerk_selected_layer.as_deref() == Some(layer.id.as_str()))
                         || layers.len() == 1;
                     let text = if layer.train_count > 0 {
                         format!("{} ({:.0} mm) [{}]", layer.name, layer.height_mm, layer.train_count)
@@ -99,14 +106,14 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                         )
                         .clicked()
                     {
-                        app.stellwerk_split_layers = false;
-                        app.stellwerk_selected_layer = Some(layer.id.clone());
+                        app.cab_ui.stellwerk_split_layers = false;
+                        app.cab_ui.stellwerk_selected_layer = Some(layer.id.clone());
                     }
                 }
 
                 if layers.len() >= 2 {
                     ui.separator();
-                    let all_active = !app.stellwerk_split_layers && app.stellwerk_selected_layer.is_none();
+                    let all_active = !app.cab_ui.stellwerk_split_layers && app.cab_ui.stellwerk_selected_layer.is_none();
                     let all_lbl = if is_de { "Alle" } else { "All" };
                     let fill = if all_active { th.active_fill } else { th.btn_bg };
                     let border = if all_active { th.active_border } else { th.btn_border };
@@ -121,8 +128,8 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                         )
                         .clicked()
                     {
-                        app.stellwerk_split_layers = false;
-                        app.stellwerk_selected_layer = None;
+                        app.cab_ui.stellwerk_split_layers = false;
+                        app.cab_ui.stellwerk_selected_layer = None;
                     }
                 }
 
@@ -145,9 +152,13 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                         app.vehicle_sim.turnout_states.clear();
                     }
                     let summary = if is_de {
-                        format!("Weichen: {turnout_count}  ·  Zuege: {train_count}")
+                        format!(
+                            "Weichen: {turnout_count}  ·  Signale: {signal_count}  ·  BÜ: {crossing_count}  ·  Züge: {train_count}"
+                        )
                     } else {
-                        format!("Turnouts: {turnout_count}  ·  Trains: {train_count}")
+                        format!(
+                            "Turnouts: {turnout_count}  ·  Signals: {signal_count}  ·  Crossings: {crossing_count}  ·  Trains: {train_count}"
+                        )
                     };
                     ui.label(
                         RichText::new(summary)
@@ -158,8 +169,10 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
             });
         });
 
+    super::stellwerk_routes::draw_stellwerk_routes_bar(ui, app, &th, is_de);
+
     let avail = ui.available_size();
-    if app.stellwerk_split_layers && layers.len() >= 2 {
+    if app.cab_ui.stellwerk_split_layers && layers.len() >= 2 {
         let gap = 4.0_f32;
         let legend_h = 22.0_f32;
         let cols = if layers.len() <= 3 { layers.len() } else { 2 };
@@ -198,11 +211,11 @@ pub(super) fn draw_stellwerk_canvas(ui: &mut egui::Ui, app: &mut RailbenchApp) {
         });
 
         if let Some(lid) = focus_layer {
-            app.stellwerk_split_layers = false;
-            app.stellwerk_selected_layer = Some(lid);
+            app.cab_ui.stellwerk_split_layers = false;
+            app.cab_ui.stellwerk_selected_layer = Some(lid);
         }
     } else {
-        let selected_layer = app.stellwerk_selected_layer.clone();
+        let selected_layer = app.cab_ui.stellwerk_selected_layer.clone();
         let layer_filter = if layers.len() == 1 {
             layers.first().map(|l| l.id.as_str())
         } else {
@@ -219,6 +232,11 @@ struct StellwerkHits {
     step_tr: Option<(String, String, isize)>,
     trigger_uncoupler: Option<String>,
     toggle_uncoupler_armed: Option<String>,
+    cycle_signal: Option<String>,
+    stop_signal_hp0: Option<String>,
+    cycle_crossing: Option<usize>,
+    reset_crossing_auto: Option<usize>,
+    pick_route_piece: Option<String>,
     select_veh: Option<String>,
 }
 
@@ -230,16 +248,49 @@ fn draw_stellwerk_tracks_and_specials(
     app: &RailbenchApp,
     layer_filter: Option<&str>,
     occupied: &HashSet<String>,
+    locked_route: &HashSet<String>,
     to_scr: &impl Fn(f64, f64) -> Pos2,
+    hover_pos: Option<Pos2>,
     active_click: Option<Pos2>,
     rclick_pos: Option<Pos2>,
     scale: f32,
     th: &StellwerkTheme,
     hits: &mut StellwerkHits,
 ) -> Vec<TurnoutNode> {
+    let picking_road = app.cab_ui.line_pick_stage > 0
+        && app
+            .cab_ui
+            .line_pick_vehicle_id
+            .as_deref()
+            .and_then(|vid| app.vehicle_sim.vehicles.iter().find(|v| v.id == vid))
+            .is_some_and(|v| v.domain == VehicleDomain::Road);
+    let any_road_plan = app
+        .vehicle_sim
+        .vehicles
+        .iter()
+        .any(|v| v.domain == VehicleDomain::Road && v.line_plan.is_some());
+
     let mut turnout_nodes = Vec::new();
     for piece in &app.layout.pieces {
-        if is_road_id(&app.catalogs, &piece.catalog_id) {
+        let is_road = is_road_id(&app.catalogs, &piece.catalog_id);
+        if is_road {
+            if !(picking_road || any_road_plan) {
+                continue;
+            }
+            if layer_filter.is_some_and(|lid| piece_layer_id(piece) != lid) {
+                continue;
+            }
+            let entry = find_entry(&app.catalogs, &piece.catalog_id);
+            for br in sample_track_branches_world(piece, entry) {
+                if br.len() < 2 {
+                    continue;
+                }
+                let spts: Vec<Pos2> = br.iter().map(|pt| to_scr(pt.x, pt.y)).collect();
+                if picking_road && active_click.is_some_and(|cp| spts.iter().any(|sp| cp.distance(*sp) <= 15.0)) {
+                    hits.pick_route_piece = Some(piece.id.clone());
+                }
+                painter.add(egui::Shape::line(spts, Stroke::new(if picking_road { 6.0 } else { 4.0_f32 }, th.crossing_road)));
+            }
             continue;
         }
         if layer_filter.is_some_and(|lid| piece_layer_id(piece) != lid) {
@@ -248,6 +299,8 @@ fn draw_stellwerk_tracks_and_specials(
         let entry = find_entry(&app.catalogs, &piece.catalog_id);
         let kind = entry.map(|e| e.kind.as_str()).unwrap_or("straight");
         let is_occ = occupied.contains(&piece.id);
+        let is_route_locked = locked_route.contains(&piece.id);
+        let is_route_start = app.cab_ui.route_start_piece.as_deref() == Some(piece.id.as_str());
 
         if kind == "turntable" {
             let outer_r = crate::turntables_3d::turntable_outer_radius(piece, entry);
@@ -337,8 +390,16 @@ fn draw_stellwerk_tracks_and_specials(
                     continue;
                 }
                 let spts: Vec<Pos2> = br.iter().map(|pt| to_scr(pt.x, pt.y)).collect();
+                let pick_any = app.cab_ui.route_pick_mode || app.cab_ui.line_pick_stage > 0;
+                if pick_any && active_click.is_some_and(|cp| spts.iter().any(|sp| cp.distance(*sp) <= 14.0)) {
+                    hits.pick_route_piece = Some(piece.id.clone());
+                }
                 let (col, width) = if is_occ && is_active_branch {
                     (th.occupied, 6.2_f32)
+                } else if is_route_start && is_active_branch {
+                    (Color32::from_rgb(56, 189, 248), 6.0_f32)
+                } else if is_route_locked && is_active_branch {
+                    (Color32::from_rgb(16, 185, 129), 5.6_f32)
                 } else if is_sw && is_active_branch {
                     (th.route_active, 5.0_f32)
                 } else if is_sw {
@@ -348,6 +409,11 @@ fn draw_stellwerk_tracks_and_specials(
                 };
                 if is_occ && is_active_branch {
                     painter.add(egui::Shape::line(spts.clone(), Stroke::new(11.5_f32, th.occupied_glow)));
+                } else if is_route_locked && is_active_branch {
+                    painter.add(egui::Shape::line(
+                        spts.clone(),
+                        Stroke::new(10.0_f32, Color32::from_rgba_unmultiplied(16, 185, 129, 55)),
+                    ));
                 }
                 painter.add(egui::Shape::line(spts.clone(), Stroke::new(width + 2.6, th.track_casing)));
                 painter.add(egui::Shape::line(spts, Stroke::new(width, col)));
@@ -357,14 +423,22 @@ fn draw_stellwerk_tracks_and_specials(
         if piece.has_signal == Some(true) {
             if let Some(c0) = piece.connectors.first() {
                 let sp = to_scr(c0.x, c0.y);
-                let head_pos = Pos2::new(sp.x, sp.y - 11.0);
-                let head_rect = Rect::from_center_size(head_pos, egui::vec2(9.0, 12.0));
-                let sig_col = if is_occ { th.occupied } else { th.clear_dot };
-                painter.line_segment([Pos2::new(sp.x, sp.y - 3.0), head_pos], Stroke::new(1.5_f32, th.signal_mast));
-                painter.rect_filled(head_rect, 3.0, th.signal_housing);
-                painter.rect_stroke(head_rect, 3.0, Stroke::new(1.0_f32, th.signal_border), egui::StrokeKind::Inside);
-                painter.circle_filled(head_pos, 4.6, Color32::from_rgba_unmultiplied(sig_col.r(), sig_col.g(), sig_col.b(), 60));
-                painter.circle_filled(head_pos, 2.7, sig_col);
+                let aspect = app.vehicle_sim.signal_aspect(&piece.id);
+                let (lclick, rclick) = draw_stellwerk_signal_symbol(
+                    painter,
+                    sp,
+                    aspect,
+                    hover_pos,
+                    active_click,
+                    rclick_pos,
+                    scale,
+                    th,
+                );
+                if lclick {
+                    hits.cycle_signal = Some(piece.id.clone());
+                } else if rclick {
+                    hits.stop_signal_hp0 = Some(piece.id.clone());
+                }
             }
         }
 
@@ -572,9 +646,9 @@ fn draw_stellwerk_pane(
         draw_domino_grid(&painter, rect, border_col, th);
 
         let view = app
-            .stellwerk_layer_views
+            .cab_ui.stellwerk_layer_views
             .entry(pane_key.to_string())
-            .or_insert((app.stellwerk_zoom, app.stellwerk_pan));
+            .or_insert((app.cab_ui.stellwerk_zoom, app.cab_ui.stellwerk_pan));
         if resp.dragged_by(egui::PointerButton::Secondary) || resp.dragged_by(egui::PointerButton::Middle) {
             let d = resp.drag_delta();
             view.1[0] += d.x;
@@ -625,6 +699,7 @@ fn draw_stellwerk_pane(
             .filter(|v| v.domain == VehicleDomain::Rail)
             .map(|v| v.piece_id.clone())
             .collect();
+        let locked_route = app.vehicle_sim.locked_route_piece_ids();
         let active_click = click_pos.filter(|cp| !pill_rect.is_some_and(|pr| pr.contains(*cp)));
         let mut hits = StellwerkHits {
             toggle_turnout: None,
@@ -632,11 +707,49 @@ fn draw_stellwerk_pane(
             step_tr: None,
             trigger_uncoupler: None,
             toggle_uncoupler_armed: None,
+            cycle_signal: None,
+            stop_signal_hp0: None,
+            cycle_crossing: None,
+            reset_crossing_auto: None,
+            pick_route_piece: None,
             select_veh: None,
         };
 
-        let nodes = draw_stellwerk_tracks_and_specials(&painter, app, layer_filter, &occupied, &to_scr, active_click, rclick_pos, scale, th, &mut hits);
-        draw_stellwerk_turnout_buttons(&painter, &nodes, hover_pos, active_click, scale, th, &mut hits);
+        let nodes = draw_stellwerk_tracks_and_specials(
+            &painter,
+            app,
+            layer_filter,
+            &occupied,
+            &locked_route,
+            &to_scr,
+            hover_pos,
+            active_click,
+            rclick_pos,
+            scale,
+            th,
+            &mut hits,
+        );
+        let (cyc_bu, rst_bu) = draw_stellwerk_crossings(
+            &painter,
+            app,
+            layer_filter,
+            piece_layers,
+            &to_scr,
+            hover_pos,
+            active_click,
+            rclick_pos,
+            is_de,
+            th,
+        );
+        hits.cycle_crossing = cyc_bu;
+        hits.reset_crossing_auto = rst_bu;
+        let pick_any = app.cab_ui.route_pick_mode || app.cab_ui.line_pick_stage > 0;
+        if !pick_any {
+            draw_stellwerk_turnout_buttons(&painter, &nodes, hover_pos, active_click, scale, th, &mut hits);
+        } else {
+            draw_stellwerk_turnout_buttons(&painter, &nodes, hover_pos, None, scale, th, &mut hits);
+        }
+        draw_stellwerk_line_stations(&painter, app, layer_filter, piece_layers, &to_scr);
         draw_stellwerk_trains(&painter, app, layer_filter, piece_layers, &to_scr, active_click, th, &mut hits);
 
         if let Some(h) = header {
@@ -646,6 +759,55 @@ fn draw_stellwerk_pane(
             draw_pane_legend(&painter, rect, is_de, th);
         }
 
+        if let Some(pid) = hits.pick_route_piece {
+            if app.cab_ui.line_pick_stage > 0 {
+                if let Some(vid) = app.cab_ui.line_pick_vehicle_id.clone() {
+                    let is_rail = app
+                        .vehicle_sim
+                        .vehicles
+                        .iter()
+                        .find(|v| v.id == vid)
+                        .is_some_and(|v| v.domain == VehicleDomain::Rail);
+                    if !app.vehicle_sim.add_line_stop(
+                        &app.layout,
+                        &app.catalogs,
+                        &vid,
+                        &pid,
+                        4.0,
+                        is_rail,
+                    ) {
+                        app.show_toast(if is_de {
+                            "Falscher Netztyp oder Halt bereits am Ende der Liste"
+                        } else {
+                            "Wrong network type or stop already at end of list"
+                        });
+                    }
+                }
+            } else if let Some(start_id) = app.cab_ui.route_start_piece.clone() {
+                if start_id != pid {
+                    if let Some(route) = crate::vehicle_sim::routes::find_rail_route(
+                        &app.layout,
+                        &app.catalogs,
+                        &start_id,
+                        &pid,
+                    ) {
+                        app.vehicle_sim.activate_route_data(&route);
+                        app.cab_ui.route_name_draft = route.name.clone();
+                        app.cab_ui.pending_route = Some(route);
+                    } else {
+                        app.show_toast(if is_de {
+                            "Kein durchgehender Fahrweg gefunden"
+                        } else {
+                            "No traversable route found"
+                        });
+                    }
+                    app.cab_ui.route_start_piece = None;
+                    app.cab_ui.route_pick_mode = false;
+                }
+            } else {
+                app.cab_ui.route_start_piece = Some(pid);
+            }
+        }
         if let Some((tid, cnt)) = hits.toggle_turnout {
             app.vehicle_sim.toggle_turnout(&tid, cnt);
         }
@@ -662,6 +824,21 @@ fn draw_stellwerk_pane(
         }
         if let Some(pid) = hits.toggle_uncoupler_armed {
             app.vehicle_sim.toggle_uncoupler_armed(&pid);
+        }
+        if let Some(pid) = hits.cycle_signal {
+            app.vehicle_sim.cycle_signal(&pid);
+        }
+        if let Some(pid) = hits.stop_signal_hp0 {
+            app.vehicle_sim
+                .set_signal_aspect(&pid, railbench_core::types::SignalAspect::Hp0);
+        }
+        if let Some(cidx) = hits.cycle_crossing {
+            app.vehicle_sim
+                .cycle_crossing_override(cidx, &app.layout, &app.catalogs);
+        }
+        if let Some(cidx) = hits.reset_crossing_auto {
+            app.vehicle_sim
+                .set_crossing_override(cidx, None, &app.layout, &app.catalogs);
         }
         if let Some(vid) = hits.select_veh {
             app.vehicle_sim.selected_vehicle_id = Some(vid);

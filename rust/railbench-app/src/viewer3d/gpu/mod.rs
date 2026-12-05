@@ -9,6 +9,7 @@ pub(super) struct OffscreenTarget {
     pub(super) depth_tex: wgpu::Texture,
     pub(super) depth_view: wgpu::TextureView,
     pub(super) blit_bg: wgpu::BindGroup,
+    pub(super) last_render_key: Option<u64>,
 }
 
 impl OffscreenTarget {

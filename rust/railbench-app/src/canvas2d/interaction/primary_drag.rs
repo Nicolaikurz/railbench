@@ -90,7 +90,7 @@ pub(super) fn handle_primary_drag(
                             let d = sp.distance(hpos);
                             if d <= 15.0 {
                                 let score = if hi >= 3 { d - 2.0 } else { d };
-                                if best_hi.map_or(true, |(_, bs)| score < bs) {
+                                if best_hi.is_none_or(|(_, bs)| score < bs) {
                                     best_hi = Some((hi, score));
                                 }
                             }
@@ -201,7 +201,7 @@ pub(super) fn handle_primary_drag(
                                 if is_sel
                                     || c.connected_to
                                         .as_ref()
-                                        .map_or(false, |r| selected.contains(&r.piece_id))
+                                        .is_some_and(|r| selected.contains(&r.piece_id))
                                 {
                                     c.connected_to = None;
                                 }

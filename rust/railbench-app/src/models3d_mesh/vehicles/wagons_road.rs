@@ -173,7 +173,7 @@ pub(super) fn build_wagon_freight(
 }
 
 // ============================================================================
-//  ROAD VEHICLES (Sedan, Delivery Truck, City Bus)
+//  ROAD VEHICLES (German/European Sedan, Delivery Truck, Low-Floor City Bus)
 // ============================================================================
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_car_sedan(
@@ -186,29 +186,77 @@ pub(super) fn build_car_sedan(
     livery: u32,
     headlights_on: bool,
 ) {
-    let mut b = ModelBuilder::new(verts, idxs, origin, rot_rad, size, [52.0, 17.5, 22.0]).with_pitch(pitch_rad);
-    let body_m = Mat::metal(livery, 0.25, 0.35);
-    let tire_m = Mat::matte(0x111827, 0.88);
-    let rim_m = Mat::metal(0xcbd5e1, 0.25, 0.85);
-    let glass = Mat::glass(0x7dd3fc);
-    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 0.95) } else { Mat::metal(0xe2e8f0, 0.3, 0.5) };
-    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.9) } else { Mat::matte(0x991b1b, 0.5) };
+    let mut b = ModelBuilder::new(verts, idxs, origin, rot_rad, size, [52.0, 17.0, 20.5]).with_pitch(pitch_rad);
+    let body_m = Mat::metal(livery, 0.22, 0.42);
+    let trim_m = Mat::matte(0x181c22, 0.78);
+    let chrome_m = Mat::metal(0xdbe4ee, 0.16, 0.90);
+    let tire_m = Mat::matte(0x111418, 0.90);
+    let rim_m = Mat::metal(0xcbd5e1, 0.22, 0.85);
+    let glass_m = Mat::glass(0x385068);
+    let plate_w = Mat::matte(0xf8fafc, 0.45);
+    let plate_eu = Mat::matte(0x1d4ed8, 0.45);
+    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 1.05) } else { Mat::metal(0xe2e8f0, 0.25, 0.55) };
+    let amber_l = if headlights_on { Mat::emissive(0xf59e0b, 0.65) } else { Mat::matte(0xd97706, 0.45) };
+    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.95) } else { Mat::matte(0x991b1b, 0.48) };
 
-    for &wx in &[-15.5_f32, 15.5] {
-        for &wz in &[-10.2_f32, 10.2] {
-            b.cyl_z([wx, 4.2, wz], 4.2, 4.2, 3.0, 12, tire_m);
-            b.cyl_z([wx, 4.2, wz + wz.signum() * 0.4], 2.5, 2.5, 2.6, 12, rim_m);
+    // 1. Wheels (bottom sits exactly on y = 0.0 asphalt) & wheel-well arches
+    for &wx in &[-15.2_f32, 15.2] {
+        for &wz in &[-8.9_f32, 8.9] {
+            b.cyl_z([wx, 3.85, wz], 3.85, 3.85, 2.7, 16, tire_m);
+            b.cyl_z([wx, 3.85, wz + wz.signum() * 0.35], 2.45, 2.45, 2.3, 14, rim_m);
+            b.cyl_z([wx, 3.85, wz + wz.signum() * 0.55], 0.9, 0.9, 2.1, 10, trim_m);
         }
+        b.rbox([wx, 4.4, 0.0], [9.2, 4.4, 19.6], trim_m);
     }
-    b.rbox([0.0, 7.2, 0.0], [50.0, 7.2, 20.5], body_m);
-    b.rbox([-2.0, 13.4, 0.0], [26.0, 6.2, 17.8], body_m);
-    b.rbox([10.5, 13.2, 0.0], [3.2, 5.2, 16.4], glass);
-    b.rbox([-14.5, 13.2, 0.0], [3.0, 5.0, 16.2], glass);
-    b.rbox([-2.0, 13.4, 9.1], [21.0, 4.4, 0.6], glass);
-    b.rbox([-2.0, 13.4, -9.1], [21.0, 4.4, 0.6], glass);
-    for &sz in &[-7.0_f32, 7.0] {
-        b.rbox([25.2, 7.8, sz], [1.0, 2.2, 3.4], front_l);
-        b.rbox([-25.2, 7.8, sz], [1.0, 2.2, 3.4], tail_l);
+
+    // 2. Underbody floor pan, dark rocker sills & contoured front/rear bumpers
+    b.rbox([0.0, 3.4, 0.0], [45.0, 1.8, 17.6], trim_m);
+    b.rbox([0.0, 4.4, 0.0], [22.0, 1.4, 19.8], trim_m);
+    b.rbox([24.4, 4.7, 0.0], [3.2, 3.0, 19.4], body_m);
+    b.rbox([25.4, 3.2, 0.0], [1.8, 1.1, 18.6], trim_m);
+    b.rbox([-24.4, 4.8, 0.0], [3.2, 3.2, 19.4], body_m);
+    b.rbox([-25.4, 3.3, 0.0], [1.8, 1.3, 18.4], trim_m);
+    // Twin chrome exhaust tips
+    for &ez in &[-5.2_f32, 5.2] {
+        b.rbox([-25.9, 3.0, ez], [1.2, 0.85, 1.1], chrome_m);
+    }
+
+    // 3. Sculpted lower body hull, gently sloped hood & trunk deck
+    b.rbox([0.0, 7.1, 0.0], [48.6, 5.6, 19.6], body_m);
+    b.obox([16.8, 9.75, 0.0], [14.8, 1.8, 18.4], [0.0, 0.0, -0.08], body_m);
+    b.rbox([-19.2, 10.1, 0.0], [11.2, 1.5, 18.4], body_m);
+
+    // 4. Tapered greenhouse cabin (authentic A/B/C pillars & tumblehome)
+    b.frustum_rect_y([-2.2, 13.3, 0.0], 17.8, 14.4, 26.8, 17.8, 6.2, body_m);
+    // Recessed dark glass band & raked front/rear windshields
+    b.frustum_rect_y([-2.2, 13.1, 0.0], 17.0, 14.9, 25.0, 18.0, 4.7, glass_m);
+    b.obox([8.8, 13.0, 0.0], [1.0, 6.2, 15.2], [0.0, 0.0, 0.62], glass_m);
+    b.obox([-13.2, 13.0, 0.0], [1.0, 6.0, 15.0], [0.0, 0.0, -0.58], glass_m);
+    // Crisp roof cap, shark-fin antenna & dark B-pillars / door handles
+    b.rbox([-2.2, 16.45, 0.0], [17.4, 0.5, 14.2], body_m);
+    b.obox([-8.4, 17.0, 0.0], [2.4, 0.9, 0.55], [0.0, 0.0, -0.25], trim_m);
+    for &sz in &[-1.0_f32, 1.0] {
+        b.rbox([-1.8, 13.1, sz * 8.3], [1.3, 4.9, 0.6], trim_m);
+        b.rbox([-9.2, 13.1, sz * 8.3], [1.1, 4.9, 0.6], trim_m);
+        // Side wing mirrors & door handles
+        b.rbox([6.4, 10.6, sz * 10.2], [1.8, 1.3, 2.2], body_m);
+        b.rbox([6.6, 10.1, sz * 9.5], [1.0, 0.7, 1.0], trim_m);
+        b.rbox([1.8, 8.8, sz * 9.95], [2.2, 0.55, 0.4], chrome_m);
+        b.rbox([-7.5, 8.8, sz * 9.95], [2.2, 0.55, 0.4], chrome_m);
+    }
+
+    // 5. Front radiator grille, headlights, taillights & German EU license plates
+    b.rbox([25.2, 6.9, 0.0], [1.0, 2.6, 8.2], trim_m);
+    b.rbox([25.5, 7.0, 0.0], [0.5, 0.55, 7.6], chrome_m);
+    b.rbox([25.3, 4.8, 0.0], [0.7, 1.2, 5.4], plate_w);
+    b.rbox([25.4, 4.8, -2.2], [0.65, 1.2, 1.0], plate_eu);
+    b.rbox([-25.3, 5.1, 0.0], [0.7, 1.2, 5.4], plate_w);
+    b.rbox([-25.4, 5.1, 2.2], [0.65, 1.2, 1.0], plate_eu);
+    for &sz in &[-6.8_f32, 6.8] {
+        b.rbox([24.9, 7.6, sz], [1.1, 1.9, 3.6], front_l);
+        b.rbox([24.6, 7.6, sz + sz.signum() * 1.9], [1.0, 1.6, 1.0], amber_l);
+        b.rbox([-24.9, 8.1, sz], [1.1, 1.8, 4.0], tail_l);
+        b.rbox([-24.9, 7.1, sz + sz.signum() * 1.4], [1.0, 0.8, 1.4], amber_l);
     }
 }
 
@@ -224,28 +272,91 @@ pub(super) fn build_car_truck(
     headlights_on: bool,
 ) {
     let mut b = ModelBuilder::new(verts, idxs, origin, rot_rad, size, [96.0, 34.0, 27.0]).with_pitch(pitch_rad);
-    let cab_m = Mat::metal(livery, 0.30, 0.35);
-    let box_m = Mat::matte(0xf1f5f9, 0.55);
-    let chassis_m = Mat::matte(0x1e293b, 0.72);
-    let tire_m = Mat::matte(0x111827, 0.88);
-    let rim_m = Mat::metal(0xcbd5e1, 0.25, 0.85);
-    let glass = Mat::glass(0x7dd3fc);
-    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 0.95) } else { Mat::metal(0xe2e8f0, 0.3, 0.5) };
-    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.9) } else { Mat::matte(0x991b1b, 0.5) };
+    let cab_m = Mat::metal(livery, 0.28, 0.38);
+    let box_m = Mat::matte(0xf1f5f9, 0.50);
+    let alu_m = Mat::metal(0xcbd5e1, 0.28, 0.80);
+    let chassis_m = Mat::matte(0x1e2530, 0.78);
+    let trim_m = Mat::matte(0x161a20, 0.82);
+    let tire_m = Mat::matte(0x111418, 0.90);
+    let rim_m = Mat::metal(0xd1d9e2, 0.24, 0.85);
+    let glass_m = Mat::glass(0x385068);
+    let plate_w = Mat::matte(0xf8fafc, 0.45);
+    let plate_eu = Mat::matte(0x1d4ed8, 0.45);
+    let hazard_r = Mat::matte(0xdc2626, 0.45);
+    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 1.05) } else { Mat::metal(0xe2e8f0, 0.25, 0.55) };
+    let amber_l = if headlights_on { Mat::emissive(0xf59e0b, 0.75) } else { Mat::matte(0xd97706, 0.45) };
+    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.95) } else { Mat::matte(0x991b1b, 0.48) };
 
-    b.rbox([0.0, 8.0, 0.0], [92.0, 4.5, 22.0], chassis_m);
-    for &wx in &[-32.0_f32, -18.0, 32.0] {
-        for &wz in &[-11.8_f32, 11.8] {
-            b.cyl_z([wx, 5.5, wz], 5.5, 5.5, 3.6, 12, tire_m);
-            b.cyl_z([wx, 5.5, wz + wz.signum() * 0.5], 3.1, 3.1, 3.0, 12, rim_m);
+    // 1. Steel ladder chassis, fuel tank, battery box & side underrun bars (Unterfahrschutz)
+    b.rbox([-1.0, 8.2, 0.0], [88.0, 3.8, 17.0], chassis_m);
+    b.rbox([6.0, 6.6, 10.2], [14.0, 4.6, 5.2], alu_m);
+    b.rbox([6.0, 6.6, -10.2], [10.0, 4.2, 4.6], trim_m);
+    for &sz in &[-12.2_f32, 12.2] {
+        b.rbox([1.5, 5.4, sz], [34.0, 1.1, 0.8], alu_m);
+        b.rbox([1.5, 7.6, sz], [34.0, 1.1, 0.8], alu_m);
+    }
+
+    // 2. Single front steer wheels & dual rear axle wheels (bottom at y = 0.0)
+    for &wz in &[-11.4_f32, 11.4] {
+        b.cyl_z([31.5, 5.4, wz], 5.4, 5.4, 3.2, 16, tire_m);
+        b.cyl_z([31.5, 5.4, wz + wz.signum() * 0.4], 3.1, 3.1, 2.8, 14, rim_m);
+        b.cyl_z([31.5, 5.4, wz + wz.signum() * 0.65], 1.2, 1.2, 2.6, 10, trim_m);
+    }
+    for &wx in &[-33.0_f32, -19.5] {
+        for &wz in &[-10.8_f32, 10.8] {
+            b.cyl_z([wx, 5.4, wz], 5.4, 5.4, 5.0, 16, tire_m);
+            b.cyl_z([wx, 5.4, wz + wz.signum() * 0.7], 3.0, 3.0, 4.1, 14, rim_m);
+        }
+        b.rbox([wx, 9.6, 0.0], [12.5, 1.4, 25.4], trim_m);
+    }
+
+    // 3. Modern European forward-control cab
+    b.rbox([34.0, 18.6, 0.0], [21.5, 19.2, 24.4], cab_m);
+    // Heavy front bumper, slatted black grille, chrome bar & license plate
+    b.rbox([45.3, 6.8, 0.0], [2.8, 4.4, 24.8], trim_m);
+    b.rbox([45.0, 13.0, 0.0], [1.4, 6.8, 18.0], trim_m);
+    for &gy in &[11.0_f32, 13.0, 15.0] {
+        b.rbox([45.6, gy, 0.0], [0.5, 0.55, 16.4], alu_m);
+    }
+    b.rbox([46.6, 6.4, 0.0], [0.6, 1.4, 6.0], plate_w);
+    b.rbox([46.7, 6.4, -2.5], [0.55, 1.4, 1.0], plate_eu);
+    // Panoramic raked windshield, sun visor, side cab windows & vertical truck mirrors
+    b.obox([44.6, 22.0, 0.0], [1.2, 8.8, 21.8], [0.0, 0.0, 0.10], glass_m);
+    b.obox([45.6, 26.8, 0.0], [2.4, 1.1, 22.8], [0.0, 0.0, -0.22], trim_m);
+    for &sz in &[-1.0_f32, 1.0] {
+        b.rbox([36.2, 21.6, sz * 12.25], [12.5, 7.6, 0.6], glass_m);
+        b.rbox([43.8, 21.2, sz * 13.8], [1.4, 5.6, 1.6], trim_m);
+        b.rbox([43.6, 23.8, sz * 13.0], [0.7, 0.6, 2.0], trim_m);
+        b.rbox([43.6, 18.6, sz * 13.0], [0.7, 0.6, 2.0], trim_m);
+    }
+    // Aerodynamic roof wind deflector (Dachspoiler) smoothly meeting cargo box height
+    b.obox([31.0, 30.8, 0.0], [15.5, 4.8, 22.4], [0.0, 0.0, -0.26], cab_m);
+
+    // 4. Insulated cargo box (Kofferaufbau) with aluminum trim & rear double doors
+    b.rbox([-14.0, 22.2, 0.0], [66.0, 23.6, 26.2], box_m);
+    for &sz in &[-13.15_f32, 13.15] {
+        b.rbox([-14.0, 33.7, sz], [66.4, 0.9, 0.6], alu_m);
+        b.rbox([-14.0, 10.8, sz], [66.4, 1.0, 0.6], alu_m);
+        b.rbox([-14.0, 16.0, sz], [65.2, 0.7, 0.4], alu_m);
+        for &mx in &[-38.0_f32, -14.0, 10.0] {
+            b.rbox([mx, 11.2, sz + sz.signum() * 0.2], [1.8, 0.7, 0.4], amber_l);
         }
     }
-    b.rbox([34.0, 19.5, 0.0], [22.0, 21.0, 24.5], cab_m);
-    b.rbox([45.0, 22.5, 0.0], [1.2, 9.0, 21.0], glass);
-    b.rbox([-14.0, 21.5, 0.0], [66.0, 24.5, 26.0], box_m);
-    for &sz in &[-8.5_f32, 8.5] {
-        b.rbox([45.3, 12.0, sz], [1.0, 2.8, 3.8], front_l);
-        b.rbox([-47.2, 11.5, sz], [1.0, 2.5, 3.4], tail_l);
+    // Rear double doors, vertical locking bars, bumper & German Warnmarkierung
+    b.rbox([-47.15, 22.2, 0.0], [0.5, 22.6, 0.6], trim_m);
+    for &dz in &[-2.4_f32, 2.4] {
+        b.rbox([-47.25, 22.0, dz], [0.5, 21.0, 0.55], alu_m);
+    }
+    b.rbox([-47.2, 12.2, -9.8], [0.5, 2.2, 4.6], hazard_r);
+    b.rbox([-47.2, 12.2, 9.8], [0.5, 2.2, 4.6], hazard_r);
+    b.rbox([-46.8, 7.2, 0.0], [1.8, 2.0, 24.4], alu_m);
+    b.rbox([-47.6, 7.2, 0.0], [0.5, 1.3, 5.8], plate_w);
+
+    for &sz in &[-9.0_f32, 9.0] {
+        b.rbox([46.3, 7.6, sz], [1.0, 2.4, 4.2], front_l);
+        b.rbox([46.2, 7.6, sz + sz.signum() * 2.5], [0.9, 2.0, 1.2], amber_l);
+        b.rbox([-47.4, 7.8, sz], [0.9, 1.8, 3.6], tail_l);
+        b.rbox([-47.4, 7.8, sz + sz.signum() * 2.1], [0.9, 1.8, 1.1], amber_l);
     }
 }
 
@@ -261,28 +372,82 @@ pub(super) fn build_car_bus(
     headlights_on: bool,
 ) {
     let mut b = ModelBuilder::new(verts, idxs, origin, rot_rad, size, [118.0, 33.0, 27.0]).with_pitch(pitch_rad);
-    let body_m = Mat::matte(livery, 0.36);
-    let roof_m = Mat::matte(0xe2e8f0, 0.50);
-    let tire_m = Mat::matte(0x111827, 0.88);
-    let rim_m = Mat::metal(0xcbd5e1, 0.25, 0.85);
-    let glass = Mat::glass(0x7dd3fc);
-    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 0.95) } else { Mat::metal(0xe2e8f0, 0.3, 0.5) };
-    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.9) } else { Mat::matte(0x991b1b, 0.5) };
+    let body_m = Mat::metal(livery, 0.30, 0.28);
+    let roof_m = Mat::matte(0xe2e8f0, 0.48);
+    let trim_m = Mat::matte(0x181c22, 0.80);
+    let alu_m = Mat::metal(0xcbd5e1, 0.25, 0.80);
+    let tire_m = Mat::matte(0x111418, 0.90);
+    let rim_m = Mat::metal(0xd1d9e2, 0.24, 0.85);
+    let glass_m = Mat::glass(0x2c4257);
+    let plate_w = Mat::matte(0xf8fafc, 0.45);
+    let plate_eu = Mat::matte(0x1d4ed8, 0.45);
+    let led_disp = Mat::emissive(0xfbbf24, 0.85);
+    let front_l = if headlights_on { Mat::emissive(0xfef9c3, 1.05) } else { Mat::metal(0xe2e8f0, 0.25, 0.55) };
+    let amber_l = if headlights_on { Mat::emissive(0xf59e0b, 0.75) } else { Mat::matte(0xd97706, 0.45) };
+    let tail_l = if headlights_on { Mat::emissive(0xef4444, 0.95) } else { Mat::matte(0x991b1b, 0.48) };
 
-    for &wx in &[-36.0_f32, 38.0] {
-        for &wz in &[-12.0_f32, 12.0] {
-            b.cyl_z([wx, 5.2, wz], 5.2, 5.2, 3.4, 12, tire_m);
-            b.cyl_z([wx, 5.2, wz + wz.signum() * 0.45], 2.9, 2.9, 2.9, 12, rim_m);
+    // 1. Bus wheels (bottom at y = 0.0) & wheel-well arches
+    for &wx in &[-35.0_f32, 37.0] {
+        for &wz in &[-11.8_f32, 11.8] {
+            b.cyl_z([wx, 5.2, wz], 5.2, 5.2, 3.4, 16, tire_m);
+            b.cyl_z([wx, 5.2, wz + wz.signum() * 0.45], 3.0, 3.0, 2.9, 14, rim_m);
+            b.cyl_z([wx, 5.2, wz + wz.signum() * 0.65], 1.1, 1.1, 2.7, 10, trim_m);
+        }
+        b.rbox([wx, 6.0, 0.0], [13.2, 6.2, 26.3], trim_m);
+    }
+
+    // 2. Low-floor body hull, dark lower skirt & front/rear bumpers
+    b.rbox([0.0, 17.5, 0.0], [115.6, 24.8, 26.2], body_m);
+    b.rbox([0.0, 6.0, 0.0], [116.4, 3.0, 26.5], trim_m);
+    b.rbox([58.0, 7.6, 0.0], [2.0, 4.8, 26.4], trim_m);
+    b.rbox([-58.0, 7.6, 0.0], [2.0, 4.8, 26.4], trim_m);
+    // Crisp roof cap, HVAC climate pod & two roof ventilation hatches
+    b.rbox([0.0, 30.6, 0.0], [112.4, 1.8, 24.6], roof_m);
+    b.rbox([-6.0, 32.6, 0.0], [34.0, 2.4, 16.5], roof_m);
+    b.rbox([-6.0, 32.8, 0.0], [26.0, 1.2, 17.0], trim_m);
+    for &hx in &[-38.0_f32, 28.0] {
+        b.rbox([hx, 31.8, 0.0], [8.5, 0.9, 10.0], roof_m);
+    }
+
+    // 3. Panoramic front windshield, illuminated amber LED destination display (Linienanzeige) & mirrors
+    b.obox([57.6, 19.2, 0.0], [1.2, 16.2, 23.8], [0.0, 0.0, 0.06], glass_m);
+    b.rbox([58.0, 27.0, 0.0], [0.8, 2.6, 19.6], trim_m);
+    b.rbox([58.2, 27.0, 0.0], [0.6, 1.5, 16.2], led_disp);
+    for &sz in &[-1.0_f32, 1.0] {
+        b.rbox([59.2, 20.5, sz * 13.9], [1.4, 4.6, 1.5], trim_m);
+        b.rbox([58.4, 22.8, sz * 13.0], [2.4, 0.6, 1.8], trim_m);
+    }
+
+    // 4. Continuous panoramic side window band with crisp dark pillars & right-hand folding doors
+    for &sz in &[-1.0_f32, 1.0] {
+        b.rbox([-2.0, 21.8, sz * 13.2], [104.0, 11.4, 0.55], glass_m);
+        for &px in &[-44.0_f32, -26.0, -8.0, 12.0, 30.0, 44.0] {
+            b.rbox([px, 21.8, sz * 13.3], [1.3, 11.6, 0.5], trim_m);
         }
     }
-    b.rbox([0.0, 18.0, 0.0], [116.0, 25.0, 26.0], body_m);
-    b.rbox([0.0, 31.2, 0.0], [112.0, 2.4, 24.5], roof_m);
-    b.rbox([-6.0, 33.4, 0.0], [32.0, 2.8, 16.0], roof_m);
-    b.rbox([58.1, 21.0, 0.0], [1.0, 12.0, 23.0], glass);
-    b.rbox([0.0, 21.5, 13.2], [104.0, 10.5, 0.6], glass);
-    b.rbox([0.0, 21.5, -13.2], [104.0, 10.5, 0.6], glass);
-    for &sz in &[-9.0_f32, 9.0] {
-        b.rbox([58.2, 10.5, sz], [1.0, 2.5, 3.4], front_l);
-        b.rbox([-58.2, 10.5, sz], [1.0, 2.5, 3.4], tail_l);
+    // Right-hand curbside double folding passenger doors (+Z side)
+    for &dx in &[48.5_f32, 2.0] {
+        b.rbox([dx, 16.2, 13.25], [11.0, 21.4, 0.55], trim_m);
+        b.rbox([dx - 2.6, 17.6, 13.45], [4.5, 17.6, 0.4], glass_m);
+        b.rbox([dx + 2.6, 17.6, 13.45], [4.5, 17.6, 0.4], glass_m);
+        b.rbox([dx, 17.6, 13.5], [0.55, 18.6, 0.4], alu_m);
+    }
+
+    // 5. Rear window, engine louver grille, license plates & full front/rear lighting
+    b.rbox([-58.0, 23.2, 0.0], [0.9, 8.6, 22.2], glass_m);
+    for &gy in &[12.0_f32, 14.0, 16.0] {
+        b.rbox([-58.1, gy, 0.0], [0.6, 0.7, 16.0], trim_m);
+    }
+    b.rbox([58.8, 6.4, 0.0], [0.6, 1.4, 6.0], plate_w);
+    b.rbox([58.9, 6.4, -2.5], [0.55, 1.4, 1.0], plate_eu);
+    b.rbox([-58.8, 6.6, 0.0], [0.6, 1.4, 6.0], plate_w);
+    b.rbox([-58.9, 6.6, 2.5], [0.55, 1.4, 1.0], plate_eu);
+    // High-mount rear brake bar
+    b.rbox([-58.1, 29.0, 0.0], [0.7, 0.9, 8.0], tail_l);
+    for &sz in &[-9.4_f32, 9.4] {
+        b.rbox([58.5, 8.6, sz], [1.0, 2.3, 4.2], front_l);
+        b.rbox([58.4, 8.6, sz + sz.signum() * 2.5], [0.9, 1.9, 1.2], amber_l);
+        b.rbox([-58.5, 10.0, sz], [0.9, 3.8, 2.4], tail_l);
+        b.rbox([-58.5, 12.6, sz], [0.9, 1.5, 2.4], amber_l);
     }
 }

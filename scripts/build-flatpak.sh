@@ -125,6 +125,9 @@ build_arch() {
 
     echo ""
     echo "=== 4. Building Flatpak package ($FLATPAK_ARCH) ==="
+    if [ -f "$PROJECT_ROOT/build/icon.png" ] && ! cmp -s "$PROJECT_ROOT/build/icon.png" "$PROJECT_ROOT/packaging/flatpak/icon.png"; then
+        cp "$PROJECT_ROOT/build/icon.png" "$PROJECT_ROOT/packaging/flatpak/icon.png"
+    fi
     mkdir -p "$BUILD_DIR"
     cd "$PROJECT_ROOT/packaging/flatpak"
 

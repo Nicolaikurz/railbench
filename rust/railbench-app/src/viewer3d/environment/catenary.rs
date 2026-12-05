@@ -547,7 +547,7 @@ impl CatenaryMast3DContext {
         push_box(verts, idxs, [ins_reg_x, ins_reg_y + 0.5, ins_reg_z], [2.4, 2.4, 2.4], insulator_brown);
 
         // Every 6th single mast: Radspannwerk (tension wheel + hanging concrete counterweight stack)
-        if self.single_mast_count % 6 == 0 {
+        if self.single_mast_count.is_multiple_of(6) {
             let d = (mx - anchor[0]).hypot(mz - anchor[2]).max(1.0);
             let wx = mx + ((mx - anchor[0]) / d) * 4.2;
             let wz = mz + ((mz - anchor[2]) / d) * 4.2;
@@ -744,6 +744,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         }
     }
 
@@ -771,6 +773,7 @@ mod tests {
                 0.0,
                 None,
                 false,
+                railbench_core::types::SignalAspect::Hp1,
                 &mut ctx,
             );
         }

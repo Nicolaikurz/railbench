@@ -58,14 +58,15 @@ impl RailbenchApp {
                                     moving_idx = 1;
                                 }
                             }
-                            let loc = locals.get(moving_idx).unwrap_or(&locals[0]);
-                            let rot = norm_angle_deg(open_c.angle + 180.0 - loc.angle);
-                            let ro = rotate(Vec2 { x: loc.x, y: loc.y }, rot);
-                            tr = Transform {
-                                x: open_c.x - ro.x,
-                                y: open_c.y - ro.y,
-                                rotation: rot,
-                            };
+                            if let Some(loc) = locals.get(moving_idx).or_else(|| locals.first()) {
+                                let rot = norm_angle_deg(open_c.angle + 180.0 - loc.angle);
+                                let ro = rotate(Vec2 { x: loc.x, y: loc.y }, rot);
+                                tr = Transform {
+                                    x: open_c.x - ro.x,
+                                    y: open_c.y - ro.y,
+                                    rotation: rot,
+                                };
+                            }
                         }
                     }
                 }
@@ -100,7 +101,7 @@ impl RailbenchApp {
         }
         self.catalogs
             .iter()
-            .find(|c| c.entries.first().map_or(false, |e| e.is_road != Some(true)))
+            .find(|c| c.entries.first().is_some_and(|e| e.is_road != Some(true)))
             .or(cur)
     }
 

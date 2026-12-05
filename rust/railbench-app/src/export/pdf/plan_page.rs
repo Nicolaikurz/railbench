@@ -1,10 +1,13 @@
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_pdf_plan_page(
     layout: &Layout,
     catalogs: &[Catalog],
     opts: &BlueprintExportOptions,
+    terrain_maps: &super::terrain::PdfTerrainMaps,
     filter_layer_id: Option<&str>,
+    terrain_only: bool,
     subtitle: &str,
     badge: &PdfBadge<'_>,
     footer_left: &str,
@@ -45,8 +48,115 @@ pub(super) fn draw_pdf_plan_page(
         (px, py)
     };
 
+    render_plan_viewport_inner(
+        &mut s,
+        layout,
+        catalogs,
+        opts,
+        terrain_maps,
+        filter_layer_id,
+        terrain_only,
+        body_x,
+        body_y,
+        body_w,
+        body_h,
+        min_x,
+        max_x,
+        min_y,
+        max_y,
+        scale,
+        &to_pdf,
+    );
+
+    // Scale Bar (Maßstabsbalken) in bottom-left of plan viewport (matches Electron print.ts:200-210)
+    let bar_mm = if span_x > 1500.0 { 500.0 } else { 200.0 };
+    let bar_pt = (bar_mm * scale).clamp(32.0, 140.0);
+    let bx = body_x + 12.0;
+    let by = body_y + 12.0;
+    let _ = writeln!(
+        s,
+        "0.20 0.25 0.33 RG 1.2 w {bx:.1} {by:.1} m {:.1} {by:.1} l {bx:.1} {:.1} m {bx:.1} {:.1} l {:.1} {:.1} m {:.1} {:.1} l S",
+        bx + bar_pt,
+        by - 3.5,
+        by + 3.5,
+        bx + bar_pt,
+        by - 3.5,
+        bx + bar_pt,
+        by + 3.5
+    );
+    let _ = writeln!(
+        s,
+        "0.20 0.25 0.33 rg BT /F2 7 Tf {:.1} {:.1} Td ({:.0} mm) Tj ET",
+        bx + bar_pt + 5.0,
+        by - 2.3,
+        bar_mm
+    );
+
+    s
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_plan_viewport(
+    s: &mut String,
+    layout: &Layout,
+    catalogs: &[Catalog],
+    opts: &BlueprintExportOptions,
+    terrain_maps: &super::terrain::PdfTerrainMaps,
+    filter_layer_id: Option<&str>,
+    body_x: f64,
+    body_y: f64,
+    body_w: f64,
+    body_h: f64,
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+    scale: f64,
+    to_pdf: &impl Fn(f64, f64) -> (f64, f64),
+) {
+    render_plan_viewport_inner(
+        s,
+        layout,
+        catalogs,
+        opts,
+        terrain_maps,
+        filter_layer_id,
+        false,
+        body_x,
+        body_y,
+        body_w,
+        body_h,
+        min_x,
+        max_x,
+        min_y,
+        max_y,
+        scale,
+        to_pdf,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_plan_viewport_inner(
+    s: &mut String,
+    layout: &Layout,
+    catalogs: &[Catalog],
+    opts: &BlueprintExportOptions,
+    terrain_maps: &super::terrain::PdfTerrainMaps,
+    filter_layer_id: Option<&str>,
+    terrain_only: bool,
+    body_x: f64,
+    body_y: f64,
+    body_w: f64,
+    body_h: f64,
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+    scale: f64,
+    to_pdf: &impl Fn(f64, f64) -> (f64, f64),
+) {
+    let _ = writeln!(s, "q {body_x:.2} {body_y:.2} {body_w:.2} {body_h:.2} re W n");
     if opts.show_grid {
-        let _ = writeln!(s, "q {body_x:.1} {body_y:.1} {body_w:.1} {body_h:.1} re W n");
         let mut gx = (min_x / 100.0).floor() * 100.0;
         while gx <= max_x {
             let is_major = (gx / 500.0 - (gx / 500.0).round()).abs() < 1e-6;
@@ -69,10 +179,10 @@ pub(super) fn draw_pdf_plan_page(
             }
             gy += 100.0;
         }
-        let _ = writeln!(s, "Q");
     }
 
     if opts.show_baseboards {
+        let fill_surface = crate::export::should_fill_board_surface(opts, filter_layer_id, terrain_only);
         for bb in get_baseboards_slice(layout) {
             if !bb.enabled {
                 continue;
@@ -81,7 +191,16 @@ pub(super) fn draw_pdf_plan_page(
             if poly.len() < 3 {
                 continue;
             }
-            let _ = write!(s, "0.97 0.98 0.99 rg 0.58 0.64 0.72 RG 0.9 w ");
+            let (fill, stroke) = if fill_surface {
+                crate::export::export_board_surface_rgb(&bb.style)
+            } else {
+                ([0.97, 0.98, 0.99], [0.58, 0.64, 0.72])
+            };
+            let _ = write!(
+                s,
+                "{:.3} {:.3} {:.3} rg {:.3} {:.3} {:.3} RG 0.9 w ",
+                fill[0], fill[1], fill[2], stroke[0], stroke[1], stroke[2]
+            );
             for (k, pt) in poly.iter().enumerate() {
                 let (px, py) = to_pdf(pt.x, pt.y);
                 let _ = write!(s, "{px:.2} {py:.2} {} ", if k == 0 { "m" } else { "l" });
@@ -90,97 +209,27 @@ pub(super) fn draw_pdf_plan_page(
         }
     }
 
-    // Topographic terrain & mountain underlay drawn UNDERNEATH tracks so all tracks/tunnels stay 100% visible
-    let write_ellipse = |st: &mut String, cx: f64, cy: f64, rx: f64, ry: f64, rot_deg: f64, op: &str| {
-        let steps = 32usize;
-        for k in 0..steps {
-            let a = (k as f64 / steps as f64) * std::f64::consts::TAU;
-            let rp = rotate(Vec2 { x: rx * a.cos(), y: ry * a.sin() }, rot_deg);
-            let (px, py) = to_pdf(cx + rp.x, cy + rp.y);
-            let _ = write!(st, "{px:.2} {py:.2} {} ", if k == 0 { "m" } else { "l" });
-        }
-        let _ = writeln!(st, "h {op}");
-    };
-
-    if let Some(models) = &layout.models {
-        for m in models {
-            let m_lid = m.layer_id.as_deref().unwrap_or("layer-1");
-            if let Some(flid) = filter_layer_id {
-                if flid != m_lid {
-                    continue;
-                }
-            }
-            let is_mountain = m.builtin_id.as_deref() == Some("mountain");
-            let is_ground = m.builtin_id.as_deref() == Some("ground-terrain");
-            if !is_mountain && !is_ground {
-                continue;
-            }
-            let sc = m.scale.unwrap_or(1.0);
-            let rx = (m.width * sc * 0.5).max(12.0);
-            let ry = (m.depth * sc * 0.5).max(12.0);
-            let (cx, cy, rot) = (m.transform.x, m.transform.y, m.transform.rotation);
-
-            if is_ground {
-                let (fr, fg, fb) = if opts.monochrome {
-                    (0.95, 0.95, 0.95)
-                } else {
-                    match m.ground_terrain_type.as_deref().unwrap_or("grass") {
-                        "water" => (0.87, 0.95, 0.99),
-                        "sand" => (0.98, 0.95, 0.87),
-                        "dirt" => (0.94, 0.90, 0.85),
-                        _ => (0.92, 0.97, 0.91),
-                    }
-                };
-                let _ = writeln!(s, "{fr:.3} {fg:.3} {fb:.3} rg");
-                if let Some(nodes) = &m.mountain_path {
-                    if !nodes.is_empty() {
-                        for nd in nodes {
-                            let rp = rotate(Vec2 { x: nd.x, y: nd.y }, rot);
-                            let r = nd.radius.max(10.0);
-                            write_ellipse(&mut s, cx + rp.x, cy + rp.y, r, r, 0.0, "f");
-                        }
-                        continue;
-                    }
-                }
-                write_ellipse(&mut s, cx, cy, rx, ry, rot, "f");
-            } else {
-                // Mountain: soft airy topographic fill + inner contour rings (Höhenlinien) UNDERNEATH tracks
-                let (fr, fg, fb) = if opts.monochrome { (0.94, 0.94, 0.94) } else { (0.93, 0.96, 0.92) };
-                let (cr, cg, cb) = if opts.monochrome { (0.68, 0.70, 0.72) } else { (0.52, 0.67, 0.50) };
-                let _ = writeln!(s, "{fr:.3} {fg:.3} {fb:.3} rg");
-                if let Some(nodes) = &m.mountain_path {
-                    if !nodes.is_empty() {
-                        for nd in nodes {
-                            let rp = rotate(Vec2 { x: nd.x, y: nd.y }, rot);
-                            let r = nd.radius.max(12.0);
-                            write_ellipse(&mut s, cx + rp.x, cy + rp.y, r, r, 0.0, "f");
-                        }
-                        // Inner topographic contour rings on each ridge node
-                        let _ = writeln!(s, "{cr:.3} {cg:.3} {cb:.3} RG 0.45 w [2.5 2.0] 0 d");
-                        for nd in nodes {
-                            let rp = rotate(Vec2 { x: nd.x, y: nd.y }, rot);
-                            let r = nd.radius.max(12.0);
-                            write_ellipse(&mut s, cx + rp.x, cy + rp.y, r * 0.68, r * 0.68, 0.0, "S");
-                            write_ellipse(&mut s, cx + rp.x, cy + rp.y, r * 0.36, r * 0.36, 0.0, "S");
-                        }
-                        let _ = writeln!(s, "[] 0 d");
-                        continue;
-                    }
-                }
-                write_ellipse(&mut s, cx, cy, rx, ry, rot, "f");
-                let _ = writeln!(s, "{cr:.3} {cg:.3} {cb:.3} RG 0.45 w [2.5 2.0] 0 d");
-                write_ellipse(&mut s, cx, cy, rx * 0.70, ry * 0.70, rot, "S");
-                write_ellipse(&mut s, cx, cy, rx * 0.40, ry * 0.40, rot, "S");
-                let _ = writeln!(s, "[] 0 d");
-            }
-        }
+    // Topographic terrain, heightfield & mountain underlay drawn UNDERNEATH tracks matching 2D map view.
+    // When `separate_terrain_page` is enabled, per-layer track pages stay uncluttered while terrain
+    // is rendered in full on its own dedicated Terrain & Topography page.
+    let draw_terrain = terrain_only || !(opts.separate_terrain_page && filter_layer_id.is_some());
+    let terrain_layer_filter = if terrain_only { None } else { filter_layer_id };
+    if draw_terrain {
+        super::terrain::write_pdf_terrain_underlay(
+            s,
+            terrain_maps,
+            opts,
+            terrain_layer_filter,
+            (min_x, max_x, min_y, max_y),
+            to_pdf,
+        );
     }
 
     let draw_pieces = |stream: &mut String, ghost: bool| {
         let ballast_w = (22.0 * scale).clamp(1.2, 8.5);
         for p in &layout.pieces {
             let p_lid = p.layer_id.as_deref().unwrap_or("layer-1");
-            let matches = filter_layer_id.map_or(true, |lid| lid == p_lid);
+            let matches = !terrain_only && filter_layer_id.is_none_or(|lid| lid == p_lid);
             if ghost && matches {
                 continue;
             }
@@ -340,7 +389,9 @@ pub(super) fn draw_pdf_plan_page(
                 opts.monochrome,
             );
             if ghost {
-                let _ = writeln!(stream, "1 J 0.87 0.89 0.92 RG {ballast_w:.2} w");
+                // Slender dashed reference centerline so ghost tracks never obscure mountain contours
+                let ghost_w = (ballast_w * 0.28).clamp(0.75, 1.85);
+                let _ = writeln!(stream, "1 J 0.68 0.73 0.80 RG {ghost_w:.2} w [2.8 2.2] 0 d");
             } else if opts.monochrome {
                 let _ = writeln!(stream, "1 J 0.78 0.80 0.84 RG {ballast_w:.2} w");
             } else if is_road {
@@ -362,6 +413,9 @@ pub(super) fn draw_pdf_plan_page(
                     let _ = write!(stream, "{px:.2} {py:.2} {} ", if k == 0 { "m" } else { "l" });
                 }
                 let _ = writeln!(stream, "S");
+            }
+            if ghost {
+                let _ = writeln!(stream, "[] 0 d");
             }
             if !ghost {
                 let rail_w = (ballast_w * 0.26).clamp(0.7, 1.8);
@@ -468,12 +522,18 @@ pub(super) fn draw_pdf_plan_page(
         }
     };
 
-    if filter_layer_id.is_some() && opts.ghost_other_layers {
-        draw_pieces(&mut s, true);
+    if terrain_only {
+        // Subtle dashed reference track centerlines for tunnel/slope orientation on Terrain page
+        draw_pieces(s, true);
+    } else {
+        if filter_layer_id.is_some() && opts.ghost_other_layers {
+            draw_pieces(s, true);
+        }
+        draw_pieces(s, false);
     }
-    draw_pieces(&mut s, false);
 
-    if let Some(models) = &layout.models {
+    if !terrain_only {
+        if let Some(models) = &layout.models {
         for m in models {
             let m_lid = m.layer_id.as_deref().unwrap_or("layer-1");
             if let Some(flid) = filter_layer_id {
@@ -481,31 +541,10 @@ pub(super) fn draw_pdf_plan_page(
                     continue;
                 }
             }
-            if m.builtin_id.as_deref() == Some("ground-terrain") {
-                continue;
-            }
-            if m.builtin_id.as_deref() == Some("mountain") {
-                // Stroke-only dashed topographic outline on top (NO fill!) so tracks underneath remain 100% visible
-                let sc = m.scale.unwrap_or(1.0);
-                let rx = (m.width * sc * 0.5).max(12.0);
-                let ry = (m.depth * sc * 0.5).max(12.0);
-                let (cx, cy, rot) = (m.transform.x, m.transform.y, m.transform.rotation);
-                let (or, og, ob) = if opts.monochrome { (0.32, 0.35, 0.38) } else { (0.24, 0.45, 0.26) };
-                let _ = writeln!(s, "{or:.3} {og:.3} {ob:.3} RG 0.9 w [4.0 2.5] 0 d");
-                if let Some(nodes) = &m.mountain_path {
-                    if !nodes.is_empty() {
-                        for nd in nodes {
-                            let rp = rotate(Vec2 { x: nd.x, y: nd.y }, rot);
-                            let r = nd.radius.max(12.0);
-                            write_ellipse(&mut s, cx + rp.x, cy + rp.y, r, r, 0.0, "S");
-                        }
-                    } else {
-                        write_ellipse(&mut s, cx, cy, rx, ry, rot, "S");
-                    }
-                } else {
-                    write_ellipse(&mut s, cx, cy, rx, ry, rot, "S");
-                }
-                let _ = writeln!(s, "[] 0 d");
+            if matches!(
+                m.builtin_id.as_deref(),
+                Some("ground-terrain") | Some("mountain")
+            ) {
                 continue;
             }
             if !opts.show_models {
@@ -551,31 +590,20 @@ pub(super) fn draw_pdf_plan_page(
             }
         }
     }
+    }
 
-    // Scale Bar (Maßstabsbalken) in bottom-left of plan viewport (matches Electron print.ts:200-210)
-    let bar_mm = if span_x > 1500.0 { 500.0 } else { 200.0 };
-    let bar_pt = (bar_mm * scale).clamp(32.0, 140.0);
-    let bx = body_x + 12.0;
-    let by = body_y + 12.0;
-    let _ = writeln!(
-        s,
-        "0.20 0.25 0.33 RG 1.2 w {bx:.1} {by:.1} m {:.1} {by:.1} l {bx:.1} {:.1} m {bx:.1} {:.1} l {:.1} {:.1} m {:.1} {:.1} l S",
-        bx + bar_pt,
-        by - 3.5,
-        by + 3.5,
-        bx + bar_pt,
-        by - 3.5,
-        bx + bar_pt,
-        by + 3.5
-    );
-    let _ = writeln!(
-        s,
-        "0.20 0.25 0.33 rg BT /F2 7 Tf {:.1} {:.1} Td ({:.0} mm) Tj ET",
-        bx + bar_pt + 5.0,
-        by - 2.3,
-        bar_mm
-    );
-
-    s
+    // Foreground mountain summit markers & elevation pills drawn ON TOP of tracks & buildings
+    if draw_terrain {
+        super::terrain::write_pdf_terrain_labels(
+            s,
+            terrain_maps,
+            opts,
+            terrain_layer_filter,
+            (min_x, max_x, min_y, max_y),
+            scale,
+            to_pdf,
+        );
+    }
+    let _ = writeln!(s, "Q");
 }
 

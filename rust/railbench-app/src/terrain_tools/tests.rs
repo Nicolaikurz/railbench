@@ -21,6 +21,8 @@ fn empty_test_layout() -> Layout {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 
@@ -257,6 +259,7 @@ fn elevated_layer_plate_clips_terrain_without_falling_back_to_lower_table() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let plate = LayerPlate {
         id: "pl-1".into(),
@@ -355,6 +358,7 @@ fn unified_heightfield_raise_lower_smooth_flatten_biome_and_board_clipping() {
         style: "wood".into(),
         corner_radius: None,
         show_dimensions: None,
+        module_profile: None,
     };
     layout.baseboard = Some(bb.clone());
     layout.baseboards = Some(vec![bb]);
@@ -481,6 +485,7 @@ fn terrain_modifiers_only_affect_active_layer_and_respect_lock() {
         style: "wood".into(),
         corner_radius: None,
         show_dimensions: None,
+        module_profile: None,
     };
     layout.baseboard = Some(bb.clone());
     layout.baseboards = Some(vec![bb]);

@@ -398,7 +398,7 @@
     {
       "id": "42464",
       "name": "Bogenweiche links BW2/3",
-      "nameEn": "Curveweiche left BW2/3",
+      "nameEn": "Curved Turnout left BW2/3",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innen R2 = 358 mm / 30°, Außen R3 = 419,6 mm / 30°",
@@ -412,7 +412,7 @@
     {
       "id": "42465",
       "name": "Bogenweiche rechts BW2/3",
-      "nameEn": "Curveweiche right BW2/3",
+      "nameEn": "Curved Turnout right BW2/3",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innen R2 = 358 mm / 30°, Außen R3 = 419,6 mm / 30°",
@@ -426,7 +426,7 @@
     {
       "id": "42466",
       "name": "Bogenweiche links BW3/4",
-      "nameEn": "Curveweiche left BW3/4",
+      "nameEn": "Curved Turnout left BW3/4",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innen R3 = 419,6 mm / 30°, Außen R4 = 481,2 mm / 30°",
@@ -440,7 +440,7 @@
     {
       "id": "42467",
       "name": "Bogenweiche rechts BW3/4",
-      "nameEn": "Curveweiche right BW3/4",
+      "nameEn": "Curved Turnout right BW3/4",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innen R3 = 419,6 mm / 30°, Außen R4 = 481,2 mm / 30°",
@@ -454,7 +454,7 @@
     {
       "id": "42470",
       "name": "Bogenweiche links BW5/6",
-      "nameEn": "Curveweiche left BW5/6",
+      "nameEn": "Curved Turnout left BW5/6",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innen R5 = 542,8 mm / 30°, Außen R6 = 604,4 mm / 30°",
@@ -468,7 +468,7 @@
     {
       "id": "42471",
       "name": "Bogenweiche rechts BW5/6",
-      "nameEn": "Curveweiche right BW5/6",
+      "nameEn": "Curved Turnout right BW5/6",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innen R5 = 542,8 mm / 30°, Außen R6 = 604,4 mm / 30°",
@@ -482,7 +482,7 @@
     {
       "id": "42476",
       "name": "Bogenweiche links BW9/10",
-      "nameEn": "Curveweiche left BW9/10",
+      "nameEn": "Curved Turnout left BW9/10",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innen R9 = 826,4 mm / 30°, Außen R10 = 888 mm / 30°",
@@ -496,7 +496,7 @@
     {
       "id": "42477",
       "name": "Bogenweiche rechts BW9/10",
-      "nameEn": "Curveweiche right BW9/10",
+      "nameEn": "Curved Turnout right BW9/10",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innen R9 = 826,4 mm / 30°, Außen R10 = 888 mm / 30°",

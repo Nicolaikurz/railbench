@@ -23,6 +23,7 @@ pub(super) fn draw_track_piece(
     turntable_angle_deg: f64,
     transfer_offset_mm: Option<f64>,
     uncoupler_state: Option<(bool, bool)>,
+    signal_aspect: railbench_core::types::SignalAspect,
     accessory_buttons: &mut Vec<TrackAccessoryButton>,
 ) {
     let kind = entry.map(|e| e.kind.as_str()).unwrap_or("straight");
@@ -167,42 +168,150 @@ pub(super) fn draw_track_piece(
     } else {
         (gauge / 16.5) * 17.0
     };
-    for pts in branches {
-        if pts.len() < 2 {
-            if is_road {
-                screen_branches.push(Vec::new());
-            }
-            continue;
-        }
-        let screen_pts: Vec<Pos2> = pts
-            .iter()
-            .map(|p| camera.world_to_screen(rect, p.x, p.y))
-            .collect();
+    let is_road_loop = is_road && piece.connectors.len() == 1;
+    let is_road_roundabout =
+        is_road && entry.is_some_and(crate::catalog::is_road_roundabout) && piece.connectors.len() >= 4;
+    let has_sidewalk = is_road && piece.has_sidewalk == Some(true);
+    let sidewalk_w_mm = if has_sidewalk {
+        (road_w_mm * 0.24).clamp(6.0, 48.0)
+    } else {
+        0.0
+    };
+    let sidewalk_col = Color32::from_rgb(203, 213, 225);
+    let curb_col = Color32::from_rgb(148, 163, 184);
+    if is_road_roundabout {
+        draw_road_roundabout_2d(
+            painter,
+            rect,
+            camera,
+            piece,
+            road_w_mm,
+            ballast_half_mm,
+            ballast_col,
+            is_selected,
+        );
+    } else if is_road_loop {
+        let c0 = &piece.connectors[0];
+        let stub_len = piece
+            .custom_length
+            .or_else(|| entry.and_then(|e| e.length))
+            .unwrap_or(90.0)
+            .max(road_w_mm);
+        let r_mm = (stub_len * 0.5).max(road_w_mm * 0.65);
+        let rad = (c0.angle + 180.0).to_radians();
+        let center_w = Vec2 {
+            x: c0.x + rad.cos() * r_mm,
+            y: c0.y + rad.sin() * r_mm,
+        };
+        let neck_pts = [Vec2 { x: c0.x, y: c0.y }, center_w];
+        let screen_center = camera.world_to_screen(rect, center_w.x, center_w.y);
+        let screen_r = (r_mm as f32 * camera.zoom).max(4.0);
         if is_selected {
+            let glow = Color32::from_rgba_unmultiplied(56, 189, 248, 110);
             draw_mitered_ribbon_2d(
                 painter,
                 rect,
                 camera,
-                pts,
-                ballast_half_mm + (3.5 / camera.zoom.max(0.1)) as f64,
+                &neck_pts,
+                ballast_half_mm + sidewalk_w_mm + (3.5 / camera.zoom.max(0.1)) as f64,
                 0.45,
-                Color32::from_rgba_unmultiplied(56, 189, 248, 110),
+                glow,
+            );
+            painter.circle_filled(screen_center, screen_r + (sidewalk_w_mm as f32 * camera.zoom) + 3.5, glow);
+        }
+        if has_sidewalk {
+            let sw_px = (sidewalk_w_mm as f32 * camera.zoom).max(1.5);
+            draw_mitered_ribbon_2d(painter, rect, camera, &neck_pts, ballast_half_mm + sidewalk_w_mm, 0.35, sidewalk_col);
+            painter.circle(
+                screen_center,
+                screen_r + sw_px,
+                sidewalk_col,
+                Stroke::new((1.1 * camera.zoom).max(0.7), curb_col),
             );
         }
-        draw_mitered_ribbon_2d(painter, rect, camera, pts, ballast_half_mm, 0.35, ballast_col);
-        if is_road {
-            screen_branches.push(screen_pts);
+        draw_mitered_ribbon_2d(painter, rect, camera, &neck_pts, ballast_half_mm, 0.35, ballast_col);
+        painter.circle_filled(screen_center, screen_r, ballast_col);
+
+        let mark_stroke = Stroke::new((1.5 * camera.zoom).max(1.0), Color32::from_rgb(241, 245, 249));
+        let neck_end = Vec2 {
+            x: c0.x + rad.cos() * (r_mm * 0.48),
+            y: c0.y + rad.sin() * (r_mm * 0.48),
+        };
+        painter.line_segment(
+            [
+                camera.world_to_screen(rect, c0.x, c0.y),
+                camera.world_to_screen(rect, neck_end.x, neck_end.y),
+            ],
+            mark_stroke,
+        );
+        painter.circle_stroke(screen_center, (screen_r * 0.52).max(2.0), mark_stroke);
+    } else {
+        for pts in branches {
+            if pts.len() < 2 {
+                if is_road {
+                    screen_branches.push(Vec::new());
+                }
+                continue;
+            }
+            let screen_pts: Vec<Pos2> = pts
+                .iter()
+                .map(|p| camera.world_to_screen(rect, p.x, p.y))
+                .collect();
+            if is_selected {
+                draw_mitered_ribbon_2d(
+                    painter,
+                    rect,
+                    camera,
+                    pts,
+                    ballast_half_mm + sidewalk_w_mm + (3.5 / camera.zoom.max(0.1)) as f64,
+                    0.45,
+                    Color32::from_rgba_unmultiplied(56, 189, 248, 110),
+                );
+            }
+            if has_sidewalk {
+                draw_mitered_ribbon_2d(
+                    painter,
+                    rect,
+                    camera,
+                    pts,
+                    ballast_half_mm + sidewalk_w_mm + 0.8,
+                    0.35,
+                    curb_col,
+                );
+                draw_mitered_ribbon_2d(
+                    painter,
+                    rect,
+                    camera,
+                    pts,
+                    ballast_half_mm + sidewalk_w_mm,
+                    0.35,
+                    sidewalk_col,
+                );
+            }
+            draw_mitered_ribbon_2d(painter, rect, camera, pts, ballast_half_mm, 0.35, ballast_col);
+            if is_road {
+                screen_branches.push(screen_pts);
+            }
         }
     }
 
     if is_road {
-        // Road centerline markings on top of all asphalt branches
-        for screen_pts in &screen_branches {
-            if screen_pts.len() >= 2 {
-                painter.add(egui::Shape::line(
-                    screen_pts.clone(),
-                    Stroke::new((1.5 * camera.zoom).max(1.0), Color32::from_rgb(241, 245, 249)),
-                ));
+        if !is_road_loop && !is_road_roundabout {
+            if entry.is_some_and(crate::catalog::is_road_bus_stop) && piece.connectors.len() >= 2 {
+                draw_road_bus_stop_2d(painter, rect, camera, piece, road_w_mm, ballast_col);
+            } else if entry.is_some_and(crate::catalog::is_road_level_crossing)
+                && piece.connectors.len() >= 2
+            {
+                draw_road_level_crossing_2d(painter, rect, camera, piece, road_w_mm);
+            }
+            // Road centerline markings on top of all asphalt branches
+            for screen_pts in &screen_branches {
+                if screen_pts.len() >= 2 {
+                    painter.add(egui::Shape::line(
+                        screen_pts.clone(),
+                        Stroke::new((1.5 * camera.zoom).max(1.0), Color32::from_rgb(241, 245, 249)),
+                    ));
+                }
             }
         }
     } else {
@@ -335,7 +444,7 @@ pub(super) fn draw_track_piece(
         }
 
         // Pass 3.2: 2D Prellbock (Buffer Stop: steel A-frame struts, Pufferbohle, twin Pufferteller & red/white Sh2 sign)
-        let is_buffer = piece.connectors.len() == 1 || entry.map_or(false, crate::catalog::is_buffer_stop_entry);
+        let is_buffer = piece.connectors.len() == 1 || entry.is_some_and(crate::catalog::is_buffer_stop_entry);
         if is_buffer {
             if let Some(pts) = branches.first().filter(|b| b.len() >= 2) {
                 let p_end = pts[pts.len() - 1];
@@ -528,7 +637,7 @@ pub(super) fn draw_track_piece(
                         .get(&link.piece_id)
                         .and_then(|&idx| all_pieces.get(idx))
                 })
-                .map_or(false, |op| op.has_tunnel == Some(true))
+                .is_some_and(|op| op.has_tunnel == Some(true))
         };
         let draw_portal_bracket = |px: f64, py: f64, inward_dx: f64, inward_dy: f64| {
             let len = inward_dx.hypot(inward_dy).max(1e-6);
@@ -712,7 +821,7 @@ pub(super) fn draw_track_piece(
             let bar_len = sz * 0.34;
             let bar_w = (sz * 0.20).clamp(1.4, 2.6);
             let branch_offset = if kind == "double-slip" {
-                if active_branch % 2 == 0 {
+                if active_branch.is_multiple_of(2) {
                     0.0
                 } else {
                     std::f32::consts::FRAC_PI_4
@@ -764,7 +873,9 @@ pub(super) fn draw_track_piece(
         for &side_f in sides {
             for &is_fwd in dirs {
                 let frac = if is_fwd { 0.35 } else { 0.65 };
-                let idx = (((main_pts.len() - 1) as f64 * frac).round() as usize).clamp(0, main_pts.len() - 2);
+                let pos_f = (main_pts.len() - 1) as f64 * frac;
+                let idx = (pos_f.floor() as usize).min(main_pts.len() - 2);
+                let t = (pos_f - idx as f64).clamp(0.0, 1.0);
                 let a = main_pts[idx];
                 let b = main_pts[idx + 1];
                 let dx = b.x - a.x;
@@ -774,9 +885,11 @@ pub(super) fn draw_track_piece(
                 let uy = dy / len;
                 let nx = -uy;
                 let ny = ux;
-                let sx = a.x + nx * lat_dist * side_f;
-                let sy = a.y + ny * lat_dist * side_f;
-                let s_base = camera.world_to_screen(rect, a.x + nx * (gauge * 0.5) * side_f, a.y + ny * (gauge * 0.5) * side_f);
+                let px = a.x + dx * t;
+                let py = a.y + dy * t;
+                let sx = px + nx * lat_dist * side_f;
+                let sy = py + ny * lat_dist * side_f;
+                let s_base = camera.world_to_screen(rect, px + nx * (gauge * 0.5) * side_f, py + ny * (gauge * 0.5) * side_f);
                 let s_mast = camera.world_to_screen(rect, sx, sy);
 
                 // Mast arm & white-red-white DB Mastschild marker at mast foot
@@ -814,9 +927,33 @@ pub(super) fn draw_track_piece(
                 let s_grn = to_s(4.2, 0.0);
                 let s_red = to_s(0.0, 0.0);
                 let s_yel = to_s(-4.2, 0.0);
-                painter.circle_filled(s_grn, lens_r, Color32::from_rgb(34, 197, 94));
-                painter.circle_filled(s_red, lens_r, Color32::from_rgb(239, 68, 68));
-                painter.circle_filled(s_yel, lens_r * 0.88, Color32::from_rgb(245, 158, 11));
+                let off_col = Color32::from_rgb(30, 41, 59);
+                let (grn_on, red_on, yel_on) = match signal_aspect {
+                    railbench_core::types::SignalAspect::Hp0 => (false, true, false),
+                    railbench_core::types::SignalAspect::Hp1 => (true, false, false),
+                    railbench_core::types::SignalAspect::Hp2 => (true, false, true),
+                };
+                if grn_on {
+                    painter.circle_filled(s_grn, lens_r * 1.9, Color32::from_rgba_unmultiplied(34, 197, 94, 55));
+                }
+                if red_on {
+                    painter.circle_filled(s_red, lens_r * 1.9, Color32::from_rgba_unmultiplied(239, 68, 68, 60));
+                }
+                if yel_on {
+                    painter.circle_filled(s_yel, lens_r * 1.75, Color32::from_rgba_unmultiplied(245, 158, 11, 55));
+                }
+                painter.circle_filled(s_grn, lens_r, if grn_on { Color32::from_rgb(34, 197, 94) } else { off_col });
+                painter.circle_filled(s_red, lens_r, if red_on { Color32::from_rgb(239, 68, 68) } else { off_col });
+                painter.circle_filled(s_yel, lens_r * 0.88, if yel_on { Color32::from_rgb(245, 158, 11) } else { off_col });
+                if is_editable {
+                    accessory_buttons.push(TrackAccessoryButton {
+                        piece_id: piece.id.clone(),
+                        kind: TrackAccessoryButtonKind::Signal,
+                        screen_center: s_red,
+                        radius_px: (8.5 * camera.zoom).clamp(7.0, 14.0),
+                        active: signal_aspect != railbench_core::types::SignalAspect::Hp0,
+                    });
+                }
             }
         }
     }

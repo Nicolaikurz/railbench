@@ -338,6 +338,43 @@
       "gauge": 6.5
     },
     {
+      "id": "ST-Z-RND",
+      "name": "Kreisverkehr 104 mm (Z)",
+      "nameEn": "Roundabout 104 mm (Z)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 104 mm × 104 mm mit begrünter Mittelinsel (Ø 76 mm, Fahrbahnbreite 24 mm)",
+      "descriptionEn": "4-way roundabout 104 mm × 104 mm with landscaped central island (Ø 76 mm, road width 24 mm)",
+      "length": 104,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 24,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 104,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 52.0,
+          "y": 52.0,
+          "angle": 90
+        },
+        {
+          "x": 52.0,
+          "y": -52.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 6.5
+    },
+    {
       "id": "ST-Z-Y-45",
       "name": "Y-Einmündung / Abzweig 45°",
       "nameEn": "Y-Junction / Branch 45°",

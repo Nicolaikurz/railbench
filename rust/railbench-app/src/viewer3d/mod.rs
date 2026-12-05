@@ -25,6 +25,7 @@ use crate::ColorMode;
 // ============================================================================
 
 
+mod roads;
 mod shaders;
 #[allow(unused_imports)]
 use shaders::*;
@@ -154,6 +155,8 @@ pub struct Scene3DOptions {
     pub turntable_angles_deg: std::collections::HashMap<String, f64>,
     pub transfer_offsets_mm: std::collections::HashMap<String, f64>,
     pub active_uncouplers: std::collections::HashSet<String>,
+    pub signal_states: std::collections::HashMap<String, railbench_core::types::SignalAspect>,
+    pub transparent_hall_roofs: bool,
 }
 
 impl Default for Scene3DOptions {
@@ -169,6 +172,8 @@ impl Default for Scene3DOptions {
             turntable_angles_deg: std::collections::HashMap::new(),
             transfer_offsets_mm: std::collections::HashMap::new(),
             active_uncouplers: std::collections::HashSet::new(),
+            signal_states: std::collections::HashMap::new(),
+            transparent_hall_roofs: false,
         }
     }
 }
@@ -761,8 +766,8 @@ mod cab_viewport;
 use cab_viewport::*;
 #[allow(unused_imports)]
 pub use cab_viewport::{
-    draw_cab_viewport_3d, speedometer_needle_angle, CabCameraMode, CabHudInfo,
-    CabHudInteraction,
+    apply_throttle_scroll_delta, consume_throttle_wheel, draw_cab_viewport_3d,
+    speedometer_needle_angle, CabCameraMode, CabHudInfo, CabHudInteraction,
 };
 mod viewcube;
 pub mod edit3d;
@@ -800,6 +805,9 @@ mod primitives;
 #[allow(unused_imports)]
 use primitives::*;
 #[allow(unused_imports)]
-pub(crate) use primitives::{polyline_miter_normal, push_box_polyline_mat_3d, push_quad_mat, push_tri, dot3, cross3, normalize3};
+pub(crate) use primitives::{
+    polyline_miter_normal, push_box_polyline_mat_3d, push_quad_mat, push_rotated_box_mat,
+    push_tri, dot3, cross3, normalize3,
+};
 #[cfg(test)]
 mod tests;

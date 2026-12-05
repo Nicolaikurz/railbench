@@ -155,6 +155,8 @@ pub struct TrackPiece {
     pub has_bridge: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_tunnel: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_sidewalk: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -242,6 +244,31 @@ pub struct Layer {
     pub terrain_field: Option<TerrainHeightfield>,
 }
 
+/// Standardized railway module end-profile metadata (FREMO, Mini-Max, T-TRAK, N-TRAK, Custom).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleProfile {
+    /// Standard preset ID (`"fremo-h0-1g"`, `"fremo-h0-2g"`, `"fremo-h0-corner90"`, `"minimax-h0"`, `"t-trak-n"`, `"n-trak"`, `"custom"`).
+    pub standard: String,
+    /// Track centerline offsets (mm) perpendicular to the endplate center (`0.0` = centered).
+    pub track_offsets_mm: Vec<f64>,
+    /// Active standardized edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
+    pub active_edges: Vec<String>,
+}
+
+/// Self-contained reusable railway module package (`.railmodule.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RailModuleFile {
+    pub version: String,
+    pub name: String,
+    pub scale: String,
+    pub baseboard: BaseboardConfig,
+    pub pieces: Vec<TrackPiece>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models3d: Vec<Model3D>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BaseboardConfig {
@@ -286,6 +313,8 @@ pub struct BaseboardConfig {
     pub corner_radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_dimensions: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_profile: Option<ModuleProfile>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -327,6 +356,117 @@ pub struct Model3D {
     pub file_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SignalAspect {
+    Hp0,
+    #[default]
+    Hp1,
+    Hp2,
+}
+
+impl SignalAspect {
+    pub fn cycle(self) -> Self {
+        match self {
+            Self::Hp1 => Self::Hp2,
+            Self::Hp2 => Self::Hp0,
+            Self::Hp0 => Self::Hp1,
+        }
+    }
+
+    pub fn speed_limit_factor(self) -> f64 {
+        match self {
+            Self::Hp0 => 0.0,
+            Self::Hp2 => 0.45,
+            Self::Hp1 => 1.0,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hp0 => "Hp0",
+            Self::Hp1 => "Hp1",
+            Self::Hp2 => "Hp2",
+        }
+    }
+}
+
+fn default_shuttle_dwell() -> f64 {
+    4.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedVehicle {
+    pub id: String,
+    pub name: String,
+    pub kind_id: String,
+    pub piece_id: String,
+    pub branch_idx: usize,
+    pub dist_mm: f64,
+    pub forward: bool,
+    pub reverse: bool,
+    pub throttle: f32,
+    pub headlights: bool,
+    pub pantograph_up: bool,
+    pub steam_on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub livery_rgb: Option<[f32; 3]>,
+    #[serde(default)]
+    pub coupled_car_ids: Vec<String>,
+    #[serde(default)]
+    pub shuttle_enabled: bool,
+    #[serde(default = "default_shuttle_dwell")]
+    pub shuttle_dwell_s: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedRoute {
+    pub id: String,
+    pub name: String,
+    pub start_piece_id: String,
+    pub end_piece_id: String,
+    #[serde(default)]
+    pub path_piece_ids: Vec<String>,
+    #[serde(default)]
+    pub turnout_states: Vec<(String, usize)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_signal_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedSimulationState {
+    #[serde(default)]
+    pub vehicles: Vec<SavedVehicle>,
+    #[serde(default)]
+    pub turnout_states: std::collections::BTreeMap<String, usize>,
+    #[serde(default)]
+    pub signal_states: std::collections::BTreeMap<String, SignalAspect>,
+    #[serde(default)]
+    pub routes: Vec<SavedRoute>,
+    #[serde(default)]
+    pub auto_block_signals: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundImageConfig {
+    pub visible: bool,
+    pub locked: bool,
+    pub opacity: f32,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub rotation_deg: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_arc_str_serde")]
+    pub image_data_base64: Option<Arc<str>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
@@ -361,6 +501,10 @@ pub struct Layout {
     pub baseboards: Option<Vec<BaseboardConfig>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terrain_field: Option<TerrainHeightfield>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulation: Option<SavedSimulationState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_image: Option<BackgroundImageConfig>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

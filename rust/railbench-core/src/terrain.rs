@@ -808,6 +808,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: Some(hf),
+            simulation: None,
+            background_image: None,
         };
         let json = serde_json::to_string(&layout).unwrap();
         let parsed: crate::types::Layout = serde_json::from_str(&json).unwrap();

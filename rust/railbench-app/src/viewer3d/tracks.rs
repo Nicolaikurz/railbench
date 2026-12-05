@@ -16,6 +16,7 @@ pub(super) fn push_track_piece_3d(
     turntable_angle_deg: f64,
     transfer_offset_mm: Option<f64>,
     uncoupler_active: bool,
+    signal_aspect: railbench_core::types::SignalAspect,
     cat_ctx: &mut CatenaryMast3DContext,
 ) {
     let kind_str = entry.map(|e| e.kind.as_str()).unwrap_or("straight");
@@ -33,18 +34,285 @@ pub(super) fn push_track_piece_3d(
 
     let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5) as f32;
     let branches = sample_track_branches_3d(piece, entry, e0, e1);
-    let is_buffer_piece = piece.connectors.len() == 1 || entry.map_or(false, crate::catalog::is_buffer_stop_entry);
+    let is_buffer_piece = piece.connectors.len() == 1 || entry.is_some_and(crate::catalog::is_buffer_stop_entry);
 
     if is_road {
         let rw = entry.and_then(|e| e.road_width).unwrap_or(60.0) as f32;
         let asphalt = [0.22, 0.25, 0.29];
         let stripe = [0.92, 0.94, 0.96];
+        if entry.is_some_and(crate::catalog::is_road_roundabout) && piece.connectors.len() >= 4 {
+            roads::push_road_roundabout_3d(verts, idxs, piece, rw, e0, e1);
+            return;
+        }
+        if piece.connectors.len() == 1 {
+            if piece.has_sidewalk == Some(true) {
+                roads::push_road_sidewalks_3d(verts, idxs, piece, &branches, rw);
+            }
+            let c0 = &piece.connectors[0];
+            let stub_len = piece
+                .custom_length
+                .or_else(|| entry.and_then(|e| e.length))
+                .unwrap_or(90.0)
+                .max(rw as f64) as f32;
+            let r_top = (stub_len * 0.5).max(rw * 0.65);
+            let r_bot = r_top + 2.0;
+            let rad = (c0.angle + 180.0).to_radians() as f32;
+            let cx = c0.x as f32 + rad.cos() * r_top;
+            let cz = c0.y as f32 + rad.sin() * r_top;
+            let y0 = e0 as f32;
+            let h = 2.2_f32;
+
+            // Road neck joining c0 to the round turning circle
+            let neck = vec![[c0.x as f32, y0, c0.y as f32], [cx, y0, cz]];
+            push_trapezoid_polyline_3d(verts, idxs, &neck, rw, rw + 4.0, h, asphalt);
+
+            // 32-segment beveled round turning circle disc
+            let segs = 32usize;
+            let base_v = verts.len() as u32;
+            let top_center = base_v;
+            verts.push(Vertex3D::new([cx, y0 + h, cz], [0.0, 1.0, 0.0], asphalt, MAT_DEFAULT));
+            let side_col = [asphalt[0] * 0.85, asphalt[1] * 0.85, asphalt[2] * 0.85];
+            for i in 0..segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                let (ca, sa) = (a.cos(), a.sin());
+                verts.push(Vertex3D::new(
+                    [cx + ca * r_top, y0 + h, cz + sa * r_top],
+                    [0.0, 1.0, 0.0],
+                    asphalt,
+                    MAT_DEFAULT,
+                ));
+                verts.push(Vertex3D::new(
+                    [cx + ca * r_bot, y0, cz + sa * r_bot],
+                    [ca, 0.35, sa],
+                    side_col,
+                    MAT_DEFAULT,
+                ));
+            }
+            for i in 0..segs {
+                let next = (i + 1) % segs;
+                let t0 = base_v + 1 + (i as u32) * 2;
+                let b0 = t0 + 1;
+                let t1 = base_v + 1 + (next as u32) * 2;
+                let b1 = t1 + 1;
+                idxs.extend_from_slice(&[top_center, t1, t0]);
+                idxs.extend_from_slice(&[t0, t1, b1, t0, b1, b0]);
+            }
+
+            // White circular turning loop marking + short neck centerline
+            let mut ring_pts = Vec::with_capacity(segs + 1);
+            let ring_r = r_top * 0.52;
+            for i in 0..=segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                ring_pts.push([cx + a.cos() * ring_r, y0 + h, cz + a.sin() * ring_r]);
+            }
+            push_box_polyline_mat_3d(verts, idxs, &ring_pts, 2.2, 0.4, stripe, MAT_DEFAULT);
+            let neck_stripe = vec![
+                [c0.x as f32, y0 + h, c0.y as f32],
+                [c0.x as f32 + rad.cos() * (r_top * 0.48), y0 + h, c0.y as f32 + rad.sin() * (r_top * 0.48)],
+            ];
+            push_box_polyline_mat_3d(verts, idxs, &neck_stripe, 2.2, 0.4, stripe, MAT_DEFAULT);
+            return;
+        }
+        if piece.has_sidewalk == Some(true) {
+            roads::push_road_sidewalks_3d(verts, idxs, piece, &branches, rw);
+        }
         for (br_idx, pts) in branches.iter().enumerate() {
             push_trapezoid_polyline_3d(verts, idxs, pts, rw, rw + 4.0, 2.2, asphalt);
             let stripe_pts: Vec<[f32; 3]> = pts.iter().map(|p| [p[0], p[1] + 2.2, p[2]]).collect();
             push_box_polyline_mat_3d(verts, idxs, &stripe_pts, 2.2, 0.4, stripe, MAT_DEFAULT);
             if piece.has_bridge == Some(true) && pts.len() >= 2 {
                 crate::bridges_3d::push_road_bridge_3d(verts, idxs, piece, layout, pts, br_idx, rw);
+            }
+        }
+        if entry.is_some_and(crate::catalog::is_road_bus_stop) && piece.connectors.len() >= 2 {
+            let c0 = &piece.connectors[0];
+            let c1 = &piece.connectors[1];
+            let dx = (c1.x - c0.x) as f32;
+            let dz = (c1.y - c0.y) as f32;
+            let len = dx.hypot(dz).max(1.0);
+            let fx = dx / len;
+            let fz = dz / len;
+            let nx = -fz;
+            let nz = fx;
+            let half_w = rw * 0.5;
+            let bay_w = rw * 0.36;
+            let plat_w = rw * 0.30;
+            let pt3 = |u: f32, off: f32, y_off: f32| -> [f32; 3] {
+                let y = (e0 + (e1 - e0) * u as f64) as f32 + y_off;
+                [
+                    c0.x as f32 + fx * (len * u) + nx * off,
+                    y,
+                    c0.y as f32 + fz * (len * u) + nz * off,
+                ]
+            };
+
+            // Bus lay-by asphalt pocket + yellow lane marking
+            let bay_pts = vec![pt3(0.16, half_w + bay_w * 0.5, 0.0), pt3(0.84, half_w + bay_w * 0.5, 0.0)];
+            push_trapezoid_polyline_3d(verts, idxs, &bay_pts, bay_w, bay_w + 3.0, 2.15, [0.19, 0.22, 0.26]);
+            let y_stripe = vec![pt3(0.20, half_w, 2.25), pt3(0.80, half_w, 2.25)];
+            push_box_polyline_mat_3d(verts, idxs, &y_stripe, 2.0, 0.35, [0.95, 0.78, 0.12], MAT_DEFAULT);
+
+            // Raised concrete passenger platform
+            let plat_off = half_w + bay_w + plat_w * 0.5;
+            let plat_pts = vec![pt3(0.20, plat_off, 0.0), pt3(0.80, plat_off, 0.0)];
+            push_trapezoid_polyline_3d(verts, idxs, &plat_pts, plat_w, plat_w + 1.5, 4.2, [0.76, 0.78, 0.80]);
+
+            // 3D Bus Shelter (Wartehäuschen): steel frame, glazed back/sides, cantilevered roof & wooden bench
+            let frame_col = [0.20, 0.23, 0.28];
+            let glass_col = [0.68, 0.83, 0.92];
+            let roof_col = [0.24, 0.28, 0.34];
+            let bench_col = [0.58, 0.38, 0.20];
+            let sh_h = rw * 0.44;
+            let sh_back = half_w + bay_w + plat_w * 0.82;
+            let sh_front = half_w + bay_w + plat_w * 0.22;
+            let sh_mid = (sh_back + sh_front) * 0.5;
+            let post_w = (rw * 0.032).max(1.2);
+
+            // 3 back posts
+            for &u in &[0.35_f32, 0.50, 0.65] {
+                let p_a = pt3(u - 0.008, sh_back, 4.2);
+                let p_b = pt3(u + 0.008, sh_back, 4.2);
+                push_box_segment(verts, idxs, p_a, p_b, post_w, sh_h, frame_col);
+            }
+            // Back glass panel
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(0.35, sh_back, 4.2 + sh_h * 0.12),
+                pt3(0.65, sh_back, 4.2 + sh_h * 0.12),
+                (rw * 0.015).max(0.7),
+                sh_h * 0.82,
+                glass_col,
+            );
+            // Left & right glass side walls
+            for &u in &[0.35_f32, 0.65] {
+                push_box_segment(
+                    verts,
+                    idxs,
+                    pt3(u, sh_front + plat_w * 0.10, 4.2 + sh_h * 0.12),
+                    pt3(u, sh_back, 4.2 + sh_h * 0.12),
+                    (rw * 0.015).max(0.7),
+                    sh_h * 0.82,
+                    glass_col,
+                );
+            }
+            // Cantilevered shelter roof
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(0.33, sh_mid, 4.2 + sh_h),
+                pt3(0.67, sh_mid, 4.2 + sh_h),
+                (sh_back - sh_front) + plat_w * 0.25,
+                (rw * 0.035).max(1.4),
+                roof_col,
+            );
+            // Wooden bench inside shelter
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(0.38, sh_back - plat_w * 0.18, 4.2 + sh_h * 0.18),
+                pt3(0.62, sh_back - plat_w * 0.18, 4.2 + sh_h * 0.18),
+                plat_w * 0.22,
+                (rw * 0.03).max(1.1),
+                bench_col,
+            );
+
+            // Bus stop sign pole + yellow/green "H" sign at front of platform
+            let sign_u = 0.74_f32;
+            let sign_off = half_w + bay_w + plat_w * 0.45;
+            let pole_h = rw * 0.52;
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(sign_u - 0.006, sign_off, 4.2),
+                pt3(sign_u + 0.006, sign_off, 4.2),
+                (rw * 0.024).max(1.0),
+                pole_h,
+                frame_col,
+            );
+            let sign_sz = (rw * 0.13).max(4.5);
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(sign_u - 0.025, sign_off, 4.2 + pole_h - sign_sz),
+                pt3(sign_u + 0.025, sign_off, 4.2 + pole_h - sign_sz),
+                (rw * 0.032).max(1.2),
+                sign_sz,
+                [0.09, 0.52, 0.24],
+            );
+            push_box_segment(
+                verts,
+                idxs,
+                pt3(sign_u - 0.020, sign_off, 4.2 + pole_h - sign_sz * 0.86),
+                pt3(sign_u + 0.020, sign_off, 4.2 + pole_h - sign_sz * 0.86),
+                (rw * 0.042).max(1.5),
+                sign_sz * 0.72,
+                [0.98, 0.82, 0.10],
+            );
+        } else if entry.is_some_and(crate::catalog::is_road_level_crossing)
+            && piece.connectors.len() >= 2
+        {
+            let c0 = &piece.connectors[0];
+            let c1 = &piece.connectors[1];
+            let dx = (c1.x - c0.x) as f32;
+            let dz = (c1.y - c0.y) as f32;
+            let len = dx.hypot(dz).max(1.0);
+            let fx = dx / len;
+            let fz = dz / len;
+            let nx = -fz;
+            let nz = fx;
+            let half_w = rw * 0.5;
+            let pt3 = |u: f32, off: f32, y_off: f32| -> [f32; 3] {
+                let y = (e0 + (e1 - e0) * u as f64) as f32 + y_off;
+                [
+                    c0.x as f32 + fx * (len * u) + nx * off,
+                    y,
+                    c0.y as f32 + fz * (len * u) + nz * off,
+                ]
+            };
+
+            // Raised timber/rubber crossing deck slabs in the center
+            let deck_pts = vec![pt3(0.36, 0.0, 0.0), pt3(0.64, 0.0, 0.0)];
+            push_trapezoid_polyline_3d(verts, idxs, &deck_pts, rw + 1.0, rw + 3.0, 2.55, [0.36, 0.30, 0.24]);
+            // Red/white warning strips & white stop lines on both approaches
+            let red = [0.86, 0.15, 0.15];
+            for &(u_stop, u_warn) in &[(0.24_f32, 0.31_f32), (0.76_f32, 0.69_f32)] {
+                push_box_segment(verts, idxs, pt3(u_stop, -half_w * 0.9, 2.25), pt3(u_stop, half_w * 0.9, 2.25), 2.4, 0.35, stripe);
+                push_box_segment(verts, idxs, pt3(u_warn, -half_w * 0.9, 2.25), pt3(u_warn, half_w * 0.9, 2.25), 2.6, 0.35, red);
+            }
+            // Two 3D St. Andrew's Cross (Andreaskreuz) posts on opposite approach corners
+            let pole_h = rw * 0.48;
+            let post_w = (rw * 0.025).max(1.0);
+            let x_span = rw * 0.14;
+            for &(u_sign, side) in &[(0.26_f32, half_w + rw * 0.14), (0.74_f32, -(half_w + rw * 0.14))] {
+                push_box_segment(
+                    verts,
+                    idxs,
+                    pt3(u_sign - 0.006, side, 2.0),
+                    pt3(u_sign + 0.006, side, 2.0),
+                    post_w,
+                    pole_h,
+                    [0.24, 0.27, 0.32],
+                );
+                let top_y = 2.0 + pole_h - x_span * 0.7;
+                push_box_segment(
+                    verts,
+                    idxs,
+                    pt3(u_sign, side - x_span * 0.6, top_y),
+                    pt3(u_sign, side + x_span * 0.6, top_y + x_span * 0.8),
+                    post_w * 1.4,
+                    post_w * 1.8,
+                    red,
+                );
+                push_box_segment(
+                    verts,
+                    idxs,
+                    pt3(u_sign, side - x_span * 0.6, top_y + x_span * 0.8),
+                    pt3(u_sign, side + x_span * 0.6, top_y),
+                    post_w * 1.4,
+                    post_w * 1.8,
+                    stripe,
+                );
             }
         }
         return;
@@ -426,7 +694,7 @@ pub(super) fn push_track_piece_3d(
             let bz = p_end[2] - uz * back_offset;
             let by_track = p_end[1] - dy * (back_offset / seg_len).clamp(0.0, 1.0);
             let by = by_track + ballast_h + tie_h;
-            let illuminated = entry.map_or(false, crate::catalog::is_illuminated_buffer_entry);
+            let illuminated = entry.is_some_and(crate::catalog::is_illuminated_buffer_entry);
 
             crate::models3d_mesh::build_buffer_stop_with_signal(
                 verts,
@@ -548,9 +816,9 @@ pub(super) fn push_track_piece_3d(
             let side_cfg = piece.signal_side.as_deref().unwrap_or("right");
             let dir_cfg = piece.signal_direction.as_deref().unwrap_or("forward");
             let sides: &[f32] = match side_cfg {
-                "left" => &[1.0],
+                "left" => &[-1.0],
                 "both" => &[-1.0, 1.0],
-                _ => &[-1.0],
+                _ => &[1.0],
             };
             let dirs: &[bool] = match dir_cfg {
                 "backward" => &[false],
@@ -559,19 +827,24 @@ pub(super) fn push_track_piece_3d(
             };
             for &side_f in sides {
                 for &is_fwd in dirs {
-                    let frac = if is_fwd { 0.35 } else { 0.65 };
-                    let idx = ((main_pts.len() - 1) as f32 * frac).round() as usize;
-                    let idx = idx.clamp(0, main_pts.len() - 2);
+                    let frac = if is_fwd { 0.35_f32 } else { 0.65_f32 };
+                    let pos_f = (main_pts.len() - 1) as f32 * frac;
+                    let idx = (pos_f.floor() as usize).min(main_pts.len() - 2);
+                    let t = (pos_f - idx as f32).clamp(0.0, 1.0);
                     let a = main_pts[idx];
                     let b = main_pts[idx + 1];
                     let dx = b[0] - a[0];
+                    let dy = b[1] - a[1];
                     let dz = b[2] - a[2];
                     let len = dx.hypot(dz).max(1e-4);
                     let nx = -dz / len;
                     let nz = dx / len;
-                    let sx = a[0] + nx * lat_dist * side_f;
-                    let sy = a[1];
-                    let sz = a[2] + nz * lat_dist * side_f;
+                    let px = a[0] + dx * t;
+                    let py = a[1] + dy * t;
+                    let pz = a[2] + dz * t;
+                    let sx = px + nx * lat_dist * side_f;
+                    let sy = py;
+                    let sz = pz + nz * lat_dist * side_f;
                     // In build_light_signal, local +Z is the front face with the lenses facing the approaching train.
                     // For a forward signal, approaching trains travel along (dx, dz), so the lenses must face (-dx, -dz).
                     // With rot_xz(0, 1, yaw) = (-sin(yaw), cos(yaw)), setting (-sin(yaw), cos(yaw)) = (face_x, face_z)
@@ -579,7 +852,14 @@ pub(super) fn push_track_piece_3d(
                     let face_x = if is_fwd { -dx } else { dx };
                     let face_z = if is_fwd { -dz } else { dz };
                     let yaw = (-face_x).atan2(face_z);
-                    crate::models3d_mesh::build_light_signal(verts, idxs, [sx, sy, sz], yaw, sig_size);
+                    crate::models3d_mesh::build_light_signal_with_aspect(
+                        verts,
+                        idxs,
+                        [sx, sy, sz],
+                        yaw,
+                        sig_size,
+                        signal_aspect,
+                    );
                 }
             }
         }
@@ -640,10 +920,27 @@ pub(crate) fn sample_track_branches_3d(
         2 => vec![lift(sample_arc_between_connectors(
             c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 28,
         ))],
-        3 => vec![
-            lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 24)),
-            lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 24)),
-        ],
+        3 => {
+            if entry.is_some_and(crate::catalog::is_road_t_junction) {
+                let mid = Vec2 {
+                    x: (c[0].x + c[1].x) * 0.5,
+                    y: (c[0].y + c[1].y) * 0.5,
+                };
+                let e_mid = (e0 + e1) * 0.5;
+                vec![
+                    lift(vec![Vec2 { x: c[0].x, y: c[0].y }, Vec2 { x: c[1].x, y: c[1].y }]),
+                    vec![
+                        [mid.x as f32, e_mid as f32, mid.y as f32],
+                        [c[2].x as f32, e_mid as f32, c[2].y as f32],
+                    ],
+                ]
+            } else {
+                vec![
+                    lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 24)),
+                    lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 24)),
+                ]
+            }
+        }
         4 => {
             let a0 = c[0].angle.to_radians();
             let v0x = a0.cos();
@@ -655,14 +952,14 @@ pub(crate) fn sample_track_branches_3d(
                     v0x * ai.cos() + v0y * ai.sin() < -0.15
                 })
                 .count();
-            let is_three_way = entry.map_or(false, |e| e.kind == "three-way") || facing_opposite == 3;
+            let is_three_way = entry.is_some_and(|e| e.kind == "three-way") || facing_opposite == 3;
             if is_three_way {
                 vec![
                     lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 24)),
                     lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 24)),
                     lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[3].x, c[3].y, c[3].angle, 24)),
                 ]
-            } else if entry.map_or(false, |e| e.kind == "double-slip") {
+            } else if entry.is_some_and(|e| e.kind == "double-slip") {
                 vec![
                     lift(sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 24)),
                     lift(sample_arc_between_connectors(c[2].x, c[2].y, c[2].angle, c[3].x, c[3].y, c[3].angle, 24)),

@@ -265,7 +265,7 @@ pub(crate) fn push_transfer_table_3d(
                 .pieces
                 .iter()
                 .find(|op| op.id == cref.piece_id)
-                .map_or(false, |op| op.has_catenary == Some(true));
+                .is_some_and(|op| op.has_catenary == Some(true));
             if !other_cat {
                 continue;
             }

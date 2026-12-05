@@ -157,8 +157,10 @@ pub(super) fn write_pdf_page_footer(
 
 
 mod plan_page;
+mod terrain;
+pub(crate) use terrain::{draw_terrain_labels_white_paper_preview, draw_terrain_white_paper_preview};
 
-/// Renders one or more styled Bill of Materials pages matching Electron's print-pdf.ts table layout.
+/// Renders one or more styled Part List pages matching Electron's print-pdf.ts table layout.
 pub(super) fn draw_pdf_bom_pages(
     layout: &Layout,
     catalogs: &[Catalog],
@@ -228,7 +230,7 @@ pub(super) fn draw_pdf_bom_pages(
         let title = if is_de {
             format!("{} - Stueckliste", layout.name)
         } else {
-            format!("{} - Bill of Materials", layout.name)
+            format!("{} - Part List", layout.name)
         };
         let subtitle = format!(
             "Scale: {}  |  Feed Voltage: {:.0} V",
@@ -236,7 +238,7 @@ pub(super) fn draw_pdf_bom_pages(
             layout.feed_voltage.unwrap_or(16.0)
         );
         let badge = PdfBadge {
-            name: if is_de { "Stueckliste / Inventar" } else { "Bill of Materials" },
+            name: if is_de { "Stueckliste / Inventar" } else { "Part List" },
             color_rgb: (0.06, 0.73, 0.51),
             elev_line: format!("{grand_pieces} Pieces Total"),
             count_line: format!("{grand_meters:.2} m total length"),
@@ -327,11 +329,11 @@ pub fn export_layout_pdf_with_options(
     opts: &BlueprintExportOptions,
     is_de: bool,
 ) -> Vec<u8> {
-    let (page_w, page_h) = if opts.landscape {
-        (842.0_f64, 595.0_f64)
-    } else {
-        (595.0_f64, 842.0_f64)
-    };
+    if opts.tiled_1to1_mode {
+        return tiled_poster::export_tiled_poster_pdf(layout, catalogs, opts, is_de);
+    }
+    let (page_w, page_h) = opts.paper_format.dimensions_pt(opts.landscape);
+    let terrain_maps = terrain::PdfTerrainMaps::build(layout);
 
     let mut layer_pages_meta: Vec<(String, String, f64, String)> = Vec::new();
     if opts.include_layer_pages {
@@ -363,8 +365,11 @@ pub fn export_layout_pdf_with_options(
         }
     }
 
-    let include_overview = opts.include_overview || (layer_pages_meta.is_empty() && !opts.include_bom_page);
-    let plan_page_count = (include_overview as usize) + layer_pages_meta.len();
+    let include_terrain_page = opts.separate_terrain_page;
+    let include_overview =
+        opts.include_overview || (layer_pages_meta.is_empty() && !include_terrain_page && !opts.include_bom_page);
+    let plan_page_count =
+        (include_overview as usize) + layer_pages_meta.len() + (include_terrain_page as usize);
     let bom_pages = if opts.include_bom_page {
         draw_pdf_bom_pages(
             layout,
@@ -419,7 +424,9 @@ pub fn export_layout_pdf_with_options(
             layout,
             catalogs,
             opts,
+            &terrain_maps,
             None,
+            false,
             &subtitle,
             &badge,
             &footer_left,
@@ -471,7 +478,9 @@ pub fn export_layout_pdf_with_options(
             layout,
             catalogs,
             opts,
+            &terrain_maps,
             Some(lid.as_str()),
+            false,
             &subtitle,
             &badge,
             &footer_left,
@@ -482,8 +491,74 @@ pub fn export_layout_pdf_with_options(
         page_num += 1;
     }
 
-    page_streams.extend(bom_pages);
+    if include_terrain_page {
+        let (feat_cnt, max_peak, peaks) = terrain_maps.summary();
+        let elev_line = if max_peak > 0.0 {
+            if is_de {
+                format!("Max. Gipfel: +{max_peak:.0} mm")
+            } else {
+                format!("Max Peak: +{max_peak:.0} mm")
+            }
+        } else if is_de {
+            "Topografie & Gelaende".into()
+        } else {
+            "Topographic Map".into()
+        };
+        let count_line = if is_de {
+            format!("{feat_cnt} Gelaendeelemente  |  {} Gipfel", peaks.len())
+        } else {
+            format!("{feat_cnt} terrain features  |  {} summits", peaks.len())
+        };
+        let badge = PdfBadge {
+            name: if is_de { "Gelaende & Topografie" } else { "Terrain & Topography" },
+            color_rgb: (0.55, 0.36, 0.17),
+            elev_line,
+            count_line,
+        };
+        let peak_chips = peaks
+            .iter()
+            .take(8)
+            .map(|h| format!("+{h:.0} mm"))
+            .collect::<Vec<_>>()
+            .join("   ");
+        let footer_left = if peak_chips.is_empty() {
+            if is_de {
+                "Gelaende- & Hoehenlinienplan (Referenzgleise gestrichelt)".into()
+            } else {
+                "Topographic terrain & contour map (reference tracks dashed)".into()
+            }
+        } else if is_de {
+            format!("Gipfelhoehen: {peak_chips}")
+        } else {
+            format!("Summit Elevations: {peak_chips}")
+        };
+        let subtitle = if is_de {
+            format!("Gelaende & Berge  |  Spur {}", layout.scale)
+        } else {
+            format!("Terrain & Mountains  |  Scale {}", layout.scale)
+        };
+        let footer_right = format!("Page {page_num} of {total_pages}");
+        page_streams.push(plan_page::draw_pdf_plan_page(
+            layout,
+            catalogs,
+            opts,
+            &terrain_maps,
+            None,
+            true,
+            &subtitle,
+            &badge,
+            &footer_left,
+            &footer_right,
+            page_w,
+            page_h,
+        ));
+    }
 
+    page_streams.extend(bom_pages);
+    assemble_pdf_pages(&page_streams, page_w, page_h)
+}
+
+pub(super) fn assemble_pdf_pages(page_streams: &[String], page_w: f64, page_h: f64) -> Vec<u8> {
     // Assemble PDF 1.4 with both /F1 (Helvetica) and /F2 (Helvetica-Bold)
     let mut pdf = Vec::<u8>::new();
     pdf.extend_from_slice(b"%PDF-1.4\n");
@@ -534,3 +609,6 @@ pub fn export_layout_pdf_with_options(
     pdf.extend_from_slice(xref.as_bytes());
     pdf
 }
+
+mod tiled_poster;
+pub use tiled_poster::{compute_tile_grid_plan, TileGridPlan};

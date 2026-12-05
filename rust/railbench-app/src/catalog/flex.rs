@@ -246,7 +246,7 @@ pub fn apply_flex_spline_offset(piece: &mut TrackPiece, catalogs: &[Catalog], ha
     let c1_locked = piece.connectors[1].connected_to.is_some();
 
     // Ensure piece is initialized in spline coordinates anchored at c[0] -> c[1]
-    if piece.custom_offsets.as_ref().map_or(true, |o| o.len() < 3) || piece.custom_chord_dist.is_none() {
+    if piece.custom_offsets.as_ref().is_none_or(|o| o.len() < 3) || piece.custom_chord_dist.is_none() {
         let dx = c1x - c0x;
         let dy = c1y - c0y;
         let chord = dx.hypot(dy).max(25.0);

@@ -148,12 +148,11 @@ pub(super) fn push_heightfield_terrain_3d(
                         }
                         let nxi = ix as isize + ox;
                         let nzi = iz as isize + oz;
-                        if nxi >= 0 && nxi < cols as isize && nzi >= 0 && nzi < rows as isize {
-                            if inside_sup[nzi as usize * cols + nxi as usize] {
+                        if nxi >= 0 && nxi < cols as isize && nzi >= 0 && nzi < rows as isize
+                            && inside_sup[nzi as usize * cols + nxi as usize] {
                                 has_in_nb = true;
                                 break 'nb_hf;
                             }
-                        }
                     }
                 }
                 if has_in_nb {
@@ -263,7 +262,7 @@ pub(super) fn push_heightfield_terrain_3d(
         let mut any_near_layer = false;
         for pt in &ch.pts_xze {
             let rel_e = pt[2] - y0;
-            if rel_e < -25.0 || rel_e > crate::terrain_tools::MAX_HEIGHT_MM {
+            if !(-25.0..=crate::terrain_tools::MAX_HEIGHT_MM).contains(&rel_e) {
                 continue;
             }
             any_near_layer = true;

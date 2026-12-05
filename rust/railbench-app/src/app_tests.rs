@@ -62,6 +62,72 @@ fn move_selected_to_layer_and_reassign_orphans() {
 }
 
 #[test]
+fn move_to_layer_keeps_position_or_flattens_and_prompts_on_height_change() {
+    let mut app = make_bare_app();
+    app.add_layer();
+    let layer2_id = app.layout.active_layer_id.clone().unwrap();
+    // Set layer-2 height to +90 mm
+    if let Some(l2) = app
+        .layout
+        .layers
+        .as_mut()
+        .and_then(|ls| ls.iter_mut().find(|l| l.id == layer2_id))
+    {
+        l2.height_mm = Some(90.0);
+    }
+
+    // Place a sloped track on layer-1 (0 mm) with relative elevation 10..30 mm (world 10..30 mm)
+    app.layout.active_layer_id = Some("layer-1".into());
+    let entry = crate::catalog::find_entry(&app.catalogs, "24188").unwrap().clone();
+    app.place_catalog_entry(&entry);
+    app.layout.pieces[0].elevation = Some(Elevation { start: 10.0, end: 30.0 });
+    app.place_builtin_model("station", "Bahnhof", 320.0, 140.0, 130.0);
+    app.layout.models.as_mut().unwrap()[0].elevation = Some(15.0);
+
+    app.sidebar_tab = SidebarTab::Bom;
+    app.select_all();
+
+    // Requesting move across different layer heights opens the choice dialog
+    app.request_move_selected_to_layer(&layer2_id);
+    assert_eq!(app.pending_move_layer_id.as_deref(), Some(layer2_id.as_str()));
+
+    // Choice 1: Keep Position -> world heights stay 10..30 mm and 15 mm (relative -80..-60 mm and -75 mm on +90 mm layer)
+    app.move_selected_to_layer_with_mode(&layer2_id, false);
+    assert_eq!(app.layout.pieces[0].layer_id.as_deref(), Some(layer2_id.as_str()));
+    let pe = app.layout.pieces[0].elevation.expect("track kept relative elevation");
+    assert!((pe.start - (-80.0)).abs() < 0.01 && (pe.end - (-60.0)).abs() < 0.01);
+    assert!((app.layout.models.as_ref().unwrap()[0].elevation.unwrap() - (-75.0)).abs() < 0.01);
+
+    // Choice 2: Flatten to Layer -> relative elevation cleared to None (sits flat on target layer)
+    app.move_selected_to_layer_with_mode("layer-1", true);
+    assert_eq!(app.layout.pieces[0].layer_id.as_deref(), Some("layer-1"));
+    assert!(app.layout.pieces[0].elevation.is_none());
+    assert!(app.layout.models.as_ref().unwrap()[0].elevation.is_none());
+}
+
+#[test]
+fn toggle_selected_sidewalk_only_affects_roads_and_roundtrips() {
+    let mut app = make_bare_app();
+    let e_rail = crate::catalog::find_entry(&app.catalogs, "24188").unwrap().clone();
+    let e_road = crate::catalog::find_entry(&app.catalogs, "ST-S200").unwrap().clone();
+    app.place_catalog_entry(&e_rail);
+    app.place_catalog_entry(&e_road);
+    app.sidebar_tab = SidebarTab::Bom;
+    app.select_all();
+
+    app.toggle_selected_sidewalk();
+    assert_eq!(app.layout.pieces[0].has_sidewalk, None, "rail tracks must not receive sidewalks");
+    assert_eq!(app.layout.pieces[1].has_sidewalk, Some(true), "road piece must get sidewalk enabled");
+
+    let json = serde_json::to_string(&app.layout).unwrap();
+    let reloaded: railbench_core::types::Layout = serde_json::from_str(&json).unwrap();
+    assert_eq!(reloaded.pieces[1].has_sidewalk, Some(true));
+
+    app.toggle_selected_sidewalk();
+    assert_eq!(app.layout.pieces[1].has_sidewalk, Some(false), "second toggle disables sidewalk");
+}
+
+#[test]
 fn append_track_to_connector_snaps_and_inherits_props() {
     let mut app = make_bare_app();
     let entry = crate::catalog::find_entry(&app.catalogs, "24188").unwrap().clone();
@@ -348,6 +414,56 @@ fn settings_roundtrip_theme_mode_recent_files_window_pos_and_gpu_flags() {
 }
 
 #[test]
+fn auto_theme_and_language_defaults_and_locale_detection() {
+    let def = crate::settings::AppSettings::default();
+    assert_eq!(def.theme_mode, crate::settings::ThemeMode::System);
+    assert_eq!(def.lang, "auto");
+
+    assert!(crate::settings::is_locale_german("de"));
+    assert!(crate::settings::is_locale_german("de_DE.UTF-8"));
+    assert!(crate::settings::is_locale_german("de-AT"));
+    assert!(crate::settings::is_locale_german("de_CH"));
+    assert!(crate::settings::is_locale_german("de_DE:en_US"));
+
+    assert!(!crate::settings::is_locale_german("en_US.UTF-8"));
+    assert!(!crate::settings::is_locale_german("fr_FR.UTF-8"));
+    assert!(!crate::settings::is_locale_german("ja_JP"));
+    assert!(!crate::settings::is_locale_german("en_US:de_DE"));
+    assert!(!crate::settings::is_locale_german("C"));
+    assert!(!crate::settings::is_locale_german("POSIX"));
+    assert!(!crate::settings::is_locale_german(""));
+
+    assert_eq!(
+        crate::settings::parse_xdg_portal_color_scheme("   variant       variant          uint32 1"),
+        Some(true)
+    );
+    assert_eq!(
+        crate::settings::parse_xdg_portal_color_scheme("variant variant uint32 2"),
+        Some(false)
+    );
+    assert_eq!(
+        crate::settings::parse_xdg_portal_color_scheme("variant variant uint32 0"),
+        None
+    );
+    assert_eq!(
+        crate::settings::parse_gnome_color_scheme("'prefer-dark'", "'Adwaita'"),
+        Some(true)
+    );
+    assert_eq!(
+        crate::settings::parse_gnome_color_scheme("'prefer-light'", "'Adwaita-dark'"),
+        Some(false)
+    );
+    assert_eq!(
+        crate::settings::parse_gnome_color_scheme("'default'", "'Adwaita-dark'"),
+        Some(true)
+    );
+    assert_eq!(
+        crate::settings::parse_gnome_color_scheme("'default'", "'Adwaita'"),
+        Some(false)
+    );
+}
+
+#[test]
 fn track_system_picker_formatting_and_manufacturer_order_match_electron() {
     let catalogs = crate::catalog::builtin_catalogs();
     let track_indices: Vec<usize> = catalogs
@@ -394,7 +510,7 @@ fn track_system_picker_formatting_and_manufacturer_order_match_electron() {
 
     assert_eq!(
         crate::ui_panels::format_catalog_trigger_title(maerklin_c, false, true, true),
-        "★ Meine Favoriten"
+        "Meine Favoriten"
     );
     assert_eq!(
         crate::ui_panels::format_catalog_trigger_subtitle(maerklin_c, false, true, 4, false),
@@ -431,12 +547,18 @@ fn part_list_tab_labels_are_localized() {
 
 #[test]
 fn light_palette_uses_warm_crema_tones() {
-    let p = crate::theme::palette(false);
-    assert_ne!(p.bg_card, eframe::egui::Color32::WHITE);
-    assert!(p.bg_sidebar.r() > p.bg_sidebar.b());
-    assert!(p.bg_card.r() > p.bg_card.b());
-    assert!(p.bg_input.r() > p.bg_input.b());
-    assert!(p.canvas_bg.r() > p.canvas_bg.b());
+    let light = crate::theme::palette(false);
+    // Modern Workbench: clean cool studio-white sidebar & input, pure-white cards, subtle crema drafting canvas
+    assert!(light.bg_sidebar.b() > light.bg_sidebar.r());
+    assert!(light.bg_input.b() > light.bg_input.r());
+    assert_eq!(light.bg_card, eframe::egui::Color32::WHITE);
+    assert!(light.canvas_bg.r() > light.canvas_bg.b());
+    assert!(light.canvas_bg.r() - light.canvas_bg.b() <= 16);
+
+    let dark = crate::theme::palette(true);
+    // Elevated charcoal sidebar & lifted cards clearly separated from deep obsidian workspace
+    assert!(dark.bg_sidebar.r() > dark.canvas_bg.r() + 10);
+    assert!(dark.bg_card.r() > dark.bg_sidebar.r() + 8);
 }
 
 #[test]
@@ -722,4 +844,63 @@ fn open_layout_deduplicates_piece_ids_and_bumps_next_piece_seq() {
     let unique: std::collections::HashSet<&str> =
         app.layout.pieces.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(unique.len(), app.layout.pieces.len());
+}
+
+#[test]
+fn needs_3d_gpu_resources_stays_true_for_2d_with_3d_cab_window() {
+    use crate::app_update::needs_3d_gpu_resources;
+    assert!(!needs_3d_gpu_resources(false, false, 0));
+    assert!(!needs_3d_gpu_resources(false, true, 1)); // Stellwerk-only mode needs no 3D GPU
+    assert!(needs_3d_gpu_resources(true, false, 1)); // Main 3D mode
+    assert!(needs_3d_gpu_resources(false, true, 0)); // 2D main + 3D cab window
+    assert!(needs_3d_gpu_resources(false, true, 2)); // 2D main + split cab+Stellwerk
+}
+
+#[test]
+fn place_catalog_entry_auto_snaps_without_panicking() {
+    let mut app = make_bare_app();
+    let e24188 = crate::catalog::find_entry(&app.catalogs, "24188")
+        .expect("24188")
+        .clone();
+    app.place_catalog_entry(&e24188);
+    assert_eq!(app.selected.len(), 1);
+
+    let mut buffer_entry = e24188;
+    buffer_entry.id = "CUSTOM-BUF".into();
+    buffer_entry.kind = "buffer".into();
+    buffer_entry.local_connectors = None;
+    app.place_catalog_entry(&buffer_entry);
+    assert_eq!(app.layout.pieces.len(), 2);
+}
+
+#[test]
+fn save_and_reload_layout_roundtrip_clears_dirty_and_preserves_pieces() {
+    let dir = std::env::temp_dir().join(format!(
+        "railbench-io-roundtrip-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let plan_path = dir.join("roundtrip_plan.railbench");
+
+    let mut app = make_bare_app();
+    let e24188 = crate::catalog::find_entry(&app.catalogs, "24188")
+        .expect("24188")
+        .clone();
+    app.place_catalog_entry(&e24188);
+    app.place_catalog_entry(&e24188);
+    assert_eq!(app.layout.pieces.len(), 2);
+    assert!(app.is_dirty());
+
+    let json = save_layout_json(&app.layout).expect("serialize layout");
+    railbench_core::io::write_atomic(&plan_path, json.as_bytes()).expect("atomic save");
+    let expected_ids: Vec<String> = app.layout.pieces.iter().map(|p| p.id.clone()).collect();
+
+    let mut reloaded = make_bare_app();
+    reloaded.open_layout_path_internal(plan_path.to_str().unwrap(), false);
+    assert!(!reloaded.is_dirty());
+    assert_eq!(reloaded.layout.pieces.len(), 2);
+    let actual_ids: Vec<String> = reloaded.layout.pieces.iter().map(|p| p.id.clone()).collect();
+    assert_eq!(actual_ids, expected_ids);
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

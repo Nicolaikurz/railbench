@@ -366,7 +366,7 @@ pub(crate) fn extract_transfer_track_zs(entry: Option<&CatalogEntry>) -> Vec<f32
     zs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let mut uniq: Vec<f32> = Vec::new();
     for z in zs {
-        if uniq.last().map_or(true, |&prev| (z - prev).abs() > 1.0) {
+        if uniq.last().is_none_or(|&prev| (z - prev).abs() > 1.0) {
             uniq.push(z);
         }
     }

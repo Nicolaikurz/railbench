@@ -30,7 +30,7 @@ pub(super) fn is_instanceable_track_piece(
     {
         return false;
     }
-    if piece.custom_offsets.as_ref().map_or(false, |o| !o.is_empty())
+    if piece.custom_offsets.as_ref().is_some_and(|o| !o.is_empty())
         || piece.custom_chord_dist.is_some()
         || piece.custom_length.is_some()
         || piece.custom_radius.is_some()
@@ -99,6 +99,7 @@ pub(super) fn build_local_track_prototype_3d(
         0.0,
         None,
         false,
+        railbench_core::types::SignalAspect::Hp1,
         &mut dummy_cat,
     );
     (Arc::new(pv), Arc::new(pi))
@@ -150,7 +151,7 @@ pub(super) fn compute_submesh_signatures(
             layer_h_map.insert(l.id.as_str(), lh);
             let mode_str = l.wood_plate_mode.as_deref().unwrap_or("none");
             if l.visible && opts.show_wood_plates {
-                if mode_str == "table" || l.plates.as_ref().map_or(false, |ps| !ps.is_empty()) {
+                if mode_str == "table" || l.plates.as_ref().is_some_and(|ps| !ps.is_empty()) {
                     max_deck_elev = max_deck_elev.max(lh);
                 }
                 if mode_str == "tight" {
@@ -306,7 +307,7 @@ pub(super) fn compute_submesh_signatures(
         ColorMode::Types => 1u8,
         ColorMode::Layers => 2u8,
     };
-    h_tracks = fnv1a_u64(h_tracks, &[cm_byte]);
+    h_tracks = fnv1a_u64(h_tracks, &[cm_byte, opts.transparent_hall_roofs as u8]);
     if let Some(layers) = &layout.layers {
         for l in layers {
             h_tracks = fnv1a_u64(h_tracks, l.id.as_bytes());
@@ -342,12 +343,25 @@ pub(super) fn compute_submesh_signatures(
                 flags,
                 (p.power_feed == Some(true)) as u8,
                 (p.is_isolator == Some(true)) as u8,
+                (p.has_sidewalk == Some(true)) as u8,
                 opts.active_uncouplers.contains(&p.id) as u8,
             ],
         );
         if p.has_lantern == Some(true) {
             let sw_state = opts.turnout_states.get(&p.id).copied().unwrap_or(0) as u64;
             h_tracks = fnv1a_u64(h_tracks, &sw_state.to_le_bytes());
+        }
+        if p.has_signal == Some(true) {
+            let sig = opts.signal_states.get(&p.id).copied().unwrap_or_default() as u8;
+            h_tracks = fnv1a_u64(h_tracks, &[sig]);
+            h_tracks = fnv1a_u64(
+                h_tracks,
+                p.signal_side.as_deref().unwrap_or("right").as_bytes(),
+            );
+            h_tracks = fnv1a_u64(
+                h_tracks,
+                p.signal_direction.as_deref().unwrap_or("forward").as_bytes(),
+            );
         }
         if let Some(&ang) = opts.turntable_angles_deg.get(&p.id) {
             h_tracks = hash_f64(h_tracks, ang);

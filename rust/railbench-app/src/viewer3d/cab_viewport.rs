@@ -1,5 +1,34 @@
 use super::*;
 
+/// Computes the updated normalized throttle (`0.0..=1.0`) from a mouse-wheel Y scroll delta.
+/// Holding `Shift` (`fine = true`) steps at 1/5th speed (~1% per standard notch instead of ~5%).
+pub fn apply_throttle_scroll_delta(current: f32, scroll_y: f32, fine: bool) -> f32 {
+    let base = current.clamp(0.0, 1.0);
+    if scroll_y.abs() <= 0.01 {
+        return base;
+    }
+    let divisor = if fine { 4000.0 } else { 800.0 };
+    let delta = (scroll_y / divisor).clamp(-0.15, 0.15);
+    (base + delta).clamp(0.0, 1.0)
+}
+
+/// Adjusts a throttle value when the pointer hovers `rect` and the mouse wheel scrolls,
+/// zeroing vertical scroll deltas so enclosing `ScrollArea`s do not scroll simultaneously.
+pub fn consume_throttle_wheel(ui: &egui::Ui, rect: Rect, current: f32) -> Option<f32> {
+    if !ui.rect_contains_pointer(rect) {
+        return None;
+    }
+    let (scroll_y, fine) = ui.input(|i| (i.smooth_scroll_delta.y, i.modifiers.shift));
+    if scroll_y.abs() <= 0.01 {
+        return None;
+    }
+    ui.input_mut(|i| {
+        i.smooth_scroll_delta.y = 0.0;
+        i.raw_scroll_delta.y = 0.0;
+    });
+    Some(apply_throttle_scroll_delta(current, scroll_y, fine))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CabCameraMode {
     Cab,
@@ -426,14 +455,25 @@ fn draw_cockpit_interior(
         FontId::monospace(9.5),
         Color32::from_rgb(56, 189, 248),
     );
-    let thr_hit = ui.interact(
-        thr_rect,
-        ui.id().with("cab_cockpit_throttle"),
-        Sense::click_and_drag(),
-    );
+    let thr_hit = ui
+        .interact(
+            thr_rect,
+            ui.id().with("cab_cockpit_throttle"),
+            Sense::click_and_drag(),
+        )
+        .on_hover_text(if is_de {
+            "Ziehen oder Mausrad zum Regeln (Shift = fein)"
+        } else {
+            "Drag or scroll wheel to adjust (Shift = fine)"
+        });
     if (thr_hit.clicked() || thr_hit.dragged()) && slot_rect.height() > 2.0 {
         if let Some(pos) = thr_hit.interact_pointer_pos() {
             let new_t = ((slot_rect.max.y - pos.y) / slot_rect.height()).clamp(0.0, 1.0);
+            interaction.set_throttle = Some(new_t);
+        }
+    }
+    if interaction.set_throttle.is_none() {
+        if let Some(new_t) = consume_throttle_wheel(ui, thr_rect, thr) {
             interaction.set_throttle = Some(new_t);
         }
     }

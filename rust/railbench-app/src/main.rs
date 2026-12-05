@@ -12,6 +12,7 @@ mod collab;
 mod export;
 mod i18n;
 mod icons;
+mod macos_menu;
 mod model_tools;
 mod models3d_mesh;
 mod perf_monitor;
@@ -27,6 +28,7 @@ mod ui_panels;
 mod vehicle_sim;
 mod version;
 mod viewer3d;
+mod window_mask;
 mod app_actions;
 mod app_editing;
 mod app_io;
@@ -51,7 +53,7 @@ use crate::canvas2d::{draw_canvas_2d, Camera2D, Canvas2DCache, ColorMode};
 use crate::catalog::create_piece;
 use crate::collab::CollabClient;
 use crate::export::{
-    export_bom_csv, export_layout_pdf_with_options, export_layout_svg_with_options,
+    export_bom_csv_with_inventory, export_layout_pdf_with_options, export_layout_svg_with_options,
     export_layout_xml, import_layout_xml, BlueprintExportOptions,
 };
 use crate::i18n::Lang;
@@ -250,16 +252,7 @@ pub struct RailbenchApp {
     pub ramp_auto_fit: bool,
     pub ramp_target_warning: Option<(String, String)>,
     pub ramp_sel: RampSelectionState,
-    pub gen_ramp_shape: RampShape,
-    pub gen_curve_left: bool,
-    pub gen_target_h: f64,
-    pub gen_max_grade: f64,
-    pub gen_helix_turns: f64,
-    pub gen_curve_id: Option<String>,
-    pub gen_anchor_piece_id: Option<String>,
-    pub gen_pick_mode: bool,
-    pub gen_target_layer_choice: String,
-    pub gen_preview_pieces: Vec<railbench_core::types::TrackPiece>,
+    pub ramp_gen: RampGenState,
     pub terrain_brush: terrain_tools::TerrainBrushState,
     pub active_terrain_id: Option<String>,
     pub pending_fit_view: bool,
@@ -281,29 +274,19 @@ pub struct RailbenchApp {
     pub time_of_day: f32,
     pub day_night_speed: f32,
     pub last_3d_frame_time: Option<std::time::Instant>,
-    pub mesh_3d_key: (u64, bool, u8, bool, u8, usize, u64),
+    pub mesh_3d_key: (u64, bool, u8, bool, u8, usize, u64, bool),
     pub scene_3d_cache: viewer3d::Scene3DCache,
     pub edit_3d: viewer3d::Edit3DState,
     pub cad_tools: cad_tools::CadToolsState,
     pub perf_monitor: perf_monitor::PerfMonitor,
     pub app_settings: AppSettings,
     pub persist_settings: bool,
-    pub bom_category: String,
+    pub bom_ui: BomUiState,
     pub show_welcome_dialog: bool,
     pub show_demo_dialog: bool,
     pub show_settings_dialog: bool,
     pub show_export_dialog: bool,
-    pub show_cab_window: bool,
-    pub cab_view_layout: u8,
-    pub stellwerk_zoom: f32,
-    pub stellwerk_pan: [f32; 2],
-    pub stellwerk_split_layers: bool,
-    pub stellwerk_selected_layer: Option<String>,
-    pub stellwerk_layer_views: HashMap<String, (f32, [f32; 2])>,
-    pub cab_camera_mode: viewer3d::CabCameraMode,
-    pub cab_look_yaw: f32,
-    pub cab_look_pitch: f32,
-    pub cab_cam_smooth: ui_panels::CabCameraSmoother,
+    pub cab_ui: CabUiState,
     pub vehicle_sim: vehicle_sim::VehicleSimState,
     pub last_vehicle_step: Option<std::time::Instant>,
     pub settings_tab: u8,
@@ -316,16 +299,9 @@ pub struct RailbenchApp {
     pub show_track_props_piece_id: Option<String>,
     pub show_replace_track_piece_id: Option<String>,
     pub replace_track_search: String,
-    pub show_layer_dialog: bool,
-    pub layer_dialog_edit_id: Option<String>,
-    pub layer_dialog_name: String,
-    pub layer_dialog_height_mm: f64,
-    pub layer_dialog_color: String,
-    pub layer_dialog_wood_mode: String,
-    pub layer_dialog_wood_thickness: f64,
-    pub layer_dialog_focus_name: bool,
-    pub layer_dialog_custom_color_open: bool,
+    pub layer_dialog: LayerDialogState,
     pub confirm_delete_layer_id: Option<String>,
+    pub pending_move_layer_id: Option<String>,
     pub sel_bar_drag_undo_pushed: bool,
     pub current_file_path: Option<String>,
     pub saved_layout_version: u64,
@@ -345,15 +321,13 @@ pub struct RailbenchApp {
     pub power_draft: Option<PowerDraft>,
     pub ramp_max_grade_limit: f64,
     pub ramp_target_layer_id: Option<String>,
-    pub gen_conn_idx: Option<usize>,
-    pub gen_target_layer_id: Option<String>,
-    pub gen_slope_up: bool,
-    pub gen_arc_angle_deg: f64,
     pub last_collab_cursor_sent: Option<(std::time::Instant, Vec2)>,
     pub last_collab_selection_sent: Vec<String>,
     pub measure_locked: bool,
     pub dragging_model_template: Option<railbench_core::types::Model3D>,
     pub confirm_reset_keys: bool,
+    pub(crate) native_macos_menu: Option<macos_menu::NativeMacMenu>,
+    pub bg_image_runtime: canvas2d::bg_image::BackgroundImageRuntime,
 }
 
 impl Default for RailbenchApp {
@@ -424,16 +398,7 @@ impl Default for RailbenchApp {
             ramp_auto_fit: true,
             ramp_target_warning: None,
             ramp_sel: RampSelectionState::default(),
-            gen_ramp_shape: RampShape::Straight,
-            gen_curve_left: false,
-            gen_target_h: 80.0,
-            gen_max_grade: 2.8,
-            gen_helix_turns: 0.0,
-            gen_curve_id: None,
-            gen_anchor_piece_id: None,
-            gen_pick_mode: false,
-            gen_target_layer_choice: String::new(),
-            gen_preview_pieces: Vec::new(),
+            ramp_gen: RampGenState::default(),
             terrain_brush: terrain_tools::TerrainBrushState::default(),
             active_terrain_id: None,
             pending_fit_view: true,
@@ -455,31 +420,22 @@ impl Default for RailbenchApp {
             time_of_day: 14.0,
             day_night_speed: 1.0,
             last_3d_frame_time: None,
-            mesh_3d_key: (u64::MAX, true, 0, true, 0, 0, 0),
+            mesh_3d_key: (u64::MAX, true, 0, true, 0, 0, 0, false),
             scene_3d_cache: viewer3d::Scene3DCache::default(),
             edit_3d: viewer3d::Edit3DState::default(),
             cad_tools: cad_tools::CadToolsState::default(),
             perf_monitor: perf_monitor::PerfMonitor::default(),
             app_settings: AppSettings::default(),
             persist_settings: false,
-            bom_category: "all".into(),
+            bom_ui: BomUiState::default(),
             show_welcome_dialog: false,
             show_demo_dialog: false,
             show_settings_dialog: false,
             show_export_dialog: false,
-            show_cab_window: false,
-            cab_view_layout: 2,
-            stellwerk_zoom: 1.0,
-            stellwerk_pan: [0.0, 0.0],
-            stellwerk_split_layers: true,
-            stellwerk_selected_layer: None,
-            stellwerk_layer_views: HashMap::new(),
-            cab_camera_mode: viewer3d::CabCameraMode::Cab,
-            cab_look_yaw: 0.0,
-            cab_look_pitch: 0.0,
-            cab_cam_smooth: ui_panels::CabCameraSmoother::default(),
+            cab_ui: CabUiState::default(),
             vehicle_sim: vehicle_sim::VehicleSimState::default(),
             last_vehicle_step: None,
+            bg_image_runtime: canvas2d::bg_image::BackgroundImageRuntime::default(),
             settings_tab: 0,
             help_tab: 0,
             keymap_search: String::new(),
@@ -490,16 +446,9 @@ impl Default for RailbenchApp {
             show_track_props_piece_id: None,
             show_replace_track_piece_id: None,
             replace_track_search: String::new(),
-            show_layer_dialog: false,
-            layer_dialog_edit_id: None,
-            layer_dialog_name: String::new(),
-            layer_dialog_height_mm: 0.0,
-            layer_dialog_color: "#38bdf8".into(),
-            layer_dialog_wood_mode: "none".into(),
-            layer_dialog_wood_thickness: 10.0,
-            layer_dialog_focus_name: false,
-            layer_dialog_custom_color_open: false,
+            layer_dialog: LayerDialogState::default(),
             confirm_delete_layer_id: None,
+            pending_move_layer_id: None,
             sel_bar_drag_undo_pushed: false,
             current_file_path: None,
             saved_layout_version: 1,
@@ -519,15 +468,12 @@ impl Default for RailbenchApp {
             power_draft: None,
             ramp_max_grade_limit: 3.0,
             ramp_target_layer_id: None,
-            gen_conn_idx: None,
-            gen_target_layer_id: None,
-            gen_slope_up: true,
-            gen_arc_angle_deg: 180.0,
             last_collab_cursor_sent: None,
             last_collab_selection_sent: Vec::new(),
             measure_locked: false,
             dragging_model_template: None,
             confirm_reset_keys: false,
+            native_macos_menu: None,
         };
         // Auto-load demo if launched from project root
         if std::path::Path::new("demotracks/mainline-h0.railbench").exists() {
@@ -571,9 +517,14 @@ fn main() -> eframe::Result<()> {
     let build_options = |renderer: eframe::Renderer| -> eframe::NativeOptions {
         let mut viewport = egui::ViewportBuilder::default()
             .with_title(version::full_app_title())
+            .with_app_id(version::runtime_app_id())
             .with_inner_size([win_w, win_h])
-            .with_decorations(false)
+            .with_decorations(cfg!(target_os = "macos"))
+            .with_transparent(!cfg!(target_os = "macos"))
             .with_resizable(true);
+        if let Some(icon) = version::app_icon() {
+            viewport = viewport.with_icon(icon);
+        }
         if saved_cfg.window_maximized {
             viewport = viewport.with_maximized(true);
         } else if let (Some(wx), Some(wy)) = (saved_cfg.window_x, saved_cfg.window_y) {
@@ -615,9 +566,20 @@ fn main() -> eframe::Result<()> {
             viewer3d::set_wgpu_renderer_active(has_wgpu);
             if has_wgpu {
                 init_wgpu_3d_resources(cc, viewer3d::WINDOW_MSAA_SAMPLES);
+                window_mask::init_window_corner_mask(cc, viewer3d::WINDOW_MSAA_SAMPLES);
             }
             let mut app = RailbenchApp::from_saved_settings();
+            if app.app_settings.theme_mode == settings::ThemeMode::System {
+                if let Some(is_dark) = settings::resolve_system_dark_mode(Some(&cc.egui_ctx), true) {
+                    app.dark_mode = is_dark;
+                }
+            }
             app.perf_monitor.set_gpu_from_creation_context(cc);
+            if cfg!(target_os = "macos") {
+                let recents = macos_menu::existing_recent_paths(&app);
+                app.native_macos_menu =
+                    Some(macos_menu::NativeMacMenu::new(&cc.egui_ctx, app.lang, &recents));
+            }
             if let Some(ref fpath) = cli_file_path {
                 if std::path::Path::new(fpath).exists() {
                     app.open_layout_path(fpath);

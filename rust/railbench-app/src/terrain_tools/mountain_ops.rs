@@ -486,7 +486,7 @@ pub fn collect_terrain_support_polygons(
     }
 
     let has_layer_plates = !polys.is_empty();
-    let is_base_level = layer.map_or(true, |l| l.height_mm.unwrap_or(0.0).abs() < 1e-6);
+    let is_base_level = layer.is_none_or(|l| l.height_mm.unwrap_or(0.0).abs() < 1e-6);
     if !has_layer_plates || is_base_level {
         for bb in active_boards {
             let poly = board_tools::get_baseboard_polygon(bb);

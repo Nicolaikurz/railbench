@@ -177,14 +177,15 @@ pub struct AppSettings {
     pub perf_monitor_visible: bool,
     pub custom_keymap: BTreeMap<String, String>,
     pub favorite_tracks: Vec<String>,
+    pub owned_inventory: BTreeMap<String, usize>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             dark_mode: true,
-            theme_mode: ThemeMode::Dark,
-            lang: "de".into(),
+            theme_mode: ThemeMode::System,
+            lang: "auto".into(),
             snapping_enabled: true,
             layer_protection: true,
             color_mode: "types".into(),
@@ -220,20 +221,190 @@ impl Default for AppSettings {
             perf_monitor_visible: false,
             custom_keymap: BTreeMap::new(),
             favorite_tracks: Vec::new(),
+            owned_inventory: BTreeMap::new(),
         }
     }
 }
 
+/// Returns `true` if a POSIX / BCP-47 / macOS locale string denotes German (`de`, `de_DE.UTF-8`,
+/// `de-AT`, `de_CH`, or a `LANGUAGE` priority list whose first non-empty entry starts with `de`).
+pub fn is_locale_german(raw: &str) -> bool {
+    let first = raw
+        .split(':')
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == ',')
+        .to_ascii_lowercase();
+    if first.is_empty() || first == "c" || first == "posix" {
+        return false;
+    }
+    first == "de" || first.starts_with("de_") || first.starts_with("de-")
+}
+
+/// Detects whether the operating system UI language is German (`true`) or otherwise English (`false`).
 pub fn detect_os_lang_de() -> bool {
-    for var in ["LC_ALL", "LANG"] {
+    for var in ["LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"] {
         if let Ok(val) = std::env::var(var) {
             let low = val.trim().to_ascii_lowercase();
             if !low.is_empty() && low != "c" && low != "posix" {
-                return low.starts_with("de");
+                return is_locale_german(&val);
             }
         }
     }
-    true
+    #[cfg(target_os = "windows")]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetUserDefaultUILanguage() -> u16;
+        }
+        // Primary language ID is lower 10 bits; 0x07 == LANG_GERMAN
+        let lang_id = unsafe { GetUserDefaultUILanguage() };
+        (lang_id & 0x03ff) == 0x07
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleLanguages"])
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for line in text.lines() {
+                    let trimmed = line.trim().trim_matches(|c: char| c == '(' || c == ')' || c == ',' || c == '"');
+                    if !trimmed.is_empty() {
+                        return is_locale_german(trimmed);
+                    }
+                }
+            }
+        }
+    }
+    // Non-German or unknown OS locale defaults to English
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+/// Parses `dbus-send --print-reply=literal` output for XDG Portal `org.freedesktop.appearance`
+/// `color-scheme`: `1` = prefer dark (`Some(true)`), `2` = prefer light (`Some(false)`), `0` = no pref (`None`).
+#[allow(dead_code)]
+pub fn parse_xdg_portal_color_scheme(output: &str) -> Option<bool> {
+    let mut tokens = output.split_whitespace();
+    while let Some(tok) = tokens.next() {
+        if tok == "uint32" {
+            if let Some(val) = tokens.next() {
+                return match val {
+                    "1" => Some(true),
+                    "2" => Some(false),
+                    _ => None,
+                };
+            }
+        }
+    }
+    None
+}
+
+/// Parses GNOME `color-scheme` and `gtk-theme` strings into `Some(is_dark)`.
+#[allow(dead_code)]
+pub fn parse_gnome_color_scheme(color_scheme: &str, gtk_theme: &str) -> Option<bool> {
+    let cs = color_scheme.trim().trim_matches('\'').to_ascii_lowercase();
+    if cs.contains("prefer-dark") {
+        return Some(true);
+    }
+    if cs.contains("prefer-light") {
+        return Some(false);
+    }
+    let gt = gtk_theme.trim().trim_matches('\'').to_ascii_lowercase();
+    if !gt.is_empty() {
+        return Some(gt.contains("dark"));
+    }
+    if cs == "default" {
+        return Some(false);
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn probe_os_dark_mode_native() -> Option<bool> {
+    if let Ok(out) = std::process::Command::new("dbus-send")
+        .args([
+            "--session",
+            "--print-reply=literal",
+            "--dest=org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Settings.Read",
+            "string:org.freedesktop.appearance",
+            "string:color-scheme",
+        ])
+        .output()
+    {
+        if out.status.success() {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            if let Some(dark) = parse_xdg_portal_color_scheme(&txt) {
+                return Some(dark);
+            }
+        }
+    }
+    let cs = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let gt = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "gtk-theme"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .or_else(|| std::env::var("GTK_THEME").ok())
+        .unwrap_or_default();
+    parse_gnome_color_scheme(&cs, &gt)
+}
+
+#[cfg(target_os = "macos")]
+fn probe_os_dark_mode_native() -> Option<bool> {
+    let out = std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        let txt = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
+        Some(txt.contains("dark"))
+    } else {
+        // Key is absent when macOS is in Light mode
+        Some(false)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn probe_os_dark_mode_native() -> Option<bool> {
+    None
+}
+
+/// Resolves whether the OS is currently in Dark mode (`Some(true)`) or Light mode (`Some(false)`).
+/// Uses `egui::Context::system_theme()` first (instant on macOS/Windows), and falls back to a
+/// throttled native OS probe (XDG Desktop Portal / gsettings on Linux, where winit often returns `None`).
+pub fn resolve_system_dark_mode(ctx: Option<&egui::Context>, force_refresh: bool) -> Option<bool> {
+    if let Some(st) = ctx.and_then(|c| c.system_theme()) {
+        return Some(matches!(st, egui::Theme::Dark));
+    }
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<bool>)>> = Mutex::new(None);
+    let mut guard = CACHE.lock().ok()?;
+    let fresh = !force_refresh
+        && guard
+            .as_ref()
+            .is_some_and(|(t, _)| t.elapsed() < Duration::from_secs(2));
+    if fresh {
+        return guard.as_ref().and_then(|(_, v)| *v);
+    }
+    let detected = probe_os_dark_mode_native();
+    *guard = Some((Instant::now(), detected));
+    detected
 }
 
 impl AppSettings {
@@ -250,18 +421,18 @@ impl AppSettings {
             if let Some(appdata) = std::env::var_os("APPDATA") {
                 return Some(PathBuf::from(appdata).join("railbench").join("settings.json"));
             }
-            return std::env::var_os("USERPROFILE")
-                .map(|p| PathBuf::from(p).join(".config").join("railbench").join("settings.json"));
+            std::env::var_os("USERPROFILE")
+                .map(|p| PathBuf::from(p).join(".config").join("railbench").join("settings.json"))
         }
         #[cfg(target_os = "macos")]
         {
-            return std::env::var_os("HOME").map(|h| {
+            std::env::var_os("HOME").map(|h| {
                 PathBuf::from(h)
                     .join("Library")
                     .join("Application Support")
                     .join("railbench")
                     .join("settings.json")
-            });
+            })
         }
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
@@ -289,7 +460,7 @@ impl AppSettings {
         let is_custom = KEY_ACTION_DEFS
             .iter()
             .find(|d| d.action == action)
-            .map_or(false, |d| self.custom_keymap.contains_key(d.id));
+            .is_some_and(|d| self.custom_keymap.contains_key(d.id));
         if !is_custom {
             match action {
                 KeyAction::Redo => return matches_input("Ctrl+Shift+Z", i),
@@ -368,10 +539,23 @@ impl AppSettings {
         self.last_opened_path = Some(trimmed.to_string());
     }
 
+    pub fn owned_count(&self, key: &str) -> usize {
+        self.owned_inventory.get(key).copied().unwrap_or(0)
+    }
+
+    pub fn set_owned_count(&mut self, key: &str, count: usize) {
+        if count == 0 {
+            self.owned_inventory.remove(key);
+        } else {
+            self.owned_inventory.insert(key.to_string(), count);
+        }
+    }
+
     pub fn reset_personal_defaults(&mut self) {
         let preserved = self.last_opened_path.clone();
         let recents = self.recent_files.clone();
         let favs = self.favorite_tracks.clone();
+        let owned = self.owned_inventory.clone();
         let wx = self.window_x;
         let wy = self.window_y;
         let ww = self.window_width;
@@ -381,6 +565,7 @@ impl AppSettings {
         self.last_opened_path = preserved;
         self.recent_files = recents;
         self.favorite_tracks = favs;
+        self.owned_inventory = owned;
         self.window_x = wx;
         self.window_y = wy;
         self.window_width = ww;
@@ -474,6 +659,13 @@ impl AppSettings {
                     .collect(),
             ),
         );
+        let mut owned_map = Map::new();
+        for (k, &v) in &self.owned_inventory {
+            if v > 0 {
+                owned_map.insert(k.clone(), Value::from(v as u64));
+            }
+        }
+        root.insert("owned_inventory".into(), Value::Object(owned_map));
         serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_| "{}".into())
     }
 
@@ -482,6 +674,7 @@ impl AppSettings {
         let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw) else {
             return s;
         };
+        let has_theme_mode = map.contains_key("theme_mode");
         if let Some(v) = map.get("theme_mode").and_then(|v| v.as_str()) {
             s.theme_mode = ThemeMode::from_str(v);
             match s.theme_mode {
@@ -492,7 +685,7 @@ impl AppSettings {
         }
         if let Some(v) = map.get("dark_mode").and_then(|v| v.as_bool()) {
             s.dark_mode = v;
-            if s.theme_mode != ThemeMode::System {
+            if !has_theme_mode {
                 s.theme_mode = if v { ThemeMode::Dark } else { ThemeMode::Light };
             }
         }
@@ -643,6 +836,16 @@ impl AppSettings {
                 .filter_map(|v| v.as_str().map(|id| id.to_string()))
                 .collect();
         }
+        if let Some(Value::Object(owned)) = map.get("owned_inventory") {
+            for (k, v) in owned {
+                if let Some(n) = v.as_u64() {
+                    let count = n.min(999_999) as usize;
+                    if count > 0 {
+                        s.owned_inventory.insert(k.clone(), count);
+                    }
+                }
+            }
+        }
         s
     }
 
@@ -659,10 +862,7 @@ impl AppSettings {
         let Some(path) = Self::config_path() else {
             return;
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::write(path, self.to_json_string());
+        let _ = railbench_core::io::write_atomic(&path, self.to_json_string().as_bytes());
     }
 }
 
@@ -680,6 +880,10 @@ mod tests {
         cfg.last_opened_path = Some("/tmp/demo.railbench".into());
         cfg.set_key(KeyAction::Toggle3D, "Ctrl+Shift+3".into());
         cfg.favorite_tracks = vec!["24188".into(), "24611".into()];
+        cfg.set_owned_count("24188", 12);
+        cfg.set_owned_count("model:Bahnhof", 1);
+        cfg.set_owned_count("24130", 5);
+        cfg.set_owned_count("24130", 0);
 
         let json = cfg.to_json_string();
         let parsed = AppSettings::from_json_str(&json);
@@ -689,12 +893,20 @@ mod tests {
         assert_eq!(parsed.startup_action, StartupAction::Demo);
         assert_eq!(parsed.effective_key(KeyAction::Toggle3D), "Ctrl+Shift+3");
         assert_eq!(parsed.favorite_tracks, vec!["24188".to_string(), "24611".to_string()]);
+        assert_eq!(parsed.owned_count("24188"), 12);
+        assert_eq!(parsed.owned_count("model:Bahnhof"), 1);
+        assert_eq!(parsed.owned_count("24130"), 0);
 
         let mut reset = parsed.clone();
         reset.reset_personal_defaults();
         assert!(reset.dark_mode);
-        assert_eq!(reset.effective_key(KeyAction::Toggle3D), "3");
+        assert_eq!(reset.effective_key(KeyAction::Toggle3D), "V");
+        assert_eq!(reset.effective_key(KeyAction::TabTracks), "1");
+        assert_eq!(reset.effective_key(KeyAction::TabRoads), "2");
+        assert_eq!(reset.effective_key(KeyAction::TabModels), "3");
         assert_eq!(reset.last_opened_path.as_deref(), Some("/tmp/demo.railbench"));
+        assert_eq!(reset.owned_count("24188"), 12);
+        assert_eq!(reset.owned_count("model:Bahnhof"), 1);
     }
 
     #[test]

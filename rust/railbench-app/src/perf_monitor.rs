@@ -182,7 +182,7 @@ impl PerfMonitor {
         if self.visible {
             let need_poll = self
                 .last_sys_poll
-                .map_or(true, |last| now.duration_since(last) >= Duration::from_millis(500));
+                .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(500));
             if need_poll {
                 self.poll_system_metrics();
                 self.last_sys_poll = Some(now);
@@ -254,7 +254,7 @@ impl PerfMonitor {
                 && !self.nvidia_poll_in_flight.load(Ordering::Relaxed)
                 && self
                     .last_nvidia_poll
-                    .map_or(true, |last| last.elapsed() >= Duration::from_secs(1))
+                    .is_none_or(|last| last.elapsed() >= Duration::from_secs(1))
             {
                 self.last_nvidia_poll = Some(Instant::now());
                 self.nvidia_poll_in_flight.store(true, Ordering::Relaxed);
@@ -312,11 +312,8 @@ impl PerfMonitor {
         let mut stress_request: Option<usize> = None;
 
         let default_pos = ctx.screen_rect().max - egui::vec2(298.0, 396.0);
-        let title = if is_de {
-            "HARDWARE MONITOR (F3)"
-        } else {
-            "HARDWARE MONITOR (F3)"
-        };
+        let _ = is_de;
+        let title = "HARDWARE MONITOR (F3)";
 
         egui::Window::new(title)
             .id(egui::Id::new("railbench_perf_monitor_window"))

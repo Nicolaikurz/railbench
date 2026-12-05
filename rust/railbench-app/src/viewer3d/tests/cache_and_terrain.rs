@@ -29,6 +29,7 @@ fn turntable_3d_generates_pit_bridge_rails_catenary_and_tight_hole() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let outer = board_tools::get_baseboard_polygon(&bb);
     let layer_info = std::collections::HashMap::new();
@@ -50,6 +51,8 @@ fn turntable_3d_generates_pit_bridge_rails_catenary_and_tight_hole() {
         baseboard: Some(bb.clone()),
         baseboards: Some(vec![bb.clone()]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let plain_layout = mk_layout(tt.clone());
@@ -103,6 +106,7 @@ fn transfer_table_3d_generates_pit_bridge_centered_ties_and_rect_hole() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let outer = board_tools::get_baseboard_polygon(&bb);
     let layer_info = std::collections::HashMap::new();
@@ -124,6 +128,8 @@ fn transfer_table_3d_generates_pit_bridge_centered_ties_and_rect_hole() {
         baseboard: Some(bb.clone()),
         baseboards: Some(vec![bb]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mesh = build_scene_mesh_3d(&layout, &catalogs, &Scene3DOptions::default());
@@ -199,6 +205,8 @@ fn scene_3d_cache_reuses_unchanged_submeshes_and_parallel_terrain() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mut cache = Scene3DCache::default();
@@ -284,6 +292,8 @@ fn gpu_track_instancing_shares_one_prototype_per_track_type() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let opts = Scene3DOptions {
@@ -349,6 +359,8 @@ fn scene_3d_bundle_shares_arcs_and_prunes_unused_prototypes() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mut cache = Scene3DCache::default();
@@ -418,6 +430,7 @@ fn terrain_3d_mountain_and_water_never_exceed_table_or_upper_plate() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let upper_plate = LayerPlate {
         id: "pl-1".into(),
@@ -546,6 +559,8 @@ fn terrain_3d_mountain_and_water_never_exceed_table_or_upper_plate() {
         baseboard: Some(bb),
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mut cache = Scene3DCache::default();
@@ -630,6 +645,8 @@ fn double_slip_24624_and_crossing_24640_generate_correct_3d_geometry() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let scene = build_scene_mesh_3d(&layout, &catalogs, &Scene3DOptions::default());
@@ -674,6 +691,8 @@ fn default_turnout_lantern_is_unlit_and_reflects_branch_position() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let all_verts = |mesh: &SceneMesh3D| -> Vec<Vertex3D> {

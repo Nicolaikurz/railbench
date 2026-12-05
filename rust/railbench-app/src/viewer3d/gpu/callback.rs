@@ -140,6 +140,7 @@ impl egui_wgpu::CallbackTrait for Viewport3DCallback {
             self.vehicles_mesh.as_ref().map(|(ver, _)| *ver),
         );
         let new_shadow_key = (geo_sigs.0, geo_sigs.1, geo_sigs.2, geo_sigs.3, sun_bucket, self.env_mode as u8);
+        let mut shadow_rendered = false;
         if self.shadows_enabled {
             let elapsed = state.last_shadow_time.map(|t| t.elapsed());
             let need_shadow = should_render_shadow_map(
@@ -177,11 +178,40 @@ impl egui_wgpu::CallbackTrait for Viewport3DCallback {
                 drop(spass);
                 state.last_shadow_key = Some(new_shadow_key);
                 state.last_shadow_time = Some(std::time::Instant::now());
+                shadow_rendered = true;
             }
         }
 
+        // Skip redundant 4x MSAA 3D redraws when camera, scene slots, vehicles, shadows, and sky are unchanged
+        // (e.g. hovering UI controls, menus, or sitting idle in 3D mode) — paint() blits cached color_view directly.
+        let render_key = {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            bytemuck::bytes_of(&self.uniforms).hash(&mut h);
+            self.viewport_px.hash(&mut h);
+            (self.env_mode as u8).hash(&mut h);
+            self.shadows_enabled.hash(&mut h);
+            for c in self.clear_color {
+                c.to_bits().hash(&mut h);
+            }
+            state.slot_env.sig.hash(&mut h);
+            state.slot_boards.sig.hash(&mut h);
+            state.slot_terrain.sig.hash(&mut h);
+            state.slot_tracks.sig.hash(&mut h);
+            state.slot_vehicles.sig.hash(&mut h);
+            state.celestial_slot.key.hash(&mut h);
+            state.last_shadow_key.hash(&mut h);
+            h.finish()
+        };
+
         // Render the 3D scene into our 4x MSAA Color + Depth32Float buffer and resolve into color_view
         let offscreen_ref = if self.is_cab_view { &state.offscreen_cab } else { &state.offscreen };
+        let skip_render = !shadow_rendered
+            && offscreen_ref
+                .as_ref()
+                .is_some_and(|t| t.last_render_key == Some(render_key));
+        if !skip_render {
         if let Some(ref target) = *offscreen_ref {
             let mut rpass = egui_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("railbench_3d_offscreen_pass"),
@@ -240,6 +270,11 @@ impl egui_wgpu::CallbackTrait for Viewport3DCallback {
                     state.slot_env.draw_glass(&mut rpass, &state.identity_instance_buf);
                 }
             }
+        }
+        let offscreen_mut = if self.is_cab_view { &mut state.offscreen_cab } else { &mut state.offscreen };
+        if let Some(ref mut target) = *offscreen_mut {
+            target.last_render_key = Some(render_key);
+        }
         }
 
         Vec::new()

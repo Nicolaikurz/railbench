@@ -330,6 +330,43 @@ pub(super) fn draw_overlays_and_context_menu(
                             );
                         }
                     }
+                } else if crate::catalog::is_road_roundabout(entry) && ghost.connectors.len() >= 4 {
+                    let c = &ghost.connectors;
+                    let rw = entry.road_width.unwrap_or(60.0);
+                    let center = Vec2 {
+                        x: (c[0].x + c[1].x) * 0.5,
+                        y: (c[0].y + c[1].y) * 0.5,
+                    };
+                    let span = (c[1].x - c[0].x).hypot(c[1].y - c[0].y).max(rw * 2.5);
+                    let sc = camera.world_to_screen(rect, center.x, center.y);
+                    let sr_out = ((span * 0.365) as f32 * camera.zoom).max(6.0);
+                    let sr_in = (((span * 0.365) - rw * 0.85).max(rw * 0.42) as f32 * camera.zoom).max(2.5);
+                    let ghost_col = Color32::from_rgba_unmultiplied(56, 189, 248, 120);
+                    for conn in c.iter().take(4) {
+                        painter.line_segment(
+                            [camera.world_to_screen(rect, conn.x, conn.y), sc],
+                            Stroke::new((rw as f32 * camera.zoom).max(4.0), ghost_col),
+                        );
+                    }
+                    painter.circle_filled(sc, sr_out, ghost_col);
+                    painter.circle_filled(sc, sr_in, Color32::from_rgba_unmultiplied(74, 158, 72, 160));
+                } else if crate::catalog::is_road_turnaround(entry) && !ghost.connectors.is_empty() {
+                    let c0 = &ghost.connectors[0];
+                    let rw = entry.road_width.unwrap_or(60.0);
+                    let r_mm = (entry.length.unwrap_or(90.0) * 0.5).max(rw * 0.65);
+                    let rad = (c0.angle + 180.0).to_radians();
+                    let center = Vec2 {
+                        x: c0.x + rad.cos() * r_mm,
+                        y: c0.y + rad.sin() * r_mm,
+                    };
+                    let sc = camera.world_to_screen(rect, center.x, center.y);
+                    let sr = (r_mm as f32 * camera.zoom).max(4.0);
+                    let ghost_col = Color32::from_rgba_unmultiplied(56, 189, 248, 120);
+                    painter.line_segment(
+                        [camera.world_to_screen(rect, c0.x, c0.y), sc],
+                        Stroke::new((rw as f32 * camera.zoom).max(4.0), ghost_col),
+                    );
+                    painter.circle_filled(sc, sr, ghost_col);
                 } else {
                     for branch in piece_branches_world(&ghost, Some(entry)) {
                         if branch.len() >= 2 {
@@ -397,10 +434,10 @@ pub(super) fn draw_overlays_and_context_menu(
                                 if d_sq <= snap_radius_sq {
                                     let h2 = railbench_core::snapping::piece_connector_height(other, c2_idx, other_lh);
                                     if (active_lh - h2).abs() <= 1.0 {
-                                        if best_same.as_ref().map_or(true, |b| d_sq < b.4) {
+                                        if best_same.as_ref().is_none_or(|b| d_sq < b.4) {
                                             best_same = Some((c1.x, c1.y, c2.x, c2.y, d_sq));
                                         }
-                                    } else if best_diff.as_ref().map_or(true, |b| d_sq < b.4) {
+                                    } else if best_diff.as_ref().is_none_or(|b| d_sq < b.4) {
                                         best_diff = Some((c1.x, c1.y, c2.x, c2.y, d_sq));
                                     }
                                 }
@@ -419,10 +456,10 @@ pub(super) fn draw_overlays_and_context_menu(
                                         let d_sq = dx * dx + dy * dy;
                                         if d_sq <= snap_radius_sq {
                                             if (active_lh - m_h).abs() <= 1.0 {
-                                                if best_same.as_ref().map_or(true, |b| d_sq < b.4) {
+                                                if best_same.as_ref().is_none_or(|b| d_sq < b.4) {
                                                     best_same = Some((c1.x, c1.y, door.x, door.y, d_sq));
                                                 }
-                                            } else if best_diff.as_ref().map_or(true, |b| d_sq < b.4) {
+                                            } else if best_diff.as_ref().is_none_or(|b| d_sq < b.4) {
                                                 best_diff = Some((c1.x, c1.y, door.x, door.y, d_sq));
                                             }
                                         }
@@ -457,7 +494,7 @@ pub(super) fn draw_overlays_and_context_menu(
 
     // 8. Top & Left Millimeter Rulers (matches src/ui/ruler.ts)
     if show_rulers {
-        draw_rulers(&painter, rect, camera, dark_mode);
+        draw_rulers(painter, rect, camera, dark_mode);
     }
 
     // 9. Right-click context menu (empty canvas + selection)
@@ -471,7 +508,7 @@ pub(super) fn draw_overlays_and_context_menu(
         let first_piece = sel_pieces.first().copied();
         let first_entry = first_piece.and_then(|p| find_entry(catalogs, &p.catalog_id));
         let any_turnout_sel = sel_pieces.iter().any(|p| {
-            find_entry(catalogs, &p.catalog_id).map_or(false, |e| crate::is_turnout_kind(&e.kind))
+            find_entry(catalogs, &p.catalog_id).is_some_and(|e| crate::is_turnout_kind(&e.kind))
         });
         let all_grouped = sel_pieces.len() >= 2
             && first_piece.and_then(|p| p.group_id.as_ref()).is_some()
@@ -667,7 +704,7 @@ pub(super) fn draw_overlays_and_context_menu(
                     }
                 });
                 ui.menu_button(if is_de { "🚦 Signale & Bauwerke" } else { "🚦 Signals & Structures" }, |ui| {
-                    if ui.button(if is_de { "🚦 Signal (Shift+S)" } else { "🚦 Signal (Shift+S)" }).clicked() {
+                    if ui.button("🚦 Signal (Shift+S)").clicked() {
                         interaction.toggle_signal = true;
                         ui.close_menu();
                     }
@@ -697,8 +734,21 @@ pub(super) fn draw_overlays_and_context_menu(
                         interaction.toggle_bridge = true;
                         ui.close_menu();
                     }
-                    if ui.button(if is_de { "🚇 Tunnel (T)" } else { "🚇 Tunnel (T)" }).clicked() {
+                    if ui.button("🚇 Tunnel (T)").clicked() {
                         interaction.toggle_tunnel = true;
+                        ui.close_menu();
+                    }
+                    if selected.iter().any(|id| {
+                        layout
+                            .pieces
+                            .iter()
+                            .find(|p| &p.id == id)
+                            .is_some_and(|p| crate::catalog::is_road_id(catalogs, &p.catalog_id))
+                    }) && ui
+                        .button(if is_de { "🚶 Gehwege (Straße)" } else { "🚶 Sidewalks (Street)" })
+                        .clicked()
+                    {
+                        interaction.toggle_sidewalk = true;
                         ui.close_menu();
                     }
                 });

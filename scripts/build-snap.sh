@@ -81,11 +81,31 @@ build_snap_arch() {
     compile_linux_rust_binary "$PROJECT_ROOT" "$RUST_TARGET" "$ARCH_LABEL"
 
     rm -rf "$STAGE_DIR" "$PROJECT_ROOT/snap"
-    mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/share/applications" "$STAGE_DIR/share/icons/hicolor/512x512/apps" "$PROJECT_ROOT/snap"
+    mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/share/applications" "$STAGE_DIR/share/icons/hicolor/512x512/apps" "$PROJECT_ROOT/snap/gui"
     cp "$PROJECT_ROOT/rust/target/$RUST_TARGET/release/railbench-app" "$STAGE_DIR/bin/railbench"
     chmod +x "$STAGE_DIR/bin/railbench"
     strip_linux_binary "$STAGE_DIR/bin/railbench" "$ARCH_LABEL"
-    [ -f "$PROJECT_ROOT/build/icon.png" ] && cp "$PROJECT_ROOT/build/icon.png" "$STAGE_DIR/share/icons/hicolor/512x512/apps/railbench.png"
+
+    local SNAP_ICON_LINE=""
+    if [ -f "$PROJECT_ROOT/build/icon.png" ]; then
+        cp "$PROJECT_ROOT/build/icon.png" "$STAGE_DIR/share/icons/hicolor/512x512/apps/railbench.png"
+        cp "$PROJECT_ROOT/build/icon.png" "$PROJECT_ROOT/snap/gui/railbench.png"
+        SNAP_ICON_LINE="icon: snap/gui/railbench.png"
+    fi
+
+    cat > "$PROJECT_ROOT/snap/gui/railbench.desktop" <<'EOF'
+[Desktop Entry]
+Name=Railbench
+GenericName=Model Railway Track Planner
+Comment=Design and simulate model railway layouts with authentic track geometries
+Exec=railbench %U
+Icon=${SNAP}/meta/gui/railbench.png
+Type=Application
+Terminal=false
+Categories=Graphics;2DGraphics;Engineering;
+StartupWMClass=io.github.Nicolaikurz.railbench
+EOF
+    cp "$PROJECT_ROOT/snap/gui/railbench.desktop" "$STAGE_DIR/share/applications/railbench.desktop"
 
     cat > "$PROJECT_ROOT/snap/snapcraft.yaml" <<EOF
 name: railbench
@@ -95,7 +115,8 @@ summary: Native Rust Model Railway Track Planner
 description: |
   Intuitive, hardware-accelerated 2D & 3D model railway CAD track planner,
   terrain editor, train cab simulator, and electrical traction voltage simulator.
-grade: stable
+${SNAP_ICON_LINE:+${SNAP_ICON_LINE}
+}grade: stable
 confinement: strict
 platforms:
   ${ARCH_LABEL}:

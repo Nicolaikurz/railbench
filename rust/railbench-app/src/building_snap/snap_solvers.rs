@@ -17,7 +17,7 @@ pub(super) fn snap_model_to_turntable_inner(
 
     for p in pieces {
         let entry = find_entry(catalogs, &p.catalog_id);
-        let is_tt = entry.map_or(false, |e| e.kind == "turntable") || p.connectors.len() >= 6;
+        let is_tt = entry.is_some_and(|e| e.kind == "turntable") || p.connectors.len() >= 6;
         if !is_tt {
             continue;
         }
@@ -94,10 +94,10 @@ pub(super) fn snap_model_to_turntable_inner(
             y: p.transform.y + tt_radius * rad.sin(),
         };
         if same_height {
-            if best_same.as_ref().map_or(true, |(bd, _, _)| dist_to_cand < *bd) {
+            if best_same.as_ref().is_none_or(|(bd, _, _)| dist_to_cand < *bd) {
                 best_same = Some((dist_to_cand, tr, edge));
             }
-        } else if best_diff.as_ref().map_or(true, |(bd, _, _)| dist_to_cand < *bd) {
+        } else if best_diff.as_ref().is_none_or(|(bd, _, _)| dist_to_cand < *bd) {
             best_diff = Some((dist_to_cand, tr, edge));
         }
     }
@@ -187,10 +187,10 @@ pub(super) fn snap_engine_shed_to_track_inner(
             };
             let pt = Vec2 { x: c.x, y: c.y };
             if same_height {
-                if best_same.as_ref().map_or(true, |(bs, _, _)| score < *bs) {
+                if best_same.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
                     best_same = Some((score, tr, pt));
                 }
-            } else if best_diff.as_ref().map_or(true, |(bs, _, _)| score < *bs) {
+            } else if best_diff.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
                 best_diff = Some((score, tr, pt));
             }
         }
@@ -302,10 +302,10 @@ pub(super) fn snap_trainhall_to_track_inner(
                 };
                 let pt = Vec2 { x: c.x, y: c.y };
                 if same_height {
-                    if best_same.as_ref().map_or(true, |(bs, _, _)| score < *bs) {
+                    if best_same.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
                         best_same = Some((score, tr, pt));
                     }
-                } else if best_diff.as_ref().map_or(true, |(bs, _, _)| score < *bs) {
+                } else if best_diff.as_ref().is_none_or(|(bs, _, _)| score < *bs) {
                     best_diff = Some((score, tr, pt));
                 }
             }
@@ -393,10 +393,10 @@ pub(super) fn find_best_track_to_building_snap_internal(
                         same_level,
                     };
                     if same_level {
-                        if best_same.as_ref().map_or(true, |(bs, _)| score < *bs) {
+                        if best_same.as_ref().is_none_or(|(bs, _)| score < *bs) {
                             best_same = Some((score, cand));
                         }
-                    } else if best_diff.as_ref().map_or(true, |(bs, _)| score < *bs) {
+                    } else if best_diff.as_ref().is_none_or(|(bs, _)| score < *bs) {
                         best_diff = Some((score, cand));
                     }
                 }
@@ -642,10 +642,10 @@ pub(super) fn snap_trackside_model_to_track_inner(
                         },
                     );
                     if same_height {
-                        if best_same_chain.as_ref().map_or(true, |b| dist < b.0) {
+                        if best_same_chain.as_ref().is_none_or(|b| dist < b.0) {
                             best_same_chain = Some(cand_entry);
                         }
-                    } else if best_diff_chain.as_ref().map_or(true, |b| dist < b.0) {
+                    } else if best_diff_chain.as_ref().is_none_or(|b| dist < b.0) {
                         best_diff_chain = Some(cand_entry);
                     }
                 }
@@ -679,7 +679,7 @@ pub(super) fn snap_trackside_model_to_track_inner(
             continue;
         }
         let entry = find_entry(catalogs, &piece.catalog_id);
-        if entry.map_or(false, |e| e.kind == "turntable") {
+        if entry.is_some_and(|e| e.kind == "turntable") {
             continue;
         }
         let p_lh = layer_height_from_map(layer_heights, piece.layer_id.as_deref());
@@ -772,10 +772,10 @@ pub(super) fn snap_trackside_model_to_track_inner(
                     },
                 );
                 if same_height {
-                    if best_same_track.as_ref().map_or(true, |b| score < b.0) {
+                    if best_same_track.as_ref().is_none_or(|b| score < b.0) {
                         best_same_track = Some(cand_entry);
                     }
-                } else if best_diff_track.as_ref().map_or(true, |b| score < b.0) {
+                } else if best_diff_track.as_ref().is_none_or(|b| score < b.0) {
                     best_diff_track = Some(cand_entry);
                 }
             }

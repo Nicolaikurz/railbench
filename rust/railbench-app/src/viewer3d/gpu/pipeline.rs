@@ -715,6 +715,7 @@ impl Gpu3DState {
             depth_tex,
             depth_view,
             blit_bg,
+            last_render_key: None,
         });
     }
 }

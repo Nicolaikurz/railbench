@@ -44,8 +44,11 @@ pub(crate) fn dedup_model_file_data(models: &mut [Model3D], library: &[Model3D])
 
 
 pub(crate) fn handle_window_resize_borders(ctx: &egui::Context) {
-    let is_max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-    if is_max {
+    crate::theme::draw_window_g2_chrome(ctx);
+    let is_max_or_full = ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    });
+    if is_max_or_full {
         return;
     }
     let screen = ctx.screen_rect();
@@ -107,6 +110,7 @@ pub(crate) fn make_empty_layout_for_lang(is_de: bool) -> Layout {
         style: "wood".into(),
         corner_radius: Some(12.0),
         show_dimensions: Some(true),
+        module_profile: None,
     };
     let mut layer = default_layer();
     if !is_de {
@@ -130,6 +134,8 @@ pub(crate) fn make_empty_layout_for_lang(is_de: bool) -> Layout {
         baseboard: Some(default_board.clone()),
         baseboards: Some(vec![default_board]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 
@@ -240,6 +246,143 @@ impl RailbenchApp {
             Err(err) => {
                 self.status_message = Some(err);
             }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BomUiState {
+    pub category: String,
+    pub only_missing: bool,
+    pub module_filter: Option<String>,
+    pub export_module_filter: Option<String>,
+    pub insert_module_rot_deg: f64,
+}
+
+impl Default for BomUiState {
+    fn default() -> Self {
+        Self {
+            category: "all".into(),
+            only_missing: false,
+            module_filter: None,
+            export_module_filter: None,
+            insert_module_rot_deg: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LayerDialogState {
+    pub show: bool,
+    pub edit_id: Option<String>,
+    pub name: String,
+    pub height_mm: f64,
+    pub color: String,
+    pub wood_mode: String,
+    pub wood_thickness: f64,
+    pub focus_name: bool,
+    pub custom_color_open: bool,
+}
+
+impl Default for LayerDialogState {
+    fn default() -> Self {
+        Self {
+            show: false,
+            edit_id: None,
+            name: String::new(),
+            height_mm: 0.0,
+            color: "#38bdf8".into(),
+            wood_mode: "none".into(),
+            wood_thickness: 10.0,
+            focus_name: false,
+            custom_color_open: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RampGenState {
+    pub shape: RampShape,
+    pub curve_left: bool,
+    pub target_h: f64,
+    pub max_grade: f64,
+    pub helix_turns: f64,
+    pub curve_id: Option<String>,
+    pub anchor_piece_id: Option<String>,
+    pub pick_mode: bool,
+    pub target_layer_choice: String,
+    pub preview_pieces: Vec<railbench_core::types::TrackPiece>,
+    pub conn_idx: Option<usize>,
+    pub target_layer_id: Option<String>,
+    pub slope_up: bool,
+    pub arc_angle_deg: f64,
+}
+
+impl Default for RampGenState {
+    fn default() -> Self {
+        Self {
+            shape: RampShape::Straight,
+            curve_left: false,
+            target_h: 80.0,
+            max_grade: 2.8,
+            helix_turns: 0.0,
+            curve_id: None,
+            anchor_piece_id: None,
+            pick_mode: false,
+            target_layer_choice: String::new(),
+            preview_pieces: Vec::new(),
+            conn_idx: None,
+            target_layer_id: None,
+            slope_up: true,
+            arc_angle_deg: 180.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CabUiState {
+    pub show_window: bool,
+    pub view_layout: u8,
+    pub stellwerk_zoom: f32,
+    pub stellwerk_pan: [f32; 2],
+    pub stellwerk_split_layers: bool,
+    pub stellwerk_selected_layer: Option<String>,
+    pub stellwerk_layer_views: HashMap<String, (f32, [f32; 2])>,
+    pub camera_mode: viewer3d::CabCameraMode,
+    pub look_yaw: f32,
+    pub look_pitch: f32,
+    pub cam_smooth: ui_panels::CabCameraSmoother,
+    pub route_pick_mode: bool,
+    pub route_start_piece: Option<String>,
+    pub pending_route: Option<railbench_core::types::SavedRoute>,
+    pub route_name_draft: String,
+    /// Interactive stop picker & dedicated Automation (*Automatik*) panel next to Signal Box.
+    pub show_automation_panel: bool,
+    pub line_pick_vehicle_id: Option<String>,
+    pub line_pick_stage: u8,
+}
+
+impl Default for CabUiState {
+    fn default() -> Self {
+        Self {
+            show_window: false,
+            view_layout: 2,
+            stellwerk_zoom: 1.0,
+            stellwerk_pan: [0.0, 0.0],
+            stellwerk_split_layers: true,
+            stellwerk_selected_layer: None,
+            stellwerk_layer_views: HashMap::new(),
+            camera_mode: viewer3d::CabCameraMode::Cab,
+            look_yaw: 0.0,
+            look_pitch: 0.0,
+            cam_smooth: ui_panels::CabCameraSmoother::default(),
+            route_pick_mode: false,
+            route_start_piece: None,
+            pending_route: None,
+            route_name_draft: String::new(),
+            show_automation_panel: false,
+            line_pick_vehicle_id: None,
+            line_pick_stage: 0,
         }
     }
 }

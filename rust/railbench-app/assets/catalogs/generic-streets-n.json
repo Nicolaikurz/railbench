@@ -338,6 +338,43 @@
       "gauge": 9
     },
     {
+      "id": "ST-N-RND",
+      "name": "Kreisverkehr 144 mm (N)",
+      "nameEn": "Roundabout 144 mm (N)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 144 mm × 144 mm mit begrünter Mittelinsel (Ø 105 mm, Fahrbahnbreite 35 mm)",
+      "descriptionEn": "4-way roundabout 144 mm × 144 mm with landscaped central island (Ø 105 mm, road width 35 mm)",
+      "length": 144,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 35,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 144,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 72.0,
+          "y": 72.0,
+          "angle": 90
+        },
+        {
+          "x": 72.0,
+          "y": -72.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 9.0
+    },
+    {
       "id": "ST-N-Y-45",
       "name": "Y-Einmündung / Abzweig 45° (N)",
       "nameEn": "Y-Junction / Branch 45° (N)",

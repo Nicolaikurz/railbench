@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="cyanRing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="50%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </linearGradient>
+    <radialGradient id="navyBg" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#243550"/>
+      <stop offset="70%" stop-color="#1b2940"/>
+      <stop offset="100%" stop-color="#131e30"/>
+    </radialGradient>
+    <linearGradient id="boilerGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6cf88"/>
+      <stop offset="22%" stop-color="#e8b260"/>
+      <stop offset="58%" stop-color="#d89742"/>
+      <stop offset="86%" stop-color="#b4752c"/>
+      <stop offset="100%" stop-color="#8b561d"/>
+    </linearGradient>
+    <linearGradient id="panelGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ecc076"/>
+      <stop offset="55%" stop-color="#dda04d"/>
+      <stop offset="100%" stop-color="#be7f32"/>
+    </linearGradient>
+    <linearGradient id="fireboxGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#cf913e"/>
+      <stop offset="100%" stop-color="#9e6725"/>
+    </linearGradient>
+    <linearGradient id="cabRoof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#374151"/>
+      <stop offset="45%" stop-color="#1e242e"/>
+      <stop offset="100%" stop-color="#0f1319"/>
+    </linearGradient>
+    <linearGradient id="silverRod" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="50%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <filter id="locoShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#020617" flood-opacity="0.65"/>
+    </filter>
+    <clipPath id="innerDisc">
+      <circle cx="512" cy="512" r="446"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. Circular Badge Base (Cyan-Blue Ring + Deep Navy CAD Interior) -->
+  <circle cx="512" cy="512" r="468" fill="url(#navyBg)" stroke="url(#cyanRing)" stroke-width="44"/>
+  <circle cx="512" cy="512" r="446" fill="none" stroke="#38bdf8" stroke-width="3" opacity="0.35"/>
+
+  <!-- Subtle CAD Grid -->
+  <g clip-path="url(#innerDisc)">
+    <line x1="92" y1="64" x2="92" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="92" x2="960" y2="92" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="140" y1="64" x2="140" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="140" x2="960" y2="140" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="188" y1="64" x2="188" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="188" x2="960" y2="188" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="236" y1="64" x2="236" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="236" x2="960" y2="236" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="284" y1="64" x2="284" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="284" x2="960" y2="284" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="332" y1="64" x2="332" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="332" x2="960" y2="332" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="380" y1="64" x2="380" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="380" x2="960" y2="380" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="428" y1="64" x2="428" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="428" x2="960" y2="428" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="476" y1="64" x2="476" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="476" x2="960" y2="476" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="524" y1="64" x2="524" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="524" x2="960" y2="524" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="572" y1="64" x2="572" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="572" x2="960" y2="572" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="620" y1="64" x2="620" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="620" x2="960" y2="620" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="668" y1="64" x2="668" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="668" x2="960" y2="668" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="716" y1="64" x2="716" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="716" x2="960" y2="716" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="764" y1="64" x2="764" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="764" x2="960" y2="764" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="812" y1="64" x2="812" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="812" x2="960" y2="812" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="860" y1="64" x2="860" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="860" x2="960" y2="860" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="908" y1="64" x2="908" y2="960" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/><line x1="64" y1="908" x2="960" y2="908" stroke="#94a3b8" stroke-width="1.5" opacity="0.10"/>
+  </g>
+
+  <!-- Outer CAD Compass Ticks -->
+  <g>
+    <line x1="962.0" y1="512.0" x2="995.0" y2="512.0" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="953.4" y1="630.3" x2="978.5" y2="637.0" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="907.8" y1="740.5" x2="930.3" y2="753.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="830.2" y1="830.2" x2="853.5" y2="853.5" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="740.5" y1="907.8" x2="753.5" y2="930.3" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="630.3" y1="953.4" x2="637.0" y2="978.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="512.0" y1="962.0" x2="512.0" y2="995.0" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="393.7" y1="953.4" x2="387.0" y2="978.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="283.5" y1="907.8" x2="270.5" y2="930.3" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="193.8" y1="830.2" x2="170.5" y2="853.5" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="116.2" y1="740.5" x2="93.7" y2="753.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="70.6" y1="630.3" x2="45.5" y2="637.0" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="62.0" y1="512.0" x2="29.0" y2="512.0" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="70.6" y1="393.7" x2="45.5" y2="387.0" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="116.2" y1="283.5" x2="93.7" y2="270.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="193.8" y1="193.8" x2="170.5" y2="170.5" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="283.5" y1="116.2" x2="270.5" y2="93.7" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="393.7" y1="70.6" x2="387.0" y2="45.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="512.0" y1="62.0" x2="512.0" y2="29.0" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="630.3" y1="70.6" x2="637.0" y2="45.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="740.5" y1="116.2" x2="753.5" y2="93.7" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="830.2" y1="193.8" x2="853.5" y2="170.5" stroke="#e0f2fe" stroke-width="3.2" opacity="0.55" stroke-linecap="round"/><line x1="907.8" y1="283.5" x2="930.3" y2="270.5" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/><line x1="953.4" y1="393.7" x2="978.5" y2="387.0" stroke="#e0f2fe" stroke-width="1.8" opacity="0.3" stroke-linecap="round"/>
+  </g>
+
+  <!-- 2. Concentric Ballast Ring + Radial Sleepers + Twin Silver Rails -->
+  <circle cx="512" cy="512" r="338" fill="none" stroke="#7c766d" stroke-width="82"/>
+  <circle cx="512" cy="512" r="379" fill="none" stroke="#5b554e" stroke-width="3"/>
+  <circle cx="512" cy="512" r="297" fill="none" stroke="#5b554e" stroke-width="3"/>
+  <g>
+    <line x1="816.0" y1="512.0" x2="884.0" y2="512.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="813.4" y1="551.7" x2="880.8" y2="560.6" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="805.6" y1="590.7" x2="871.3" y2="608.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="792.9" y1="628.3" x2="855.7" y2="654.4" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="775.3" y1="664.0" x2="834.2" y2="698.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="753.2" y1="697.1" x2="807.1" y2="738.5" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="727.0" y1="727.0" x2="775.0" y2="775.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="697.1" y1="753.2" x2="738.5" y2="807.1" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="664.0" y1="775.3" x2="698.0" y2="834.2" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="628.3" y1="792.9" x2="654.4" y2="855.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="590.7" y1="805.6" x2="608.3" y2="871.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="551.7" y1="813.4" x2="560.6" y2="880.8" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="512.0" y1="816.0" x2="512.0" y2="884.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="472.3" y1="813.4" x2="463.4" y2="880.8" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="433.3" y1="805.6" x2="415.7" y2="871.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="395.7" y1="792.9" x2="369.6" y2="855.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="360.0" y1="775.3" x2="326.0" y2="834.2" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="326.9" y1="753.2" x2="285.5" y2="807.1" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="297.0" y1="727.0" x2="249.0" y2="775.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="270.8" y1="697.1" x2="216.9" y2="738.5" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="248.7" y1="664.0" x2="189.8" y2="698.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="231.1" y1="628.3" x2="168.3" y2="654.4" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="218.4" y1="590.7" x2="152.7" y2="608.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="210.6" y1="551.7" x2="143.2" y2="560.6" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="208.0" y1="512.0" x2="140.0" y2="512.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="210.6" y1="472.3" x2="143.2" y2="463.4" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="218.4" y1="433.3" x2="152.7" y2="415.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="231.1" y1="395.7" x2="168.3" y2="369.6" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="248.7" y1="360.0" x2="189.8" y2="326.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="270.8" y1="326.9" x2="216.9" y2="285.5" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="297.0" y1="297.0" x2="249.0" y2="249.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="326.9" y1="270.8" x2="285.5" y2="216.9" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="360.0" y1="248.7" x2="326.0" y2="189.8" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="395.7" y1="231.1" x2="369.6" y2="168.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="433.3" y1="218.4" x2="415.7" y2="152.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="472.3" y1="210.6" x2="463.4" y2="143.2" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="512.0" y1="208.0" x2="512.0" y2="140.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="551.7" y1="210.6" x2="560.6" y2="143.2" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="590.7" y1="218.4" x2="608.3" y2="152.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="628.3" y1="231.1" x2="654.4" y2="168.3" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="664.0" y1="248.7" x2="698.0" y2="189.8" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="697.1" y1="270.8" x2="738.5" y2="216.9" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="727.0" y1="297.0" x2="775.0" y2="249.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="753.2" y1="326.9" x2="807.1" y2="285.5" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="775.3" y1="360.0" x2="834.2" y2="326.0" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="792.9" y1="395.7" x2="855.7" y2="369.6" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="805.6" y1="433.3" x2="871.3" y2="415.7" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/><line x1="813.4" y1="472.3" x2="880.8" y2="463.4" stroke="#4b433b" stroke-width="9.5" stroke-linecap="butt"/>
+  </g>
+  <circle cx="512" cy="512" r="358" fill="none" stroke="#dce4ee" stroke-width="11"/>
+  <circle cx="512" cy="512" r="318" fill="none" stroke="#dce4ee" stroke-width="11"/>
+  <circle cx="512" cy="512" r="358" fill="none" stroke="#94a3b8" stroke-width="2" opacity="0.5"/>
+  <circle cx="512" cy="512" r="318" fill="none" stroke="#94a3b8" stroke-width="2" opacity="0.5"/>
+
+  <!-- 3. Centerpiece: Golden-Ochre Bayerische Gt 2x4/4 (0-8-8-0T) Mallet Steam Locomotive -->
+  <g filter="url(#locoShadow)">
+
+    <!-- Crisp Horizontal Track Bed / Rail directly under the locomotive wheels -->
+    <rect x="136" y="634" width="752" height="10" rx="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+    <rect x="150" y="644" width="724" height="7" rx="3" fill="#475569"/>
+
+    <!-- Underframe & Chassis Backdrop (warm ochre-brown frame behind wheels) -->
+    <rect x="172" y="552" width="684" height="58" rx="6" fill="#6b4a2b" stroke="#181c22" stroke-width="3"/>
+    <rect x="242" y="564" width="594" height="38" fill="#47301b"/>
+
+    <!-- Front & Rear Buffer Beams, Couplers & Footsteps -->
+    <rect x="148" y="556" width="52" height="44" rx="4" fill="#b8803c" stroke="#181c22" stroke-width="3"/>
+    <rect x="128" y="582" width="24" height="10" rx="2" fill="#1e242e"/>
+    <rect x="122" y="574" width="7" height="26" rx="2" fill="#94a3b8"/>
+    <rect x="852" y="566" width="28" height="36" rx="3" fill="#1e242e"/>
+    <rect x="878" y="580" width="18" height="9" rx="2" fill="#1e242e"/>
+    <rect x="894" y="572" width="7" height="24" rx="2" fill="#94a3b8"/>
+    <!-- Front Lanterns & Front Deck Pipework -->
+    <rect x="156" y="528" width="16" height="28" rx="4" fill="#1e242e" stroke="#475569" stroke-width="2"/>
+    <circle cx="164" cy="539" r="4.5" fill="#fde68a"/>
+    <rect x="180" y="534" width="38" height="22" rx="3" fill="#1e242e"/>
+    <path d="M 192 534 L 192 518 M 206 534 L 206 520" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Front Mallet Boiler-to-Chassis Connection: Smokebox Saddle, Exhaust Steam Column & Support Struts -->
+    <!-- Connects underside of front boiler/smokebox (y=512) cleanly down to front articulated engine unit (y=554) -->
+    <rect x="268" y="522" width="26" height="32" rx="3" fill="#7c5228" stroke="#181c22" stroke-width="2.5"/>
+    <rect x="275" y="522" width="12" height="32" fill="#29313d"/>
+    <!-- Angled steam-pipe & sliding boiler-support bracket under front boiler -->
+    <path d="M 304 524 L 304 548 L 368 548 L 368 524 Z" fill="#5e3e1e" stroke="#181c22" stroke-width="2.5"/>
+    <line x1="252" y1="546" x2="386" y2="546" stroke="#1c2129" stroke-width="8"/>
+    <line x1="254" y1="546" x2="386" y2="546" stroke="#b4752c" stroke-width="3"/>
+    <!-- Exhaust/receiver pipe sweeping from front cylinder into smokebox saddle -->
+    <path d="M 244 546 L 266 536 L 266 524" fill="none" stroke="#29313d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 244 546 L 266 536 L 266 524" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Diagonal stay rod from front boiler saddle to front frame -->
+    <line x1="336" y1="524" x2="366" y2="544" stroke="#1c2129" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="336" y1="524" x2="366" y2="544" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round"/>
+
+    <!-- ALL 8 Crimson-Red Spoked Driving Wheels (4 + 4 Articulated Mallet Groups) -->
+    <circle cx="286" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="286" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="286" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 272.0 620.0 A 25.5 25.5 0 0 0 300.0 620.0 L 295.0 613.0 A 17.5 17.5 0 0 1 277.0 613.0 Z" fill="#c81e24"/>
+    <line x1="286" y1="602" x2="311.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="306.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="293.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="278.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="265.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="261.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="265.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="278.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="293.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="286" y1="602" x2="306.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="286" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="286" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="286" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="353" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="353" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="353" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 339.0 620.0 A 25.5 25.5 0 0 0 367.0 620.0 L 362.0 613.0 A 17.5 17.5 0 0 1 344.0 613.0 Z" fill="#c81e24"/>
+    <line x1="353" y1="602" x2="378.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="373.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="360.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="345.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="332.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="328.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="332.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="345.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="360.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="353" y1="602" x2="373.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="353" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="353" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="353" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="420" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="420" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="420" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 406.0 620.0 A 25.5 25.5 0 0 0 434.0 620.0 L 429.0 613.0 A 17.5 17.5 0 0 1 411.0 613.0 Z" fill="#c81e24"/>
+    <line x1="420" y1="602" x2="445.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="440.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="427.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="412.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="399.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="395.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="399.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="412.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="427.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="420" y1="602" x2="440.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="420" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="420" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="420" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="487" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="487" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="487" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 473.0 620.0 A 25.5 25.5 0 0 0 501.0 620.0 L 496.0 613.0 A 17.5 17.5 0 0 1 478.0 613.0 Z" fill="#c81e24"/>
+    <line x1="487" y1="602" x2="512.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="507.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="494.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="479.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="466.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="462.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="466.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="479.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="494.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="487" y1="602" x2="507.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="487" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="487" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="487" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="585" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="585" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="585" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 571.0 620.0 A 25.5 25.5 0 0 0 599.0 620.0 L 594.0 613.0 A 17.5 17.5 0 0 1 576.0 613.0 Z" fill="#c81e24"/>
+    <line x1="585" y1="602" x2="610.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="605.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="592.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="577.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="564.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="560.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="564.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="577.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="592.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="585" y1="602" x2="605.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="585" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="585" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="585" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="652" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="652" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="652" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 638.0 620.0 A 25.5 25.5 0 0 0 666.0 620.0 L 661.0 613.0 A 17.5 17.5 0 0 1 643.0 613.0 Z" fill="#c81e24"/>
+    <line x1="652" y1="602" x2="677.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="672.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="659.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="644.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="631.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="627.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="631.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="644.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="659.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="652" y1="602" x2="672.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="652" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="652" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="652" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="719" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="719" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="719" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 705.0 620.0 A 25.5 25.5 0 0 0 733.0 620.0 L 728.0 613.0 A 17.5 17.5 0 0 1 710.0 613.0 Z" fill="#c81e24"/>
+    <line x1="719" y1="602" x2="744.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="739.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="726.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="711.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="698.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="694.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="698.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="711.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="726.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="719" y1="602" x2="739.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="719" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="719" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="719" cy="602" r="3.4" fill="#e2e8f0"/>
+    <circle cx="786" cy="602" r="34.0" fill="#14181f"/>
+    <circle cx="786" cy="602" r="30.5" fill="#dce4ee" stroke="#262c36" stroke-width="2"/>
+    <circle cx="786" cy="602" r="26.0" fill="#2b0a0c"/>
+    <path d="M 772.0 620.0 A 25.5 25.5 0 0 0 800.0 620.0 L 795.0 613.0 A 17.5 17.5 0 0 1 777.0 613.0 Z" fill="#c81e24"/>
+    <line x1="786" y1="602" x2="811.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="806.2" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="793.7" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="778.3" y2="625.8" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="765.8" y2="616.7" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="761.0" y2="602.0" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="765.8" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="778.3" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="793.7" y2="578.2" stroke="#dc2626" stroke-width="3.2"/>
+    <line x1="786" y1="602" x2="806.2" y2="587.3" stroke="#dc2626" stroke-width="3.2"/>
+    <circle cx="786" cy="602" r="25.0" fill="none" stroke="#dc2626" stroke-width="4.2"/>
+    <circle cx="786" cy="602" r="8.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <circle cx="786" cy="602" r="3.4" fill="#e2e8f0"/>
+
+    <!-- Front Low-Pressure Cylinder Block (Golden-Ochre with Cream Pinstripe) -->
+    <rect x="206" y="552" width="52" height="72" rx="6" fill="url(#panelGold)" stroke="#181c22" stroke-width="3.5"/>
+    <rect x="213" y="559" width="38" height="58" rx="3" fill="none" stroke="#fbf3e4" stroke-width="2.5"/>
+    <rect x="196" y="544" width="60" height="14" rx="3" fill="#1b2028"/>
+
+    <!-- Mid High-Pressure Cylinder Block (Between the 4+4 Wheel Groups) -->
+    <rect x="518" y="556" width="44" height="66" rx="5" fill="url(#panelGold)" stroke="#181c22" stroke-width="3.5"/>
+    <rect x="524" y="562" width="32" height="54" rx="3" fill="none" stroke="#fbf3e4" stroke-width="2.2"/>
+    <rect x="514" y="548" width="52" height="12" rx="3" fill="#1b2028"/>
+
+    <!-- Polished Silver Walschaerts Coupling & Connecting Rods (Front Group + Rear Group) -->
+    <!-- Front group: raised horizontal slidebar + piston rod straight from cylinder (y=580) -->
+    <rect x="256" y="576" width="98" height="7" rx="3" fill="url(#silverRod)" stroke="#1e293b" stroke-width="2"/>
+    <rect x="292" y="573" width="18" height="13" rx="2.5" fill="#e2e8f0" stroke="#1e293b" stroke-width="2"/>
+    <!-- Front group: bold bright-silver horizontal coupling rod across all 4 wheels (y=608) -->
+    <rect x="280" y="604" width="213" height="8.5" rx="4" fill="url(#silverRod)" stroke="#1e293b" stroke-width="2.2"/>
+    <!-- Front group: angled main drive rod from raised crosshead to 3rd wheel crankpin -->
+    <line x1="301" y1="580" x2="420" y2="608" stroke="#1e293b" stroke-width="10.5" stroke-linecap="round"/>
+    <line x1="301" y1="580" x2="420" y2="608" stroke="#f1f5f9" stroke-width="6.5" stroke-linecap="round"/>
+
+    <!-- Rear group: raised horizontal slidebar + piston rod straight from mid cylinder (y=580) -->
+    <rect x="560" y="576" width="96" height="7" rx="3" fill="url(#silverRod)" stroke="#1e293b" stroke-width="2"/>
+    <rect x="594" y="573" width="18" height="13" rx="2.5" fill="#e2e8f0" stroke="#1e293b" stroke-width="2"/>
+    <!-- Rear group: bold bright-silver horizontal coupling rod across all 4 wheels (y=608) -->
+    <rect x="579" y="604" width="213" height="8.5" rx="4" fill="url(#silverRod)" stroke="#1e293b" stroke-width="2.2"/>
+    <!-- Rear group: angled main drive rod from raised crosshead to 3rd wheel crankpin -->
+    <line x1="603" y1="580" x2="719" y2="608" stroke="#1e293b" stroke-width="10.5" stroke-linecap="round"/>
+    <line x1="603" y1="580" x2="719" y2="608" stroke="#f1f5f9" stroke-width="6.5" stroke-linecap="round"/>
+
+    <!-- Crankpin bosses on all 8 wheels -->
+    <g fill="#f8fafc" stroke="#1e293b" stroke-width="2">
+      <circle cx="286" cy="608" r="5"/><circle cx="353" cy="608" r="5"/><circle cx="420" cy="608" r="5.5"/><circle cx="487" cy="608" r="5"/>
+      <circle cx="585" cy="608" r="5"/><circle cx="652" cy="608" r="5"/><circle cx="719" cy="608" r="5.5"/><circle cx="786" cy="608" r="5"/>
+    </g>
+
+    <!-- Solid Golden-Ochre Firebox / Rear Boiler Cladding Behind Water Tank (ZERO Gap to Cab & Running Board!) -->
+    <rect x="576" y="484" width="102" height="64" fill="url(#fireboxGold)" stroke="#181c22" stroke-width="3"/>
+    <!-- Subtle piping & horizontal boiler seam across firebox cladding -->
+    <path d="M 586 522 L 668 522 L 674 514" fill="none" stroke="#3b2612" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 586 534 L 674 534" fill="none" stroke="#1c2129" stroke-width="3"/>
+
+    <!-- Main Running Board (Continuous from Front Deck through Firebox to Rear Bunker) -->
+    <rect x="200" y="544" width="664" height="12" rx="3" fill="#1c2129"/>
+    <rect x="204" y="547" width="656" height="5" rx="2" fill="#e6b05e"/>
+
+    <g transform="translate(0, 10)">
+    <!-- Boiler Cladding (Golden-Ochre Cylindrical Barrel) -->
+    <rect x="234" y="420" width="448" height="98" rx="10" fill="url(#boilerGold)" stroke="#181c22" stroke-width="3.5"/>
+    <!-- 6 Crisp Charcoal-Black Boiler Bands -->
+    <g stroke="#1c2129" stroke-width="4.2">
+      <line x1="308" y1="421" x2="308" y2="517"/>
+      <line x1="376" y1="421" x2="376" y2="517"/>
+      <line x1="444" y1="421" x2="444" y2="517"/>
+      <line x1="512" y1="421" x2="512" y2="517"/>
+      <line x1="580" y1="421" x2="580" y2="517"/>
+      <line x1="646" y1="421" x2="646" y2="517"/>
+    </g>
+    <!-- Boiler Handrail -->
+    <line x1="254" y1="454" x2="674" y2="454" stroke="#5c3d1e" stroke-width="3.2"/>
+    <line x1="254" y1="452" x2="674" y2="452" stroke="#f8dfa8" stroke-width="1.6"/>
+
+    <!-- Conical Charcoal-Black Smokebox Front Door -->
+    <ellipse cx="234" cy="469" rx="18" ry="49" fill="#1b2029" stroke="#0f1319" stroke-width="3.5"/>
+    <ellipse cx="230" cy="469" rx="11" ry="37" fill="#29313d"/>
+    <circle cx="222" cy="469" r="5" fill="#94a3b8"/>
+
+    <!-- Chimney, Main Rectangular Steam Dome / Sandbox, Secondary Dome & Safety Valves -->
+    <rect x="266" y="388" width="22" height="34" rx="3" fill="url(#cabRoof)" stroke="#0f1319" stroke-width="2.5"/>
+    <rect x="262" y="384" width="30" height="7" rx="2" fill="#334155"/>
+    <rect x="348" y="398" width="76" height="24" rx="4" fill="url(#panelGold)" stroke="#181c22" stroke-width="3"/>
+    <rect x="372" y="393" width="34" height="6" rx="2" fill="#29313d"/>
+    <rect x="546" y="402" width="18" height="20" rx="2" fill="url(#panelGold)" stroke="#181c22" stroke-width="2.5"/>
+    <rect x="634" y="400" width="36" height="22" rx="3" fill="url(#panelGold)" stroke="#181c22" stroke-width="2.5"/>
+
+    </g>
+
+    <!-- Iconic Rectangular Side Water Tank (Golden-Ochre with Black Casing & Cream Pinstripe) -->
+    <rect x="382" y="486" width="206" height="66" rx="5" fill="#1b2028" stroke="#0f1319" stroke-width="3"/>
+    <rect x="389" y="493" width="192" height="52" rx="3" fill="url(#panelGold)"/>
+    <rect x="394" y="498" width="182" height="42" rx="2" fill="none" stroke="#fbf3e4" stroke-width="2.4"/>
+    <!-- Tank Builder/Number Plate -->
+    <rect x="466" y="512" width="34" height="14" rx="2" fill="#181c22"/>
+    <rect x="470" y="516" width="26" height="6" rx="1" fill="#f59e0b" opacity="0.85"/>
+    <!-- Vertical Air Pump Mounted Directly Against Solid Firebox Cladding -->
+    <rect x="606" y="476" width="18" height="62" rx="5" fill="#1e242e" stroke="#0f1319" stroke-width="2.5"/>
+
+    <!-- Bavarian Enclosed Driver Cab (Golden-Ochre with Cream Panel Framing + Low Arched Black Roof) -->
+    <rect x="674" y="428" width="124" height="124" rx="4" fill="url(#panelGold)" stroke="#181c22" stroke-width="3.5"/>
+    <rect x="681" y="435" width="110" height="110" rx="2" fill="none" stroke="#fbf3e4" stroke-width="2.6"/>
+    <line x1="681" y1="494" x2="791" y2="494" stroke="#fbf3e4" stroke-width="2.6"/>
+    <line x1="744" y1="435" x2="744" y2="545" stroke="#fbf3e4" stroke-width="2.4"/>
+    <rect x="706" y="446" width="26" height="36" rx="3" fill="#181c22"/>
+    <rect x="710" y="450" width="18" height="28" rx="2" fill="#f59e0b" opacity="0.85"/>
+    <rect x="752" y="446" width="26" height="36" rx="3" fill="#181c22"/>
+    <rect x="756" y="450" width="18" height="28" rx="2" fill="#f59e0b" opacity="0.85"/>
+    <rect x="704" y="506" width="28" height="11" rx="2" fill="#181c22"/>
+    <rect x="708" y="509" width="20" height="5" rx="1" fill="#f6cf88"/>
+
+    <!-- Low-Arched Charcoal-Black Bavarian Cab Roof + Sliding Hatch -->
+    <path d="M 664 428 L 672 404 Q 736 394 800 406 L 806 428 Z" fill="url(#cabRoof)" stroke="#0f1319" stroke-width="3"/>
+    <rect x="686" y="394" width="44" height="10" rx="3" fill="#374151" stroke="#0f1319" stroke-width="2"/>
+
+    <!-- Rear Coal Bunker (Golden-Ochre with Cream Pinstripe & Top Coal Rail) -->
+    <rect x="798" y="468" width="66" height="84" rx="4" fill="url(#panelGold)" stroke="#181c22" stroke-width="3.5"/>
+    <rect x="804" y="474" width="54" height="72" rx="2" fill="none" stroke="#fbf3e4" stroke-width="2.4"/>
+    <path d="M 804 468 L 804 448 L 860 448 L 860 468 M 823 448 L 823 468 M 842 448 L 842 468" fill="none" stroke="#1e242e" stroke-width="3"/>
+    <ellipse cx="834" cy="608" rx="16" ry="12" fill="url(#boilerGold)" stroke="#181c22" stroke-width="2.5"/>
+
+  </g>
+</svg>

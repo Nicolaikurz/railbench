@@ -41,18 +41,18 @@ pub fn catalogs_dir() -> Option<PathBuf> {
         if let Some(appdata) = std::env::var_os("APPDATA") {
             return Some(PathBuf::from(appdata).join("railbench").join("catalogs"));
         }
-        return std::env::var_os("USERPROFILE")
-            .map(|p| PathBuf::from(p).join(".config").join("railbench").join("catalogs"));
+        std::env::var_os("USERPROFILE")
+            .map(|p| PathBuf::from(p).join(".config").join("railbench").join("catalogs"))
     }
     #[cfg(target_os = "macos")]
     {
-        return std::env::var_os("HOME").map(|h| {
+        std::env::var_os("HOME").map(|h| {
             PathBuf::from(h)
                 .join("Library")
                 .join("Application Support")
                 .join("railbench")
                 .join("catalogs")
-        });
+        })
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
@@ -278,7 +278,7 @@ pub fn load_all_catalogs_from_dir(dir: &Path) -> Vec<Catalog> {
             p.is_file()
                 && p.extension()
                     .and_then(|ext| ext.to_str())
-                    .map_or(false, |ext| ext.eq_ignore_ascii_case("json"))
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
         })
         .collect();
     files.sort();

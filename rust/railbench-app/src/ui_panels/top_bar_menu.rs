@@ -35,11 +35,6 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
         .show(ctx, |ui| {
             style_toolbar_ui(ui, p);
             egui::menu::bar(ui, |ui| {
-                if crate::theme::USE_MACOS_WINDOW_CHROME {
-                    crate::theme::draw_macos_window_controls(ui, ctx, p);
-                    ui.add_space(10.0);
-                }
-
                 // RAILbench brand badge + CalVer tag (click opens Welcome dialog)
                 let brand_resp = ui
                     .horizontal(|ui| {
@@ -428,8 +423,10 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                                     crate::settings::ThemeMode::Dark => app.dark_mode = true,
                                     crate::settings::ThemeMode::Light => app.dark_mode = false,
                                     crate::settings::ThemeMode::System => {
-                                        if let Some(st) = ctx.system_theme() {
-                                            app.dark_mode = matches!(st, egui::Theme::Dark);
+                                        if let Some(is_dark) =
+                                            crate::settings::resolve_system_dark_mode(Some(ctx), true)
+                                        {
+                                            app.dark_mode = is_dark;
                                         }
                                     }
                                 }
@@ -620,7 +617,7 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                     ui.separator();
                     if ui
                         .button(if is_de {
-                            "Ueber RAILbench..."
+                            "Über RAILbench…"
                         } else {
                             "About RAILbench..."
                         })
@@ -635,10 +632,8 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                 // Right side of Line 1: Window Controls (Close / Max / Min) + Track Count + Filename
                 let is_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !crate::theme::USE_MACOS_WINDOW_CHROME {
-                        crate::theme::draw_os_window_controls(ui, ctx, p);
-                        ui.add_space(8.0);
-                    }
+                    crate::theme::draw_os_window_controls(ui, ctx, p);
+                    ui.add_space(8.0);
                     let cnt = app.layout.pieces.len();
                     let badge_w = stable_text_width(
                         ui,

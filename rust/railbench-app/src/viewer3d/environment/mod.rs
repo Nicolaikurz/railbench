@@ -85,7 +85,7 @@ pub(super) fn collect_turntable_holes(
         let kind = entry.map(|e| e.kind.as_str());
         let is_tt = kind == Some("turntable");
         let is_tf = kind == Some("transfer-table");
-        if !is_tt && !is_tf && !(entry.is_none() && p.connectors.len() >= 6) {
+        if !(is_tt || is_tf || entry.is_none() && p.connectors.len() >= 6) {
             continue;
         }
         let lid = p.layer_id.as_deref().unwrap_or("layer-1");

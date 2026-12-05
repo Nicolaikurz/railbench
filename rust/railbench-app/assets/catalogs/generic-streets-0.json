@@ -338,6 +338,43 @@
       "gauge": 32
     },
     {
+      "id": "ST-0-RND",
+      "name": "Kreisverkehr 500 mm (0)",
+      "nameEn": "Roundabout 500 mm (Scale 0)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 500 mm × 500 mm mit begrünter Mittelinsel (Ø 365 mm, Fahrbahnbreite 115 mm)",
+      "descriptionEn": "4-way roundabout 500 mm × 500 mm with landscaped central island (Ø 365 mm, road width 115 mm)",
+      "length": 500,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 115,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 500,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 250.0,
+          "y": 250.0,
+          "angle": 90
+        },
+        {
+          "x": 250.0,
+          "y": -250.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 32.0
+    },
+    {
       "id": "ST-0-Y-45",
       "name": "Y-Einmündung / Abzweig 45° (0)",
       "nameEn": "Y-Junction 45° (Scale 0)",

@@ -109,6 +109,7 @@ pub struct CanvasInteraction {
     pub quick_add_at: Option<(String, usize)>,
     pub trigger_uncoupler_piece: Option<String>,
     pub toggle_uncoupler_armed: Option<String>,
+    pub cycle_signal_piece: Option<String>,
     pub rotate_delta: Option<f64>,
     pub copy_selected: bool,
     pub paste_clipboard: bool,
@@ -139,6 +140,7 @@ pub struct CanvasInteraction {
     pub cycle_signal_direction: bool,
     pub toggle_bridge: bool,
     pub toggle_tunnel: bool,
+    pub toggle_sidewalk: bool,
     pub delete_selected: bool,
 }
 
@@ -412,6 +414,7 @@ pub(super) enum TrackAccessoryButtonKind {
     Feeder,
     Isolator,
     Uncoupler,
+    Signal,
 }
 
 #[derive(Debug, Clone)]
@@ -457,7 +460,7 @@ pub(super) fn toggle_track_accessory_on_piece(
             };
             true
         }
-        TrackAccessoryButtonKind::Uncoupler => false,
+        TrackAccessoryButtonKind::Uncoupler | TrackAccessoryButtonKind::Signal => false,
     }
 }
 
@@ -508,6 +511,7 @@ pub(crate) enum PieceHitShape {
 }
 
 pub(crate) struct CachedPieceGeom {
+    pub(super) catalog_idx: Option<(usize, usize)>,
     pub(super) branches: Vec<Vec<Vec2>>,
     pub(super) hit_shape: PieceHitShape,
     pub(super) min_x: f64,
@@ -584,10 +588,13 @@ mod overlays_and_menu;
 mod cache;
 #[allow(unused_imports)]
 use cache::*;
+mod top_view_mesh;
+#[allow(unused_imports)]
+use top_view_mesh::*;
 
 pub use cache::{Canvas2DCache};
 #[allow(unused_imports)]
-pub(crate) use cache::{build_model_top_view_mesh_2d, build_special_piece_top_view_mesh_2d};
+pub(crate) use top_view_mesh::{build_model_top_view_mesh_2d, build_special_piece_top_view_mesh_2d};
 mod boards_and_grid;
 #[allow(unused_imports)]
 use boards_and_grid::*;
@@ -604,6 +611,7 @@ mod render_models;
 use render_models::*;
 #[allow(unused_imports)]
 pub use render_models::{is_layer_editable_with_protection};
+pub mod bg_image;
 mod render_vehicles;
 mod snapping;
 #[allow(unused_imports)]
@@ -611,5 +619,10 @@ use snapping::*;
 #[allow(unused_imports)]
 pub use snapping::{snap_selected_pieces};
 mod terrain_maps;
+#[allow(unused_imports)]
+pub(crate) use terrain_maps::{
+    build_ground_map_2d, build_heightfield_map_2d, build_mountain_map_2d, CachedGroundMap2D,
+    CachedHeightfieldMap2D, CachedMountainMap2D,
+};
 #[cfg(test)]
 mod tests;

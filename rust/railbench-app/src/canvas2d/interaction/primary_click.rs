@@ -402,6 +402,9 @@ pub(super) fn handle_ramp_and_primary_click(
                             interaction.changed = true;
                         }
                     }
+                    TrackAccessoryButtonKind::Signal => {
+                        interaction.cycle_signal_piece = Some(btn.piece_id.clone());
+                    }
                 }
             } else if let Some((pid, cidx, _, _)) = selection_scope
                 .allows_any_piece()

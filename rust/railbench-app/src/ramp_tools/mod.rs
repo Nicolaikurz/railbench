@@ -160,7 +160,7 @@ pub fn order_selected_chain(layout: &Layout, selected: &HashSet<String>) -> Vec<
                     let explicit = c1
                         .connected_to
                         .as_ref()
-                        .map_or(false, |r| r.piece_id == p2.id && r.connector_index == c2_idx);
+                        .is_some_and(|r| r.piece_id == p2.id && r.connector_index == c2_idx);
                     if explicit || (c1.x - c2.x).hypot(c1.y - c2.y) <= 8.0 {
                         adj[i].push((j, c1_idx, c2_idx));
                         adj[j].push((i, c2_idx, c1_idx));

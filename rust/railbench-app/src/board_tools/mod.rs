@@ -1,3 +1,5 @@
+pub mod modules;
+
 use std::collections::HashMap;
 
 use railbench_core::geometry::{
@@ -274,7 +276,7 @@ impl BoardSketcherState {
                             layout
                                 .baseboards
                                 .as_ref()
-                                .map_or(false, |bs| bs.iter().any(|b| b.id.as_deref() == Some(id)))
+                                .is_some_and(|bs| bs.iter().any(|b| b.id.as_deref() == Some(id)))
                         })
                         .or_else(|| {
                             layout
@@ -308,47 +310,48 @@ impl BoardSketcherState {
                 let layer = layers.iter_mut().find(|l| l.id == layer_id)?;
                 let plates = layer.plates.get_or_insert_with(Vec::new);
 
-                let pid = if plate_id.is_none() || (create_new && allow_create) {
-                    let id = format!("plate-{}", *next_seq);
-                    *next_seq += 1;
-                    let idx = plates.len() + 1;
-                    let style = target_board
-                        .as_ref()
-                        .map(|b| b.style.clone())
-                        .unwrap_or_else(|| "wood".into());
-                    plates.push(LayerPlate {
-                        id: id.clone(),
-                        name: Some(format!("Plate {idx}")),
-                        baseboard_id: target_board.as_ref().and_then(|b| b.id.clone()),
-                        shape: Some("rect".into()),
-                        custom_polygon: None,
-                        triangle_type: None,
-                        l_wing_width: None,
-                        l_wing_depth: None,
-                        l_side: None,
-                        u_left_wing_width: None,
-                        u_right_wing_width: None,
-                        u_back_depth: None,
-                        t_bar_depth: None,
-                        t_stem_width: None,
-                        rotation: Some(0.0),
-                        width: 1000.0,
-                        depth: 600.0,
-                        x: Some(0.0),
-                        y: Some(0.0),
-                        thickness_mm: Some(layer.wood_plate_thickness_mm.unwrap_or(12.0)),
-                        position_mode: Some("custom".into()),
-                        style: Some(style),
-                    });
-                    self.target = Some(SketchTarget::Plate {
-                        layer_id: layer_id.clone(),
-                        board_id: board_id.clone(),
-                        plate_id: Some(id.clone()),
-                        create_new: false,
-                    });
-                    id
-                } else {
-                    plate_id.unwrap()
+                let pid = match plate_id {
+                    Some(id) if !(create_new && allow_create) => id,
+                    _ => {
+                        let id = format!("plate-{}", *next_seq);
+                        *next_seq += 1;
+                        let idx = plates.len() + 1;
+                        let style = target_board
+                            .as_ref()
+                            .map(|b| b.style.clone())
+                            .unwrap_or_else(|| "wood".into());
+                        plates.push(LayerPlate {
+                            id: id.clone(),
+                            name: Some(format!("Plate {idx}")),
+                            baseboard_id: target_board.as_ref().and_then(|b| b.id.clone()),
+                            shape: Some("rect".into()),
+                            custom_polygon: None,
+                            triangle_type: None,
+                            l_wing_width: None,
+                            l_wing_depth: None,
+                            l_side: None,
+                            u_left_wing_width: None,
+                            u_right_wing_width: None,
+                            u_back_depth: None,
+                            t_bar_depth: None,
+                            t_stem_width: None,
+                            rotation: Some(0.0),
+                            width: 1000.0,
+                            depth: 600.0,
+                            x: Some(0.0),
+                            y: Some(0.0),
+                            thickness_mm: Some(layer.wood_plate_thickness_mm.unwrap_or(12.0)),
+                            position_mode: Some("custom".into()),
+                            style: Some(style),
+                        });
+                        self.target = Some(SketchTarget::Plate {
+                            layer_id: layer_id.clone(),
+                            board_id: board_id.clone(),
+                            plate_id: Some(id.clone()),
+                            create_new: false,
+                        });
+                        id
+                    }
                 };
 
                 if let Some(plate) = plates.iter_mut().find(|p| p.id == pid) {
@@ -386,11 +389,12 @@ pub fn create_default_baseboard(id: String, name: String) -> BaseboardConfig {
         style: "wood".into(),
         corner_radius: Some(12.0),
         show_dimensions: Some(true),
+        module_profile: None,
     }
 }
 
 pub fn ensure_baseboards(layout: &mut Layout) -> &mut Vec<BaseboardConfig> {
-    let needs_init = layout.baseboards.as_ref().map_or(true, |bs| bs.is_empty());
+    let needs_init = layout.baseboards.as_ref().is_none_or(|bs| bs.is_empty());
     if needs_init {
         if let Some(mut bb) = layout.baseboard.clone() {
             if bb.id.is_none() {
@@ -408,10 +412,10 @@ pub fn ensure_baseboards(layout: &mut Layout) -> &mut Vec<BaseboardConfig> {
     }
     if let Some(bs) = &mut layout.baseboards {
         for (i, b) in bs.iter_mut().enumerate() {
-            if b.id.as_deref().map_or(true, str::is_empty) {
+            if b.id.as_deref().is_none_or(str::is_empty) {
                 b.id = Some(format!("board-{}", i + 1));
             }
-            if b.name.as_deref().map_or(true, str::is_empty) {
+            if b.name.as_deref().is_none_or(str::is_empty) {
                 b.name = Some(format!("Tisch {}", i + 1));
             }
         }
@@ -516,7 +520,7 @@ pub fn apply_shape_defaults(bb: &mut BaseboardConfig) {
             bb.triangle_type.get_or_insert_with(|| "corner-tl".into());
         }
         "custom" => {
-            if bb.custom_polygon.as_ref().map_or(true, |p| p.len() < 3) {
+            if bb.custom_polygon.as_ref().is_none_or(|p| p.len() < 3) {
                 let w = bb.width.max(200.0);
                 let d = bb.depth.max(200.0);
                 bb.custom_polygon = Some(vec![
@@ -551,7 +555,7 @@ pub fn apply_plate_shape_defaults(plate: &mut LayerPlate) {
             plate.triangle_type.get_or_insert_with(|| "corner-tl".into());
         }
         "custom" => {
-            if plate.custom_polygon.as_ref().map_or(true, |p| p.len() < 3) {
+            if plate.custom_polygon.as_ref().is_none_or(|p| p.len() < 3) {
                 let w = plate.width.max(100.0);
                 let d = plate.depth.max(100.0);
                 plate.custom_polygon = Some(vec![
@@ -623,13 +627,13 @@ pub fn sync_wood_mode(layer: &mut Layer) {
         if layer
             .wood_plate_mode
             .as_deref()
-            .map_or(true, |m| m == "none" || m.is_empty())
+            .is_none_or(|m| m == "none" || m.is_empty())
         {
             layer.wood_plate_mode = Some("table".into());
         }
         return;
     }
-    if layer.plates.as_ref().map_or(false, |p| !p.is_empty()) {
+    if layer.plates.as_ref().is_some_and(|p| !p.is_empty()) {
         layer.wood_plate_mode = Some("table".into());
     } else if layer.wood_plate_mode.as_deref() == Some("table") {
         layer.wood_plate_mode = Some("none".into());

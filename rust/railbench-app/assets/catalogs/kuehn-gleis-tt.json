@@ -177,7 +177,7 @@
     {
       "id": "72650",
       "name": "Bogenweiche BWL links (R1/R2)",
-      "nameEn": "Curveweiche BWL left (R1/R2)",
+      "nameEn": "Curved Turnout BWL left (R1/R2)",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Stammbogen R2 / 30°, Abzweig R1 / 30°",
@@ -191,7 +191,7 @@
     {
       "id": "72660",
       "name": "Bogenweiche BWR rechts (R1/R2)",
-      "nameEn": "Curveweiche BWR right (R1/R2)",
+      "nameEn": "Curved Turnout BWR right (R1/R2)",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Stammbogen R2 / 30°, Abzweig R1 / 30°",

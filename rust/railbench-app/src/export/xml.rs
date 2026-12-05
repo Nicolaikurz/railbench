@@ -210,6 +210,7 @@ pub fn export_layout_xml(layout: &Layout) -> String {
         }
         if p.has_bridge == Some(true) { xml.push_str(" hasBridge=\"true\""); }
         if p.has_tunnel == Some(true) { xml.push_str(" hasTunnel=\"true\""); }
+        if p.has_sidewalk == Some(true) { xml.push_str(" hasSidewalk=\"true\""); }
         if p.has_lantern == Some(true) { xml.push_str(" hasLantern=\"true\""); }
         if p.has_decoder == Some(true) { xml.push_str(" hasDecoder=\"true\""); }
         if let Some(tma) = p.turnout_current_ma {
@@ -385,6 +386,7 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
             style: xml_attr(tag, "style").unwrap_or_else(|| "wood".into()),
             corner_radius: xml_attr_f64(tag, "cornerRadius"),
             show_dimensions: xml_attr_bool(tag, "showDimensions"),
+            module_profile: None,
         });
     }
 
@@ -518,6 +520,7 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
                 catenary_isolated_connector_index: None,
                 has_bridge: None,
                 has_tunnel: None,
+                has_sidewalk: None,
                 has_lantern: None,
                 has_decoder: None,
                 turnout_current_ma: None,
@@ -565,6 +568,7 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
             .and_then(|v| v.parse::<usize>().ok());
         piece.has_bridge = xml_attr_bool(tag, "hasBridge");
         piece.has_tunnel = xml_attr_bool(tag, "hasTunnel");
+        piece.has_sidewalk = xml_attr_bool(tag, "hasSidewalk");
         piece.has_lantern = xml_attr_bool(tag, "hasLantern");
         piece.has_decoder = xml_attr_bool(tag, "hasDecoder");
         piece.turnout_current_ma = xml_attr_f64(tag, "turnoutCurrentMa");
@@ -652,6 +656,8 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
         baseboard: first_bb,
         baseboards: if baseboards.is_empty() { None } else { Some(baseboards) },
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
     Ok(layout)

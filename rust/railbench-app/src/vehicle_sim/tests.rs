@@ -23,6 +23,8 @@ fn make_test_layout(pieces: Vec<TrackPiece>) -> Layout {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 
@@ -38,8 +40,12 @@ fn spawn_drive_and_transition_across_connected_tracks() {
     let mut sim = VehicleSimState::default();
     let vid = sim.spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("t0")).unwrap();
     sim.add_wagon(&vid, VehicleKind::PassengerCoach, &layout, &cats);
+    assert_eq!(sim.vehicles[0].throttle, 0.0, "newly placed vehicle must start parked");
     sim.running = true;
+    sim.step(0.05, &layout, &cats);
+    assert_eq!(sim.vehicles[0].current_speed_mm_s, 0.0, "parked vehicle must not move before throttle is raised");
 
+    sim.vehicles[0].throttle = 0.45;
     for _ in 0..80 {
         sim.step(0.05, &layout, &cats);
     }

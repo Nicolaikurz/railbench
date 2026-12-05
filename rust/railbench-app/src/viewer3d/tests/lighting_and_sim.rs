@@ -38,6 +38,7 @@ fn unified_heightfield_generates_3d_mesh_with_skirts_water_and_track_carving() {
         style: "wood".into(),
         corner_radius: None,
         show_dimensions: None,
+        module_profile: None,
     };
     let mut layout = Layout {
         name: "UnifiedHF3D".into(),
@@ -57,6 +58,8 @@ fn unified_heightfield_generates_3d_mesh_with_skirts_water_and_track_carving() {
         baseboard: Some(bb.clone()),
         baseboards: Some(vec![bb]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     // Stamp corner mountain and paint a pond
@@ -140,6 +143,7 @@ fn per_layer_heightfield_3d_renders_at_layer_elevation_and_clips_to_plate() {
         style: "wood".into(),
         corner_radius: None,
         show_dimensions: None,
+        module_profile: None,
     };
     let mut layout = Layout {
         name: "LayerHF3D".into(),
@@ -209,6 +213,8 @@ fn per_layer_heightfield_3d_renders_at_layer_elevation_and_clips_to_plate() {
         baseboard: Some(bb.clone()),
         baseboards: Some(vec![bb]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     assert!(crate::terrain_tools::apply_heightfield_brush(
@@ -273,6 +279,7 @@ fn shadow_ortho_and_sun_view_proj_cover_layout_within_ndc_bounds() {
         style: "wood".into(),
         corner_radius: None,
         show_dimensions: None,
+        module_profile: None,
     };
     let layout = Layout {
         name: "ShadowTest".into(),
@@ -292,6 +299,8 @@ fn shadow_ortho_and_sun_view_proj_cover_layout_within_ndc_bounds() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     let boards = vec![bb];
     let (center, half_extent) = compute_shadow_bounds(&layout, &boards);
@@ -377,7 +386,7 @@ fn textured_custom_glb_model_emits_textured_submesh_in_3d_scene() {
     })
     .to_string();
     let mut jbytes = json.into_bytes();
-    while jbytes.len() % 4 != 0 {
+    while !jbytes.len().is_multiple_of(4) {
         jbytes.push(b' ');
     }
     let total_len = (12 + 8 + jbytes.len() + 8 + bin.len()) as u32;
@@ -438,6 +447,8 @@ fn textured_custom_glb_model_emits_textured_submesh_in_3d_scene() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     let opts = Scene3DOptions {
         env_mode: Viewer3DEnv::Minimal,
@@ -477,6 +488,8 @@ fn minimal_cad_env_emits_no_grid_geometry() {
         baseboard: None,
         baseboards: Some(Vec::new()),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     for dark_mode in [true, false] {
@@ -515,6 +528,31 @@ fn speedometer_needle_angle_clamps_and_sweeps_monotonically() {
 }
 
 #[test]
+fn throttle_scroll_delta_steps_clamps_and_supports_fine_mode() {
+    use crate::viewer3d::apply_throttle_scroll_delta;
+
+    let up = apply_throttle_scroll_delta(0.50, 40.0, false);
+    assert!((up - 0.55).abs() < 1e-5, "expected +5% step, got {up}");
+
+    let down = apply_throttle_scroll_delta(up, -40.0, false);
+    assert!((down - 0.50).abs() < 1e-5, "expected -5% step, got {down}");
+
+    let fine_up = apply_throttle_scroll_delta(0.50, 40.0, true);
+    assert!(
+        (fine_up - 0.51).abs() < 1e-5,
+        "expected +1% fine step with Shift, got {fine_up}"
+    );
+
+    let clamped_step = apply_throttle_scroll_delta(0.40, 5000.0, false);
+    assert!(
+        (clamped_step - 0.55).abs() < 1e-5,
+        "single scroll spike should cap at +0.15, got {clamped_step}"
+    );
+    assert!((apply_throttle_scroll_delta(0.95, 400.0, false) - 1.0).abs() < 1e-5);
+    assert!((apply_throttle_scroll_delta(0.02, -400.0, false) - 0.0).abs() < 1e-5);
+}
+
+#[test]
 fn uncoupler_24997_generates_3d_ramp_that_lifts_when_active() {
     let cats = builtin_catalogs();
     let e24997 = find_entry(&cats, "24997").expect("Maerklin C-Gleis 24997 in catalog");
@@ -539,6 +577,8 @@ fn uncoupler_24997_generates_3d_ramp_that_lifts_when_active() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let idle_mesh = build_scene_mesh_3d(&layout, &cats, &Scene3DOptions::default());

@@ -75,7 +75,9 @@ pub(crate) fn format_undo_redo_tooltip(lang: Lang, is_redo: bool, count: usize) 
 
 
 pub fn draw_top_bars(ctx: &egui::Context, app: &mut RailbenchApp) {
-    top_bar_menu::draw_menu_bar(ctx, app);
+    if !cfg!(target_os = "macos") {
+        top_bar_menu::draw_menu_bar(ctx, app);
+    }
     top_bar_quick::draw_quick_toolbar(ctx, app);
 }
 
@@ -101,13 +103,57 @@ fn draw_track_kind_icon(painter: &egui::Painter, rect: egui::Rect, kind: &str, a
             }
             painter.add(egui::Shape::line(pts, stroke));
         }
-        "turnout-left" | "curved-turnout-left" => {
+        "turnout-left" => {
             painter.line_segment([egui::pos2(l, c.y + 3.0), egui::pos2(r, c.y + 3.0)], stroke);
             painter.line_segment([egui::pos2(l + 4.0, c.y + 3.0), egui::pos2(r - 2.0, t)], stroke);
         }
-        "turnout-right" | "curved-turnout-right" => {
+        "turnout-right" => {
             painter.line_segment([egui::pos2(l, c.y - 3.0), egui::pos2(r, c.y - 3.0)], stroke);
             painter.line_segment([egui::pos2(l + 4.0, c.y - 3.0), egui::pos2(r - 2.0, b)], stroke);
+        }
+        "curved-turnout-left" => {
+            // Two diverging curved arcs curving upward (matching 2D curved left turnout)
+            let p0 = egui::pos2(l, b - 1.5);
+            let outer_c = egui::pos2(c.x + 2.5, b - 1.5);
+            let outer_e = egui::pos2(r, c.y - 1.5);
+            let inner_c = egui::pos2(c.x - 1.0, b - 1.5);
+            let inner_e = egui::pos2(c.x + 3.5, t);
+            let quad = |a: egui::Pos2, ctrl: egui::Pos2, e: egui::Pos2| -> Vec<egui::Pos2> {
+                (0..=8)
+                    .map(|i| {
+                        let u = i as f32 / 8.0;
+                        let inv = 1.0 - u;
+                        egui::pos2(
+                            inv * inv * a.x + 2.0 * inv * u * ctrl.x + u * u * e.x,
+                            inv * inv * a.y + 2.0 * inv * u * ctrl.y + u * u * e.y,
+                        )
+                    })
+                    .collect()
+            };
+            painter.add(egui::Shape::line(quad(p0, outer_c, outer_e), stroke));
+            painter.add(egui::Shape::line(quad(p0, inner_c, inner_e), stroke));
+        }
+        "curved-turnout-right" => {
+            // Two diverging curved arcs curving downward (matching 2D curved right turnout)
+            let p0 = egui::pos2(l, t + 1.5);
+            let outer_c = egui::pos2(c.x + 2.5, t + 1.5);
+            let outer_e = egui::pos2(r, c.y + 1.5);
+            let inner_c = egui::pos2(c.x - 1.0, t + 1.5);
+            let inner_e = egui::pos2(c.x + 3.5, b);
+            let quad = |a: egui::Pos2, ctrl: egui::Pos2, e: egui::Pos2| -> Vec<egui::Pos2> {
+                (0..=8)
+                    .map(|i| {
+                        let u = i as f32 / 8.0;
+                        let inv = 1.0 - u;
+                        egui::pos2(
+                            inv * inv * a.x + 2.0 * inv * u * ctrl.x + u * u * e.x,
+                            inv * inv * a.y + 2.0 * inv * u * ctrl.y + u * u * e.y,
+                        )
+                    })
+                    .collect()
+            };
+            painter.add(egui::Shape::line(quad(p0, outer_c, outer_e), stroke));
+            painter.add(egui::Shape::line(quad(p0, inner_c, inner_e), stroke));
         }
         "three-way" => {
             painter.line_segment([egui::pos2(l, c.y), egui::pos2(r, c.y)], stroke);
@@ -117,6 +163,50 @@ fn draw_track_kind_icon(painter: &egui::Painter, rect: egui::Rect, kind: &str, a
         "crossing" | "double-slip" => {
             painter.line_segment([egui::pos2(l, t + 1.0), egui::pos2(r, b - 1.0)], stroke);
             painter.line_segment([egui::pos2(l, b - 1.0), egui::pos2(r, t + 1.0)], stroke);
+        }
+        "road-t-junction" => {
+            painter.line_segment([egui::pos2(l, t + 2.0), egui::pos2(r, t + 2.0)], stroke);
+            painter.line_segment([egui::pos2(c.x, t + 2.0), egui::pos2(c.x, b)], stroke);
+        }
+        "road-loop" => {
+            let circle_c = egui::pos2(c.x + 3.0, c.y);
+            let circle_r = 5.5_f32;
+            painter.line_segment([egui::pos2(l, c.y), egui::pos2(circle_c.x - circle_r, c.y)], stroke);
+            painter.circle_stroke(circle_c, circle_r, stroke);
+        }
+        "road-bus-stop" => {
+            // Road line + indented parking bay + yellow bus-stop H marker
+            painter.line_segment([egui::pos2(l, c.y - 2.0), egui::pos2(r, c.y - 2.0)], stroke);
+            let bay = vec![
+                egui::pos2(l + 2.0, c.y - 1.5),
+                egui::pos2(l + 5.0, c.y + 4.5),
+                egui::pos2(r - 5.0, c.y + 4.5),
+                egui::pos2(r - 2.0, c.y - 1.5),
+            ];
+            painter.add(egui::Shape::line(bay, Stroke::new(1.8_f32, accent)));
+            painter.circle(
+                egui::pos2(c.x, t + 2.5),
+                3.2,
+                Color32::from_rgb(250, 204, 21),
+                Stroke::new(1.1_f32, Color32::from_rgb(21, 128, 61)),
+            );
+        }
+        "road-crossing" => {
+            // Road + timber rail crossing bars + red Andreaskreuz warning X
+            painter.line_segment([egui::pos2(l, c.y), egui::pos2(r, c.y)], stroke);
+            let warn = Stroke::new(1.9_f32, Color32::from_rgb(220, 38, 38));
+            painter.line_segment([egui::pos2(c.x - 4.5, t + 1.0), egui::pos2(c.x + 4.5, b - 1.0)], warn);
+            painter.line_segment([egui::pos2(c.x - 4.5, b - 1.0), egui::pos2(c.x + 4.5, t + 1.0)], warn);
+        }
+        "road-roundabout" => {
+            // 4 short road spokes + circular ring + green central island
+            let ring_r = 5.5_f32;
+            painter.line_segment([egui::pos2(l, c.y), egui::pos2(c.x - ring_r, c.y)], stroke);
+            painter.line_segment([egui::pos2(c.x + ring_r, c.y), egui::pos2(r, c.y)], stroke);
+            painter.line_segment([egui::pos2(c.x, t - 1.0), egui::pos2(c.x, c.y - ring_r)], stroke);
+            painter.line_segment([egui::pos2(c.x, c.y + ring_r), egui::pos2(c.x, b + 1.0)], stroke);
+            painter.circle_stroke(c, ring_r, stroke);
+            painter.circle_filled(c, 2.4, Color32::from_rgb(34, 197, 94));
         }
         "flex" => {
             let mut pts = Vec::with_capacity(9);
@@ -214,6 +304,8 @@ mod catalog_tab;
 #[allow(unused_imports)]
 use catalog_tab::*;
 mod left_tabs;
+mod model_preview;
+mod panel_widgets;
 #[allow(unused_imports)]
 use left_tabs::*;
 #[allow(unused_imports)]
@@ -260,9 +352,12 @@ mod extra_dialogs;
 #[allow(unused_imports)]
 use extra_dialogs::*;
 mod export_dialog;
+mod export_preview;
 #[allow(unused_imports)]
 use export_dialog::*;
 mod cab_window;
 pub use cab_window::{draw_cab_view_window, CabCameraSmoother};
 mod stellwerk_theme;
+mod stellwerk_routes;
 mod stellwerk_panel;
+mod module_panel;

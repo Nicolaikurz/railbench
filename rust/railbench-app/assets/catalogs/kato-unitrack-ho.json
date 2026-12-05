@@ -326,7 +326,7 @@
     {
       "id": "2-850",
       "name": "Bogenweiche links R550/R490",
-      "nameEn": "Curveweiche left R550/R490",
+      "nameEn": "Curved Turnout left R550/R490",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Kurvenweiche links, Stamm R550/22.5°, Abzweig R490/22.5°",
@@ -340,7 +340,7 @@
     {
       "id": "2-851",
       "name": "Bogenweiche rechts R550/R490",
-      "nameEn": "Curveweiche right R550/R490",
+      "nameEn": "Curved Turnout right R550/R490",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Kurvenweiche rechts, Stamm R550/22.5°, Abzweig R490/22.5°",

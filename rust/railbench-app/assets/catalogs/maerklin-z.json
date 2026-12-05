@@ -204,7 +204,7 @@
     {
       "id": "8568",
       "name": "Elektro-Bogenweiche links R1/R2",
-      "nameEn": "Elektro-Curveweiche left R1/R2",
+      "nameEn": "Electric Curved Turnout left R1/R2",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innenbogen R = 145 mm / 45°, Außenbogen R = 195 mm / 45° mit E-Antrieb",
@@ -218,7 +218,7 @@
     {
       "id": "8569",
       "name": "Elektro-Bogenweiche rechts R1/R2",
-      "nameEn": "Elektro-Curveweiche right R1/R2",
+      "nameEn": "Electric Curved Turnout right R1/R2",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innenbogen R = 145 mm / 45°, Außenbogen R = 195 mm / 45° mit E-Antrieb",

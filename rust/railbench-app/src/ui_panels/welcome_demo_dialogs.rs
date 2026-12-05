@@ -29,9 +29,15 @@ fn draw_welcome_action_card(
                 },
             )
         } else if hovered {
-            p.bg_card_hover
-        } else {
+            if dark_mode {
+                p.bg_card_hover
+            } else {
+                Color32::from_rgb(241, 245, 249)
+            }
+        } else if dark_mode {
             p.bg_sidebar
+        } else {
+            Color32::from_rgb(248, 250, 252)
         };
         let border = if is_primary {
             Stroke::new(1.25_f32, p.primary)
@@ -163,46 +169,58 @@ pub(super) fn draw_welcome_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
 
             // Header bar (Train icon + "Railbench" + version tag left | Guide + Close right)
             let header_resp = Frame::new()
-                .fill(p.bg_sidebar)
+                .fill(p.bg_toolbar)
                 .corner_radius(CornerRadius {
                     nw: 12,
                     ne: 12,
                     sw: 0,
                     se: 0,
                 })
-                .inner_margin(Margin::symmetric(18, 12))
+                .inner_margin(Margin::symmetric(18, 11))
                 .show(ui, |ui| {
+                    crate::theme::style_toolbar_ui(ui, p);
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
                         let (tr_r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                        crate::icons::paint_icon(ui.painter(), tr_r, Icon::Train, p.text_main);
-                        ui.label(RichText::new("Railbench").strong().size(15.5).color(p.text_main));
+                        crate::icons::paint_icon(ui.painter(), tr_r, Icon::Train, p.toolbar_accent);
+                        ui.label(RichText::new("Railbench").strong().size(15.5).color(Color32::WHITE));
                         Frame::new()
-                            .fill(p.bg_card)
+                            .fill(p.toolbar_btn)
                             .corner_radius(CornerRadius::same(5))
                             .inner_margin(Margin::symmetric(6, 2))
-                            .stroke(Stroke::new(1.0_f32, p.border_main))
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                Color32::from_rgba_unmultiplied(148, 163, 184, 52),
+                            ))
                             .show(ui, |ui| {
                                 ui.label(
                                     RichText::new(crate::version::APP_VERSION_TAG)
                                         .strong()
                                         .size(11.0)
-                                        .color(p.text_muted),
+                                        .color(Color32::from_rgb(226, 232, 240)),
                                 );
                             });
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (close_r, close_resp) =
-                                ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+                                ui.allocate_exact_size(egui::vec2(26.0, 24.0), egui::Sense::click());
                             if close_resp.hovered() {
-                                ui.painter().rect_filled(close_r, CornerRadius::same(6), p.bg_card_hover);
+                                ui.painter().rect_filled(
+                                    close_r,
+                                    CornerRadius::same(6),
+                                    Color32::from_rgb(220, 38, 38),
+                                );
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
                             crate::icons::paint_icon(
                                 ui.painter(),
-                                close_r.shrink(7.0),
+                                close_r.shrink2(egui::vec2(6.0, 5.0)),
                                 Icon::WinClose,
-                                if close_resp.hovered() { p.text_main } else { p.text_muted },
+                                if close_resp.hovered() {
+                                    Color32::WHITE
+                                } else {
+                                    Color32::from_rgb(226, 232, 240)
+                                },
                             );
                             if close_resp
                                 .on_hover_text(if is_de { "Schliessen (Esc)" } else { "Close (Esc)" })
@@ -214,11 +232,14 @@ pub(super) fn draw_welcome_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                             ui.add_space(6.0);
                             let guide_lbl = if is_de { "Anleitung" } else { "Guide" };
                             let guide_btn = egui::Button::new(
-                                RichText::new(guide_lbl).strong().size(12.0).color(p.text_main),
+                                RichText::new(guide_lbl).strong().size(12.0).color(Color32::WHITE),
                             )
-                            .fill(p.bg_card)
-                            .stroke(Stroke::new(1.0_f32, p.border_main))
-                            .min_size(egui::vec2(0.0, 28.0))
+                            .fill(p.toolbar_btn)
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                Color32::from_rgba_unmultiplied(148, 163, 184, 56),
+                            ))
+                            .min_size(egui::vec2(0.0, 26.0))
                             .corner_radius(CornerRadius::same(6));
                             let guide_resp = ui
                                 .add(guide_btn)
@@ -238,8 +259,11 @@ pub(super) fn draw_welcome_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                     });
                 });
             let hr = header_resp.response.rect;
-            ui.painter()
-                .hline(hr.x_range(), hr.bottom(), Stroke::new(1.0_f32, p.border_main));
+            ui.painter().hline(
+                hr.x_range(),
+                hr.bottom(),
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(148, 163, 184, 38)),
+            );
 
             // Action cards stack
             Frame::new()
@@ -318,7 +342,11 @@ pub(super) fn draw_welcome_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
 
             // Footer bar
             let footer_resp = Frame::new()
-                .fill(p.bg_sidebar)
+                .fill(if app.dark_mode {
+                    p.bg_sidebar
+                } else {
+                    Color32::from_rgb(248, 250, 252)
+                })
                 .corner_radius(CornerRadius {
                     nw: 0,
                     ne: 0,

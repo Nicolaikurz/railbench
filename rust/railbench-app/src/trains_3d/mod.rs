@@ -164,4 +164,86 @@ mod tests {
             "Mallet front unit should pivot laterally on curves: straight={mean_z_straight}, bent={mean_z_bent}"
         );
     }
+
+    #[test]
+    fn br96_cab_roof_stays_below_chimney_top() {
+        let mut vb = Vec::new();
+        let mut ib = Vec::new();
+        let mut anim = default_anim();
+        anim.steam_on = false;
+        push_locomotive_3d(&mut vb, &mut ib, TrainLocoKind::Br96Mallet, origin_pose(), anim);
+
+        let cab_max_y = vb
+            .iter()
+            .filter(|v| v.pos[0] > -80.0 && v.pos[0] < -45.0)
+            .map(|v| v.pos[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let chimney_top_y = vb
+            .iter()
+            .filter(|v| v.pos[0] > 65.0 && v.pos[0] < 75.0)
+            .map(|v| v.pos[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+
+        assert!(
+            cab_max_y > 44.0 && cab_max_y < chimney_top_y,
+            "BR 96 cab roof ({cab_max_y:.2} mm) should stay realistic and below chimney ({chimney_top_y:.2} mm)"
+        );
+
+        // Verify convex barrel-arch roof: center crown must sit higher than outer eaves
+        let cab_center_y = vb
+            .iter()
+            .filter(|v| v.pos[0] > -78.0 && v.pos[0] < -46.0 && v.pos[2].abs() < 3.0)
+            .map(|v| v.pos[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let cab_eave_y = vb
+            .iter()
+            .filter(|v| v.pos[0] > -78.0 && v.pos[0] < -46.0 && v.pos[2].abs() > 16.5)
+            .map(|v| v.pos[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            cab_center_y > cab_eave_y + 2.0,
+            "BR 96 cab roof must arch convexly upward at center ({cab_center_y:.2}) vs eaves ({cab_eave_y:.2})"
+        );
+    }
+
+    #[test]
+    fn br243_has_upper_headlight_above_windshields_and_knickfront() {
+        let mut vb = Vec::new();
+        let mut ib = Vec::new();
+        push_locomotive_3d(&mut vb, &mut ib, TrainLocoKind::Br243, origin_pose(), default_anim());
+
+        let front_upper_headlight = vb
+            .iter()
+            .any(|v| v.mat[2] > 20 && v.pos[0] > 80.0 && v.pos[1] > 35.8 && v.pos[2].abs() < 3.0);
+        let lower_headlights = vb
+            .iter()
+            .any(|v| v.mat[2] > 20 && v.pos[0] > 80.0 && v.pos[1] < 23.0 && v.pos[2].abs() > 8.0);
+        assert!(front_upper_headlight, "BR 243 must have upper center headlight above windshields");
+        assert!(lower_headlights, "BR 243 must have lower dual-optic headlights");
+
+        let mut anim_rev = default_anim();
+        anim_rev.forward_lights = false;
+        let mut vb_rev = Vec::new();
+        let mut ib_rev = Vec::new();
+        push_locomotive_3d(&mut vb_rev, &mut ib_rev, TrainLocoKind::Br243, origin_pose(), anim_rev);
+        let rear_upper_headlight = vb_rev
+            .iter()
+            .any(|v| v.mat[2] > 20 && v.pos[0] < -80.0 && v.pos[1] > 35.8 && v.pos[2].abs() < 3.0);
+        assert!(rear_upper_headlight, "BR 243 must illuminate rear upper headlight when reversed");
+
+        let waist_max_x = vb
+            .iter()
+            .filter(|v| v.pos[1] >= 25.0 && v.pos[1] <= 27.0 && v.pos[2].abs() < 12.0 && v.mat[2] < 20)
+            .map(|v| v.pos[0])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let brow_max_x = vb
+            .iter()
+            .filter(|v| v.pos[1] >= 38.0 && v.pos[1] <= 39.2 && v.pos[2].abs() < 12.0 && v.mat[2] < 20)
+            .map(|v| v.pos[0])
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            waist_max_x > 90.8 && brow_max_x < 88.4 && waist_max_x > brow_max_x + 2.5,
+            "BR 243 Knickfront waist ({waist_max_x:.2}) must project forward of raked cab brow ({brow_max_x:.2})"
+        );
+    }
 }

@@ -198,6 +198,11 @@ pub(crate) struct StellwerkTheme {
     pub train_tag_text_halt: Color32,
     pub train_selected: Color32,
     pub train_idle: Color32,
+    pub tile_dot: Color32,
+    pub crossing_road: Color32,
+    pub crossing_closed: Color32,
+    pub crossing_open: Color32,
+    pub bu1_white: Color32,
 }
 
 pub(crate) fn stellwerk_theme(dark_mode: bool) -> StellwerkTheme {
@@ -242,6 +247,11 @@ pub(crate) fn stellwerk_theme(dark_mode: bool) -> StellwerkTheme {
             train_tag_text_halt: Color32::from_rgb(251, 191, 36),
             train_selected: Color32::from_rgb(56, 189, 248),
             train_idle: Color32::from_rgb(248, 113, 113),
+            tile_dot: Color32::from_rgba_unmultiplied(100, 116, 139, 55),
+            crossing_road: Color32::from_rgba_unmultiplied(71, 85, 105, 150),
+            crossing_closed: Color32::from_rgb(239, 68, 68),
+            crossing_open: Color32::from_rgb(245, 158, 11),
+            bu1_white: Color32::from_rgb(248, 250, 252),
         }
     } else {
         StellwerkTheme {
@@ -283,6 +293,11 @@ pub(crate) fn stellwerk_theme(dark_mode: bool) -> StellwerkTheme {
             train_tag_text_halt: Color32::from_rgb(180, 83, 9),
             train_selected: Color32::from_rgb(2, 132, 199),
             train_idle: Color32::from_rgb(220, 38, 38),
+            tile_dot: Color32::from_rgba_unmultiplied(120, 110, 92, 65),
+            crossing_road: Color32::from_rgba_unmultiplied(100, 116, 139, 135),
+            crossing_closed: Color32::from_rgb(220, 38, 38),
+            crossing_open: Color32::from_rgb(217, 119, 6),
+            bu1_white: Color32::from_rgb(255, 255, 255),
         }
     }
 }
@@ -304,18 +319,22 @@ pub(crate) fn adapt_layer_color(col: Color32, dark_mode: bool) -> Color32 {
 }
 
 pub(super) fn draw_legend_strip(painter: &egui::Painter, leg_rect: Rect, is_de: bool, th: &StellwerkTheme) {
-    painter.rect_filled(leg_rect, 4.0, th.legend_bg);
-    if !th.dark_mode {
-        painter.rect_stroke(leg_rect, 4.0, Stroke::new(1.0_f32, th.header_border), egui::StrokeKind::Inside);
-    }
+    painter.rect_filled(leg_rect, 5.0, th.legend_bg);
+    painter.rect_stroke(
+        leg_rect,
+        5.0,
+        Stroke::new(1.0_f32, th.header_border),
+        egui::StrokeKind::Inside,
+    );
     let mut x = leg_rect.min.x + 10.0;
     let cy = leg_rect.center().y;
     for (dot_col, lbl) in [
         (th.route_active, if is_de { "Fahrweg" } else { "Route" }),
         (th.occupied, if is_de { "Besetzt" } else { "Occupied" }),
-        (th.clear_dot, if is_de { "Frei" } else { "Clear" }),
+        (th.clear_dot, "Hp1"),
+        (th.crossing_closed, if is_de { "BÜ" } else { "Crossing" }),
     ] {
-        painter.circle_filled(Pos2::new(x + 3.5, cy), 3.5, dot_col);
+        painter.circle_filled(Pos2::new(x + 3.5, cy), 3.6, dot_col);
         let text_w = lbl.len() as f32 * 6.0;
         painter.text(
             Pos2::new(x + 10.0, cy),
@@ -324,33 +343,35 @@ pub(super) fn draw_legend_strip(painter: &egui::Painter, leg_rect: Rect, is_de: 
             FontId::proportional(10.5),
             th.legend_text,
         );
-        x += 18.0 + text_w;
+        x += 17.0 + text_w;
     }
-    let hint = if is_de {
-        "|  Klick: Weiche stellen / Zug waehlen  ·  Rechts-Ziehen: Verschieben  ·  Rad: Zoom"
-    } else {
-        "|  Click: Switch Turnout / Select Train  ·  Right-Drag: Pan  ·  Scroll: Zoom"
-    };
-    painter.text(
-        Pos2::new(x + 2.0, cy),
-        egui::Align2::LEFT_CENTER,
-        hint,
-        FontId::proportional(10.5),
-        th.legend_hint,
-    );
+    if leg_rect.width() >= 520.0 {
+        let hint = if is_de {
+            "|  Klick: Weiche / Signal / BÜ  ·  Rechtsklick: Hp0 / BÜ Auto  ·  Ziehen: Pan  ·  Rad: Zoom"
+        } else {
+            "|  Click: Turnout / Signal / Crossing  ·  Right-Click: Hp0 / Crossing Auto  ·  Drag: Pan  ·  Scroll: Zoom"
+        };
+        painter.text(
+            Pos2::new(x + 2.0, cy),
+            egui::Align2::LEFT_CENTER,
+            hint,
+            FontId::proportional(10.0),
+            th.legend_hint,
+        );
+    }
 }
 
 pub(super) fn draw_pane_legend(painter: &egui::Painter, rect: Rect, is_de: bool, th: &StellwerkTheme) {
     let leg_rect = Rect::from_min_size(
         Pos2::new(rect.min.x + 10.0, rect.max.y - 26.0),
-        egui::vec2((rect.width() - 20.0).min(700.0), 20.0),
+        egui::vec2((rect.width() - 20.0).min(780.0), 21.0),
     );
     draw_legend_strip(painter, leg_rect, is_de, th);
 }
 
 pub(super) fn draw_domino_grid(painter: &egui::Painter, rect: Rect, border_col: Color32, th: &StellwerkTheme) {
     painter.rect_filled(rect, 0.0, th.grid_bg);
-    let tile_sz = 28.0_f32;
+    let tile_sz = 32.0_f32;
     let mut gx = rect.min.x;
     while gx <= rect.max.x {
         painter.line_segment([Pos2::new(gx, rect.min.y), Pos2::new(gx, rect.max.y)], Stroke::new(1.0_f32, th.grid_line));
@@ -361,7 +382,17 @@ pub(super) fn draw_domino_grid(painter: &egui::Painter, rect: Rect, border_col: 
         painter.line_segment([Pos2::new(rect.min.x, gy), Pos2::new(rect.max.x, gy)], Stroke::new(1.0_f32, th.grid_line));
         gy += tile_sz;
     }
-    painter.rect_stroke(rect, 0.0, Stroke::new(1.5_f32, border_col), egui::StrokeKind::Inside);
+    // Subtle SpDrS60 domino tile corner rivets at grid intersections
+    let mut ry = rect.min.y + tile_sz;
+    while ry < rect.max.y {
+        let mut rx = rect.min.x + tile_sz;
+        while rx < rect.max.x {
+            painter.circle_filled(Pos2::new(rx, ry), 1.05, th.tile_dot);
+            rx += tile_sz;
+        }
+        ry += tile_sz;
+    }
+    painter.rect_stroke(rect, 0.0, Stroke::new(1.6_f32, border_col), egui::StrokeKind::Inside);
 }
 
 pub(super) fn draw_layer_nameplate(
@@ -373,19 +404,30 @@ pub(super) fn draw_layer_nameplate(
     th: &StellwerkTheme,
 ) -> Rect {
     let accent = adapt_layer_color(layer.color, th.dark_mode);
+    let compact = rect.width() < 270.0;
     let track_unit = if is_de { "Gl." } else { "tr." };
-    let mut label = format!(
-        "{}  ·  {:.0} mm  ·  {} {}",
-        layer.name, layer.height_mm, layer.rail_count, track_unit
-    );
-    if layer.train_count > 0 {
+    let mut label = if compact {
+        format!("{} · {:.0}mm", layer.name, layer.height_mm)
+    } else {
+        format!(
+            "{}  ·  {:.0} mm  ·  {} {}",
+            layer.name, layer.height_mm, layer.rail_count, track_unit
+        )
+    };
+    if !compact && layer.train_count > 0 {
         let train_unit = if is_de { "Zug" } else { "tr" };
         label.push_str(&format!("  ·  {} {}", layer.train_count, train_unit));
     }
     if expandable {
-        label.push_str("  [+]");
+        label.push_str(" [+]");
     }
-    let width = (label.len() as f32 * 6.3 + 32.0).min((rect.width() - 16.0).max(90.0));
+    let max_w = (rect.width() - 16.0).max(80.0);
+    let max_chars = ((max_w - 28.0) / 6.2).max(10.0) as usize;
+    if label.chars().count() > max_chars {
+        let trunc: String = label.chars().take(max_chars.saturating_sub(1)).collect();
+        label = format!("{trunc}…");
+    }
+    let width = (label.chars().count() as f32 * 6.2 + 28.0).min(max_w);
     let pill_rect = Rect::from_min_size(Pos2::new(rect.min.x + 8.0, rect.min.y + 8.0), egui::vec2(width, 22.0));
     painter.rect_filled(pill_rect, 5.0, th.nameplate_bg);
     painter.rect_stroke(pill_rect, 5.0, Stroke::new(1.2_f32, accent), egui::StrokeKind::Inside);
@@ -398,4 +440,270 @@ pub(super) fn draw_layer_nameplate(
         accent,
     );
     pill_rect
+}
+
+/// Renders an authentic DB SpDrS60 3-lamp vertical Hp0/Hp1/Hp2 signal symbol on the mimic board.
+/// Returns `(left_clicked, right_clicked)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_stellwerk_signal_symbol(
+    painter: &egui::Painter,
+    sp: Pos2,
+    aspect: railbench_core::types::SignalAspect,
+    hover_pos: Option<Pos2>,
+    active_click: Option<Pos2>,
+    rclick_pos: Option<Pos2>,
+    scale: f32,
+    th: &StellwerkTheme,
+) -> (bool, bool) {
+    use railbench_core::types::SignalAspect;
+    let head_pos = Pos2::new(sp.x, sp.y - 16.0);
+    let head_rect = Rect::from_center_size(head_pos, egui::vec2(12.5, 22.0));
+    let hit_rect = head_rect.expand(5.0);
+    let hovered = hover_pos.is_some_and(|hp| hit_rect.contains(hp));
+
+    // Mast stem + trackside foot bar
+    painter.line_segment([Pos2::new(sp.x, sp.y - 2.0), Pos2::new(sp.x, head_rect.max.y)], Stroke::new(2.0_f32, th.signal_mast));
+    painter.line_segment([Pos2::new(sp.x - 4.0, sp.y - 2.0), Pos2::new(sp.x + 4.0, sp.y - 2.0)], Stroke::new(1.8_f32, th.signal_mast));
+
+    // Outer hover highlight ring
+    if hovered {
+        painter.rect_stroke(
+            head_rect.expand(2.5),
+            4.5,
+            Stroke::new(1.8_f32, if th.dark_mode { Color32::WHITE } else { th.active_border }),
+            egui::StrokeKind::Outside,
+        );
+    }
+
+    // Beveled signal head housing with crisp white SpDrS60 border
+    painter.rect_filled(head_rect, 3.5, th.signal_housing);
+    painter.rect_stroke(
+        head_rect,
+        3.5,
+        Stroke::new(1.2_f32, if hovered { Color32::WHITE } else { th.signal_border }),
+        egui::StrokeKind::Inside,
+    );
+
+    let dim = Color32::from_rgb(38, 46, 58);
+    let green_on = matches!(aspect, SignalAspect::Hp1 | SignalAspect::Hp2);
+    let red_on = aspect == SignalAspect::Hp0;
+    let amber_on = aspect == SignalAspect::Hp2;
+
+    let lamps = [
+        (head_pos.y - 6.2, green_on, Color32::from_rgb(34, 197, 94)),
+        (head_pos.y, red_on, Color32::from_rgb(239, 68, 68)),
+        (head_pos.y + 6.2, amber_on, Color32::from_rgb(245, 158, 11)),
+    ];
+    for (ly, lit, col) in lamps {
+        let lp = Pos2::new(head_pos.x, ly);
+        if lit {
+            painter.circle_filled(lp, 5.2, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 80));
+            painter.circle_filled(lp, 2.7, col);
+        } else {
+            painter.circle_filled(lp, 2.1, dim);
+        }
+    }
+
+    // Aspect pill (Hp0 / Hp1 / Hp2) above head when zoomed in or hovered
+    if hovered || scale >= 0.14 {
+        let (lbl, col) = match aspect {
+            SignalAspect::Hp0 => ("Hp0", Color32::from_rgb(248, 113, 113)),
+            SignalAspect::Hp1 => ("Hp1", Color32::from_rgb(74, 222, 128)),
+            SignalAspect::Hp2 => ("Hp2", Color32::from_rgb(251, 191, 36)),
+        };
+        let tag = Rect::from_center_size(Pos2::new(head_pos.x, head_rect.min.y - 7.5), egui::vec2(24.0, 12.0));
+        painter.rect_filled(tag, 2.5, th.nameplate_bg);
+        painter.rect_stroke(tag, 2.5, Stroke::new(0.8_f32, col), egui::StrokeKind::Inside);
+        painter.text(tag.center(), egui::Align2::CENTER_CENTER, lbl, FontId::monospace(8.0), col);
+    }
+
+    (
+        active_click.is_some_and(|cp| hit_rect.contains(cp)),
+        rclick_pos.is_some_and(|cp| hit_rect.contains(cp)),
+    )
+}
+
+/// Renders unified German level crossings (BÜ) on the Signal Box mimic board with
+/// street corridor bands, Andreaskreuz icons, red/Bü1 status LEDs, and direct click controls.
+/// Returns `(cycle_idx, reset_auto_idx)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_stellwerk_crossings(
+    painter: &egui::Painter,
+    app: &RailbenchApp,
+    layer_filter: Option<&str>,
+    piece_layers: &HashMap<String, String>,
+    to_scr: &impl Fn(f64, f64) -> Pos2,
+    hover_pos: Option<Pos2>,
+    active_click: Option<Pos2>,
+    rclick_pos: Option<Pos2>,
+    is_de: bool,
+    th: &StellwerkTheme,
+) -> (Option<usize>, Option<usize>) {
+    let mut cycle_idx = None;
+    let mut reset_idx = None;
+
+    for (idx, c) in app.vehicle_sim.level_crossings.iter().enumerate() {
+        if let Some(lid) = layer_filter {
+            let c_lid = piece_layers
+                .get(&c.rail_piece_id)
+                .map(String::as_str)
+                .unwrap_or("layer-1");
+            if c_lid != lid {
+                continue;
+            }
+        }
+        let closed = app.vehicle_sim.crossing_closed.get(idx).copied().unwrap_or(false);
+        let ov = app.vehicle_sim.crossing_override(idx);
+
+        // 1. Translucent road corridor band spanning across all crossed tracks
+        let (sc, ss) = (c.road_angle_rad.cos(), c.road_angle_rad.sin());
+        let span = (c.deck_half_span_mm + 26.0).max(46.0);
+        let rw_half = c.road_width_mm * 0.45;
+        let to_c = |along: f64, across: f64| {
+            to_scr(c.x + along * sc - across * ss, c.y + along * ss + across * sc)
+        };
+        let road_poly = vec![
+            to_c(-span, -rw_half),
+            to_c(span, -rw_half),
+            to_c(span, rw_half),
+            to_c(-span, rw_half),
+        ];
+        painter.add(egui::Shape::convex_polygon(
+            road_poly,
+            th.crossing_road,
+            Stroke::new(
+                1.2_f32,
+                if closed { th.crossing_closed } else { th.header_border },
+            ),
+        ));
+        // Red gate bars across both outer approaches when closed
+        if closed {
+            for &dir_s in &[-1.0_f64, 1.0] {
+                let a = dir_s * (c.deck_half_span_mm + 12.0);
+                painter.line_segment(
+                    [to_c(a, -rw_half * 1.05), to_c(a, rw_half * 1.05)],
+                    Stroke::new(3.0_f32, th.crossing_closed),
+                );
+            }
+        }
+
+        // 2. Interactive SpDrS60 BÜ control tile beside the crossing
+        let center = to_scr(c.x, c.y);
+        let tile = Rect::from_center_size(Pos2::new(center.x, center.y + 22.0), egui::vec2(72.0, 22.0));
+        let hovered = hover_pos.is_some_and(|hp| tile.contains(hp));
+        let border_col = if hovered {
+            Color32::WHITE
+        } else if closed {
+            th.crossing_closed
+        } else if ov.is_some() {
+            th.crossing_open
+        } else {
+            th.header_border
+        };
+
+        painter.rect_filled(tile, 4.5, th.nameplate_bg);
+        painter.rect_stroke(
+            tile,
+            4.5,
+            Stroke::new(if hovered || closed { 1.6 } else { 1.0_f32 }, border_col),
+            egui::StrokeKind::Inside,
+        );
+
+        // Mini StVO 201 Andreaskreuz (X) icon on the left
+        let ax = Pos2::new(tile.min.x + 10.5, tile.center().y);
+        painter.circle_filled(ax, 6.2, Color32::from_rgb(248, 250, 252));
+        painter.line_segment([Pos2::new(ax.x - 3.6, ax.y - 3.6), Pos2::new(ax.x + 3.6, ax.y + 3.6)], Stroke::new(1.7_f32, Color32::from_rgb(220, 38, 38)));
+        painter.line_segment([Pos2::new(ax.x + 3.6, ax.y - 3.6), Pos2::new(ax.x - 3.6, ax.y + 3.6)], Stroke::new(1.7_f32, Color32::from_rgb(220, 38, 38)));
+
+        // Label: "BÜ1" (DE) / "LC1" (EN) + mode ("A" / "ZU" / "AUF")
+        let mode_lbl = match ov {
+            None => "A",
+            Some(true) => if is_de { "ZU" } else { "CL" },
+            Some(false) => if is_de { "AUF" } else { "OP" },
+        };
+        let prefix = if is_de { "BÜ" } else { "LC" };
+        let txt = format!("{prefix}{}·{}", idx + 1, mode_lbl);
+        painter.text(
+            Pos2::new(tile.min.x + 20.0, tile.center().y),
+            egui::Align2::LEFT_CENTER,
+            txt,
+            FontId::monospace(8.5),
+            if closed { th.crossing_closed } else { th.header_text },
+        );
+
+        // Dual SpDrS60 status LEDs on the right: red road-closed LED + white Bü 1 train-clear LED
+        let led_r = Pos2::new(tile.max.x - 14.0, tile.center().y);
+        let led_w = Pos2::new(tile.max.x - 6.0, tile.center().y);
+        if closed {
+            painter.circle_filled(led_r, 4.4, Color32::from_rgba_unmultiplied(239, 68, 68, 80));
+            painter.circle_filled(led_r, 2.5, th.crossing_closed);
+            painter.circle_filled(led_w, 4.0, Color32::from_rgba_unmultiplied(255, 255, 255, 85));
+            painter.circle_filled(led_w, 2.3, th.bu1_white);
+        } else {
+            painter.circle_filled(led_r, 2.2, Color32::from_rgb(51, 65, 85));
+            painter.circle_filled(led_w, 2.2, Color32::from_rgb(51, 65, 85));
+        }
+
+        if active_click.is_some_and(|cp| tile.expand(3.0).contains(cp)) {
+            cycle_idx = Some(idx);
+        } else if rclick_pos.is_some_and(|cp| tile.expand(3.0).contains(cp)) {
+            reset_idx = Some(idx);
+        }
+    }
+
+    (cycle_idx, reset_idx)
+}
+
+/// Renders numbered `[1]`, `[2]`, `[3]`, … station/stop pins on the Signal Box mimic board
+/// for every vehicle with an automated multi-stop line plan (amber = reverse here, emerald = active target).
+pub(super) fn draw_stellwerk_line_stations(
+    painter: &egui::Painter,
+    app: &RailbenchApp,
+    layer_filter: Option<&str>,
+    piece_layers: &HashMap<String, String>,
+    to_scr: &impl Fn(f64, f64) -> Pos2,
+) {
+    let draw_pin = |pid: &str, lbl: &str, fill: Color32| {
+        if let Some(lid) = layer_filter {
+            let p_lid = piece_layers.get(pid).map(String::as_str).unwrap_or("layer-1");
+            if p_lid != lid {
+                return;
+            }
+        }
+        let Some(piece) = app.layout.pieces.iter().find(|p| p.id == pid) else {
+            return;
+        };
+        let (wx, wy) = if piece.connectors.len() >= 2 {
+            (
+                (piece.connectors[0].x + piece.connectors[1].x) * 0.5,
+                (piece.connectors[0].y + piece.connectors[1].y) * 0.5,
+            )
+        } else {
+            (piece.transform.x, piece.transform.y)
+        };
+        let sp = to_scr(wx, wy);
+        let pin = Pos2::new(sp.x, sp.y - 18.0);
+        painter.line_segment([sp, Pos2::new(pin.x, pin.y + 8.0)], Stroke::new(1.6_f32, fill));
+        painter.circle_filled(pin, 9.5, Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 70));
+        painter.circle_filled(pin, 7.5, fill);
+        painter.circle_stroke(pin, 7.5, Stroke::new(1.3_f32, Color32::WHITE));
+        painter.text(pin, egui::Align2::CENTER_CENTER, lbl, FontId::monospace(9.0), Color32::WHITE);
+    };
+
+    for v in &app.vehicle_sim.vehicles {
+        let Some(ref lp) = v.line_plan else {
+            continue;
+        };
+        for (si, stop) in lp.stops.iter().enumerate() {
+            let fill = if lp.active && si == lp.target_stop_idx {
+                Color32::from_rgb(16, 185, 129)
+            } else if stop.reverse_here {
+                Color32::from_rgb(217, 119, 6)
+            } else {
+                Color32::from_rgb(2, 132, 199)
+            };
+            let lbl = format!("{}", si + 1);
+            draw_pin(&stop.piece_id, &lbl, fill);
+        }
+    }
 }

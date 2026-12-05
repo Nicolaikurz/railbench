@@ -53,7 +53,7 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                         app.lang = Lang::En;
                         dirty_settings = true;
                     }
-                    if ui.radio(is_auto, if is_de { "System (Auto)" } else { "System (Auto)" }).clicked() {
+                    if ui.radio(is_auto, "System (Auto)").clicked() {
                         app.app_settings.lang = "auto".into();
                         app.lang = if crate::settings::detect_os_lang_de() { Lang::De } else { Lang::En };
                         dirty_settings = true;
@@ -73,8 +73,10 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                                 crate::settings::ThemeMode::Dark => app.dark_mode = true,
                                 crate::settings::ThemeMode::Light => app.dark_mode = false,
                                 crate::settings::ThemeMode::System => {
-                                    if let Some(st) = ctx.system_theme() {
-                                        app.dark_mode = matches!(st, egui::Theme::Dark);
+                                    if let Some(is_dark) =
+                                        crate::settings::resolve_system_dark_mode(Some(ctx), true)
+                                    {
+                                        app.dark_mode = is_dark;
                                     }
                                 }
                             }
@@ -184,7 +186,7 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                         ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new(if is_de {
-                                    "Tastenkombination druecken (Esc zum Abbrechen)..."
+                                    "Tastenkombination drücken (Esc zum Abbrechen)…"
                                 } else {
                                     "Press desired key combination (Esc to cancel)..."
                                 })
@@ -243,7 +245,7 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                             app.confirm_reset_keys = false;
                             dirty_settings = true;
                             app.show_toast(if is_de {
-                                "Alle Tastenkuerzel zurueckgesetzt"
+                                "Alle Tastenkürzel zurückgesetzt"
                             } else {
                                 "All keyboard shortcuts reset"
                             });
@@ -253,7 +255,7 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                         }
                     } else if ui
                         .button(if is_de {
-                            "Alle zuruecksetzen"
+                            "Alle zurücksetzen"
                         } else {
                             "Reset All Keys"
                         })
@@ -340,7 +342,13 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                                                     .size(11.5)
                                                     .color(if is_recording { Color32::WHITE } else { p.primary }),
                                             )
-                                            .fill(if is_recording { p.primary_hover } else { p.bg_sidebar }),
+                                            .fill(if is_recording {
+                                                p.primary_hover
+                                            } else if app.dark_mode {
+                                                p.bg_sidebar
+                                            } else {
+                                                Color32::from_rgb(248, 250, 252)
+                                            }),
                                         )
                                         .clicked()
                                     {

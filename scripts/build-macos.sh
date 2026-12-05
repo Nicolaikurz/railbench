@@ -189,15 +189,20 @@ bundle_app_icon() {
     local STAGE_DIR="$2"
 
     if [ -f "$PROJECT_ROOT/build/icon.icns" ]; then
-        cp "$PROJECT_ROOT/build/icon.icns" "$RESOURCES_DIR/icon.icns"
-        return 0
+        if [ ! -f "$PROJECT_ROOT/build/icon.png" ] || {
+            [ "$PROJECT_ROOT/build/icon.icns" -nt "$PROJECT_ROOT/build/icon.png" ] &&
+            { [ ! -f "$PROJECT_ROOT/build/icon.ico" ] || [ "$PROJECT_ROOT/build/icon.icns" -nt "$PROJECT_ROOT/build/icon.ico" ]; };
+        }; then
+            cp "$PROJECT_ROOT/build/icon.icns" "$RESOURCES_DIR/icon.icns"
+            return 0
+        fi
     fi
 
-    if [ ! -f "$PROJECT_ROOT/build/icon.png" ]; then
+    if [ ! -f "$PROJECT_ROOT/build/icon.png" ] && [ ! -f "$PROJECT_ROOT/build/icon.ico" ]; then
         return 1
     fi
 
-    if [ "$IS_MACOS" = true ] && command -v sips &> /dev/null && command -v iconutil &> /dev/null; then
+    if [ "$IS_MACOS" = true ] && [ -f "$PROJECT_ROOT/build/icon.png" ] && command -v sips &> /dev/null && command -v iconutil &> /dev/null; then
         local ICONSET_DIR="$STAGE_DIR/icon.iconset"
         mkdir -p "$ICONSET_DIR"
         sips -z 16 16     "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_16x16.png"      > /dev/null
@@ -212,7 +217,62 @@ bundle_app_icon() {
         sips -z 1024 1024 "$PROJECT_ROOT/build/icon.png" --out "$ICONSET_DIR/icon_512x512@2x.png" > /dev/null
         iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/icon.icns"
         return 0
-    elif command -v png2icns &> /dev/null; then
+    elif command -v python3 &> /dev/null; then
+        if python3 - "$PROJECT_ROOT/build/icon.ico" "$PROJECT_ROOT/build/icon.png" "$RESOURCES_DIR/icon.icns" <<'PYEOF'
+import os
+import struct
+import sys
+
+ico_path, png_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+SIZE_TO_TAGS = {
+    16: [b"icp4"],
+    32: [b"icp5", b"ic11"],
+    64: [b"icp6", b"ic12"],
+    128: [b"ic07"],
+    256: [b"ic08", b"ic13"],
+    512: [b"ic09", b"ic14"],
+    1024: [b"ic10"],
+}
+
+frames = {}  # size -> png_bytes
+
+def add_png(data):
+    if len(data) >= 24 and data[:8] == PNG_MAGIC and data[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", data[16:24])
+        if w == h and w in SIZE_TO_TAGS:
+            frames[w] = data
+
+if os.path.isfile(ico_path):
+    ico = open(ico_path, "rb").read()
+    if len(ico) >= 6:
+        reserved, ico_type, count = struct.unpack_from("<HHH", ico, 0)
+        if reserved == 0 and ico_type == 1 and len(ico) >= 6 + count * 16:
+            for i in range(count):
+                _, _, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + i * 16)
+                if offset + size <= len(ico):
+                    add_png(ico[offset:offset + size])
+
+if os.path.isfile(png_path):
+    add_png(open(png_path, "rb").read())
+
+if not frames:
+    sys.exit(1)
+
+chunks = []
+for sz in sorted(frames):
+    payload = frames[sz]
+    for tag in SIZE_TO_TAGS[sz]:
+        chunks.append(struct.pack(">4sI", tag, 8 + len(payload)) + payload)
+
+body = b"".join(chunks)
+with open(out_path, "wb") as f:
+    f.write(struct.pack(">4sI", b"icns", 8 + len(body)) + body)
+PYEOF
+        then
+            return 0
+        fi
+    elif command -v png2icns &> /dev/null && [ -f "$PROJECT_ROOT/build/icon.png" ]; then
         png2icns "$RESOURCES_DIR/icon.icns" "$PROJECT_ROOT/build/icon.png" > /dev/null
         return 0
     fi
@@ -275,7 +335,7 @@ create_app_bundle() {
     local ICON_PLIST_ENTRY=""
     if bundle_app_icon "$APP_BUNDLE/Contents/Resources" "$STAGE_DIR"; then
         ICON_PLIST_ENTRY="    <key>CFBundleIconFile</key>
-    <string>icon</string>"
+    <string>icon.icns</string>"
     fi
 
     cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF

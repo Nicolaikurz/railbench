@@ -153,20 +153,17 @@ pub fn update_layout_connections(
     }
 
     // Fast path: avoid allocating a HashMap when all layers are at height 0.
-    let has_nonzero_layer = layout
-        .layers
-        .as_ref()
-        .is_some_and(|layers| layers.iter().any(|l| l.height_mm.unwrap_or(0.0) != 0.0));
-    let layer_heights: HashMap<&str, f64> = if has_nonzero_layer {
-        let layers = layout.layers.as_ref().unwrap();
-        let mut map = HashMap::with_capacity(layers.len());
-        for l in layers {
-            map.insert(l.id.as_str(), l.height_mm.unwrap_or(0.0));
+    let layer_heights: HashMap<&str, f64> = match layout.layers.as_deref() {
+        Some(layers) if layers.iter().any(|l| l.height_mm.unwrap_or(0.0) != 0.0) => {
+            let mut map = HashMap::with_capacity(layers.len());
+            for l in layers {
+                map.insert(l.id.as_str(), l.height_mm.unwrap_or(0.0));
+            }
+            map
         }
-        map
-    } else {
-        HashMap::new()
+        _ => HashMap::new(),
     };
+    let has_nonzero_layer = !layer_heights.is_empty();
 
     let mut flat = Vec::with_capacity(total_conns * 6);
     for (p_idx, p) in layout.pieces.iter().enumerate() {

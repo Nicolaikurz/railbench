@@ -24,6 +24,8 @@ pub enum Icon {
     EyeOff,
     Lock,
     Unlock,
+    Plus,
+    Edit,
     Trash,
     WinMinimize,
     WinMaximize,
@@ -336,6 +338,24 @@ pub fn paint_icon(painter: &egui::Painter, r: Rect, icon: Icon, col: Color32) {
                 vec![p(0.32, 0.46), p(0.32, 0.24), p(0.50, 0.14), p(0.68, 0.24)],
                 s,
             ));
+        }
+        Icon::Plus => {
+            painter.line_segment([p(0.50, 0.20), p(0.50, 0.80)], s);
+            painter.line_segment([p(0.20, 0.50), p(0.80, 0.50)], s);
+        }
+        Icon::Edit => {
+            // Diagonal pencil body + tip + subtle baseline
+            painter.add(egui::Shape::closed_line(
+                vec![
+                    p(0.18, 0.82),
+                    p(0.24, 0.60),
+                    p(0.66, 0.18),
+                    p(0.82, 0.34),
+                    p(0.40, 0.76),
+                ],
+                s,
+            ));
+            painter.line_segment([p(0.56, 0.28), p(0.72, 0.44)], thin);
         }
         Icon::Trash => {
             painter.line_segment([p(0.16, 0.26), p(0.84, 0.26)], s);

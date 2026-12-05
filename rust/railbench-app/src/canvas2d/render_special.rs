@@ -875,7 +875,7 @@ pub(super) fn draw_transfer_table_2d(
             let other_cat = piece_id_to_idx
                 .get(&cref.piece_id)
                 .and_then(|&pi| all_pieces.get(pi))
-                .map_or(false, |op| op.has_catenary == Some(true));
+                .is_some_and(|op| op.has_catenary == Some(true));
             if !other_cat {
                 continue;
             }

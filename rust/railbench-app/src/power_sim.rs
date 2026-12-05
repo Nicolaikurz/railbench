@@ -104,7 +104,7 @@ fn is_feeder_piece(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> bool {
     if piece.catalog_id == "24088" {
         return true;
     }
-    entry.map_or(false, crate::catalog::is_feeder_entry)
+    entry.is_some_and(crate::catalog::is_feeder_entry)
 }
 
 fn piece_length_meters(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> f64 {
@@ -138,7 +138,7 @@ fn piece_length_meters(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> f64 
 }
 
 fn rail_terminal(piece_id: &str, entry: Option<&CatalogEntry>, c_idx: usize, side_left: bool) -> String {
-    if entry.map_or(false, |e| e.kind == "crossing") {
+    if entry.is_some_and(|e| e.kind == "crossing") {
         if c_idx < 2 {
             let is_rail1 = if c_idx == 0 { side_left } else { !side_left };
             return if is_rail1 {
@@ -505,7 +505,7 @@ pub fn simulate_layout_power(layout: &Layout, catalogs: &[Catalog]) -> PowerSimR
                         pair_piece_ids.push(p.id.as_str());
                         rail_pairs.push(get_term(format!("{}:1", p.id)));
                         rail_pairs.push(get_term(format!("{}:2", p.id)));
-                        if entries_ref[i].map_or(false, |e| e.kind == "crossing") {
+                        if entries_ref[i].is_some_and(|e| e.kind == "crossing") {
                             pair_piece_ids.push(p.id.as_str());
                             rail_pairs.push(get_term(format!("{}:3", p.id)));
                             rail_pairs.push(get_term(format!("{}:4", p.id)));
@@ -567,11 +567,10 @@ pub fn simulate_layout_power(layout: &Layout, catalogs: &[Catalog]) -> PowerSimR
             let my_r = solved[i];
             let mut best_p: Option<(usize, f64)> = None;
             for &(nbr, _er) in &adj_list[i] {
-                if solved[nbr].is_finite() && solved[nbr] < my_r {
-                    if best_p.map_or(true, |(_, br)| solved[nbr] < br) {
+                if solved[nbr].is_finite() && solved[nbr] < my_r
+                    && best_p.is_none_or(|(_, br)| solved[nbr] < br) {
                         best_p = Some((nbr, solved[nbr]));
                     }
-                }
             }
             if let Some((p_idx, _)) = best_p {
                 parent[i] = Some(p_idx);
@@ -811,6 +810,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         }
     }
 

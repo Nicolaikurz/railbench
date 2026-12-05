@@ -7,7 +7,7 @@ fn scale_conversion_matches_ts_ratios() {
     assert_eq!(parse_scale_code("LGB"), "G");
     assert!((scale_factor_from_h0("H0") - 1.0).abs() < 1e-6);
     assert!((scale_factor_from_h0("N") - 87.0 / 160.0).abs() < 1e-6);
-    assert_eq!(BUILTIN_MODELS.len(), 16);
+    assert_eq!(BUILTIN_MODELS.len(), 17);
     let st = find_builtin_def("station").unwrap();
     let n_st = create_scaled_builtin_model(st, "N", false);
     assert!((n_st.width - 174.0).abs() < 0.2);
@@ -52,7 +52,7 @@ fn glb_minimal_triangle_parse_and_bounds() {
     })
     .to_string();
     let mut jbytes = json.into_bytes();
-    while jbytes.len() % 4 != 0 {
+    while !jbytes.len().is_multiple_of(4) {
         jbytes.push(b' ');
     }
 
@@ -162,7 +162,7 @@ fn glb_textured_triangle_decodes_uvs_and_embedded_png_texture() {
     })
     .to_string();
     let mut jbytes = json.into_bytes();
-    while jbytes.len() % 4 != 0 {
+    while !jbytes.len().is_multiple_of(4) {
         jbytes.push(b' ');
     }
 

@@ -94,3 +94,26 @@ pub fn check_catenary_mast_clearances(
 
     blocked
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_ramp_chain_elevations_handles_ascent_left_reversal_and_base_offset() {
+        let elev = compute_ramp_chain_elevations(&[100.0, 100.0], &[0, 1], 20.0, 40.0, 20.0);
+        // First piece forward: h0=20->0, h1=40->20; second piece left-reversed: (h_exit=60->40, h_entry=40->20)
+        assert_eq!(elev, vec![0.0, 20.0, 40.0, 20.0]);
+    }
+
+    #[test]
+    fn check_catenary_mast_clearances_respects_horizontal_and_vertical_bounds() {
+        let track_samples = [0.0_f32, 10.0, 0.0, 15.0];
+        let candidates = [
+            5.0_f32, 12.0, 0.0,  // within 15mm horizontally and <= 20mm vertically -> blocked
+            5.0_f32, 80.0, 0.0,  // outside vertical tolerance -> clear
+            25.0_f32, 10.0, 0.0, // outside radius -> clear
+        ];
+        assert_eq!(check_catenary_mast_clearances(&track_samples, &candidates, 20.0), vec![1, 0, 0]);
+    }
+}

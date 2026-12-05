@@ -197,10 +197,23 @@ pub(super) fn piece_branches_world(piece: &TrackPiece, entry: Option<&CatalogEnt
         2 => vec![sample_arc_between_connectors(
             c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 40,
         )],
-        3 => vec![
-            sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 36),
-            sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 36),
-        ],
+        3 => {
+            if entry.is_some_and(crate::catalog::is_road_t_junction) {
+                let mid = Vec2 {
+                    x: (c[0].x + c[1].x) * 0.5,
+                    y: (c[0].y + c[1].y) * 0.5,
+                };
+                vec![
+                    vec![Vec2 { x: c[0].x, y: c[0].y }, Vec2 { x: c[1].x, y: c[1].y }],
+                    vec![mid, Vec2 { x: c[2].x, y: c[2].y }],
+                ]
+            } else {
+                vec![
+                    sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 36),
+                    sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 36),
+                ]
+            }
+        }
         4 => {
             // Distinguish 3-way turnout (1 entry + 3 exits facing away from c0)
             // vs double-slip (4 branches) vs plain crossing (2 opposite pairs).
@@ -214,7 +227,7 @@ pub(super) fn piece_branches_world(piece: &TrackPiece, entry: Option<&CatalogEnt
                     v0x * ai.cos() + v0y * ai.sin() < -0.15
                 })
                 .count();
-            let is_three_way = entry.map_or(false, |e| e.kind == "three-way") || facing_opposite == 3;
+            let is_three_way = entry.is_some_and(|e| e.kind == "three-way") || facing_opposite == 3;
             if is_three_way {
                 // 3-way turnout
                 vec![
@@ -222,7 +235,7 @@ pub(super) fn piece_branches_world(piece: &TrackPiece, entry: Option<&CatalogEnt
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 36),
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[3].x, c[3].y, c[3].angle, 36),
                 ]
-            } else if entry.map_or(false, |e| e.kind == "double-slip") {
+            } else if entry.is_some_and(|e| e.kind == "double-slip") {
                 // Double slip: 2 crossing straights + 2 curved slip branches
                 vec![
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 36),
@@ -659,7 +672,7 @@ pub(super) fn draw_model_2d(
 pub(super) fn model_contains_point(m: &Model3D, wp: Vec2) -> bool {
     let scale = m.scale.unwrap_or(1.0);
     if matches!(m.builtin_id.as_deref(), Some("mountain") | Some("ground-terrain"))
-        && m.mountain_path.as_ref().map_or(false, |p| !p.is_empty())
+        && m.mountain_path.as_ref().is_some_and(|p| !p.is_empty())
     {
         let (lx, lz) = world_to_mountain_local(wp.x, wp.y, m);
         let (norm_r, _) = evaluate_mountain_local(lx, lz, m);
@@ -675,5 +688,268 @@ pub(super) fn model_contains_point(m: &Model3D, wp: Vec2) -> bool {
     let hw = (m.width * scale * 0.5).max(15.0);
     let hd = (m.depth * scale * 0.5).max(15.0);
     local.x.abs() <= hw && local.y.abs() <= hd
+}
+
+pub(super) fn draw_road_bus_stop_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    piece: &TrackPiece,
+    road_w_mm: f64,
+    ballast_col: Color32,
+) {
+    let c0 = &piece.connectors[0];
+    let c1 = &piece.connectors[1];
+    let dx = c1.x - c0.x;
+    let dy = c1.y - c0.y;
+    let len = dx.hypot(dy).max(1.0);
+    let fx = dx / len;
+    let fy = dy / len;
+    let nx = -fy;
+    let ny = fx;
+    let half_w = road_w_mm * 0.5;
+    let bay_w = road_w_mm * 0.36;
+    let plat_w = road_w_mm * 0.28;
+    let to_s = |u: f64, off: f64| -> Pos2 {
+        camera.world_to_screen(
+            rect,
+            c0.x + fx * (len * u) + nx * off,
+            c0.y + fy * (len * u) + ny * off,
+        )
+    };
+
+    // Tapered asphalt lay-by pocket on the right side
+    let bay_poly = vec![
+        to_s(0.12, half_w - 0.5),
+        to_s(0.24, half_w + bay_w),
+        to_s(0.76, half_w + bay_w),
+        to_s(0.88, half_w - 0.5),
+    ];
+    let bay_col = Color32::from_rgb(
+        ballast_col.r().saturating_sub(10),
+        ballast_col.g().saturating_sub(10),
+        ballast_col.b().saturating_sub(8),
+    );
+    painter.add(egui::Shape::convex_polygon(bay_poly, bay_col, Stroke::NONE));
+
+    // Yellow bus-bay lane divider + zigzag warning edge
+    let yellow = Color32::from_rgb(234, 179, 8);
+    let y_stroke = Stroke::new((1.6 * camera.zoom).max(1.0), yellow);
+    painter.line_segment([to_s(0.20, half_w), to_s(0.80, half_w)], y_stroke);
+    let mut zig = Vec::with_capacity(9);
+    for k in 0..=8 {
+        let u = 0.24 + (k as f64 / 8.0) * 0.52;
+        let off = half_w + if k % 2 == 0 { bay_w * 0.18 } else { bay_w * 0.82 };
+        zig.push(to_s(u, off));
+    }
+    painter.add(egui::Shape::line(zig, Stroke::new((1.2 * camera.zoom).max(0.9), yellow)));
+
+    // Concrete passenger waiting platform behind the bay
+    let plat_poly = vec![
+        to_s(0.20, half_w + bay_w),
+        to_s(0.80, half_w + bay_w),
+        to_s(0.80, half_w + bay_w + plat_w),
+        to_s(0.20, half_w + bay_w + plat_w),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        plat_poly,
+        Color32::from_rgb(203, 213, 225),
+        Stroke::new((1.0 * camera.zoom).max(0.7), Color32::from_rgb(100, 116, 139)),
+    ));
+
+    // Bus shelter roof on the platform
+    let sh_poly = vec![
+        to_s(0.34, half_w + bay_w + plat_w * 0.18),
+        to_s(0.64, half_w + bay_w + plat_w * 0.18),
+        to_s(0.64, half_w + bay_w + plat_w * 0.86),
+        to_s(0.34, half_w + bay_w + plat_w * 0.86),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        sh_poly,
+        Color32::from_rgba_unmultiplied(125, 211, 252, 165),
+        Stroke::new((1.2 * camera.zoom).max(0.8), Color32::from_rgb(51, 65, 85)),
+    ));
+
+    // Yellow/green German "H" bus stop sign marker
+    let sign_pos = to_s(0.74, half_w + bay_w + plat_w * 0.5);
+    let sign_r = (4.8 * camera.zoom).clamp(2.5, 8.0);
+    painter.circle(
+        sign_pos,
+        sign_r,
+        Color32::from_rgb(250, 204, 21),
+        Stroke::new((1.4 * camera.zoom).max(1.0), Color32::from_rgb(21, 128, 61)),
+    );
+}
+
+pub(super) fn draw_road_level_crossing_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    piece: &TrackPiece,
+    road_w_mm: f64,
+) {
+    let c0 = &piece.connectors[0];
+    let c1 = &piece.connectors[1];
+    let dx = c1.x - c0.x;
+    let dy = c1.y - c0.y;
+    let len = dx.hypot(dy).max(1.0);
+    let fx = dx / len;
+    let fy = dy / len;
+    let nx = -fy;
+    let ny = fx;
+    let half_w = road_w_mm * 0.5;
+    let to_s = |u: f64, off: f64| -> Pos2 {
+        camera.world_to_screen(
+            rect,
+            c0.x + fx * (len * u) + nx * off,
+            c0.y + fy * (len * u) + ny * off,
+        )
+    };
+
+    // Timber/rubber crossing deck slabs in the center (u = 0.36..0.64)
+    let deck_poly = vec![
+        to_s(0.36, -half_w),
+        to_s(0.64, -half_w),
+        to_s(0.64, half_w),
+        to_s(0.36, half_w),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        deck_poly,
+        Color32::from_rgb(92, 76, 62),
+        Stroke::new((1.1 * camera.zoom).max(0.8), Color32::from_rgb(51, 43, 36)),
+    ));
+    let seam_stroke = Stroke::new((1.0 * camera.zoom).max(0.7), Color32::from_rgb(58, 48, 39));
+    for k in 1..6 {
+        let u = 0.36 + (k as f64 / 6.0) * 0.28;
+        painter.line_segment([to_s(u, -half_w), to_s(u, half_w)], seam_stroke);
+    }
+
+    // Red/white warning bars + white stop lines on both approaches
+    let white_s = Stroke::new((2.2 * camera.zoom).max(1.2), Color32::from_rgb(248, 250, 252));
+    let red_s = Stroke::new((2.4 * camera.zoom).max(1.3), Color32::from_rgb(220, 38, 38));
+    for &(u_stop, u_warn) in &[(0.24_f64, 0.31_f64), (0.76_f64, 0.69_f64)] {
+        painter.line_segment([to_s(u_stop, -half_w * 0.92), to_s(u_stop, half_w * 0.92)], white_s);
+        for seg in 0..4 {
+            let a = -half_w * 0.92 + (seg as f64 / 4.0) * (half_w * 1.84);
+            let b = a + (half_w * 1.84) / 4.0;
+            painter.line_segment(
+                [to_s(u_warn, a), to_s(u_warn, b)],
+                if seg % 2 == 0 { red_s } else { white_s },
+            );
+        }
+    }
+
+    // St. Andrew's Cross (Andreaskreuz) warning markers on both right-hand approaches
+    let cross_r = (5.0 * camera.zoom).clamp(2.5, 7.5);
+    let x_stroke = Stroke::new((1.8 * camera.zoom).max(1.1), Color32::from_rgb(220, 38, 38));
+    for &(u_sign, side) in &[(0.26_f64, half_w + road_w_mm * 0.14), (0.74_f64, -(half_w + road_w_mm * 0.14))] {
+        let sc = to_s(u_sign, side);
+        painter.circle_filled(sc, cross_r * 1.15, Color32::from_rgb(248, 250, 252));
+        painter.line_segment(
+            [Pos2::new(sc.x - cross_r, sc.y - cross_r), Pos2::new(sc.x + cross_r, sc.y + cross_r)],
+            x_stroke,
+        );
+        painter.line_segment(
+            [Pos2::new(sc.x - cross_r, sc.y + cross_r), Pos2::new(sc.x + cross_r, sc.y - cross_r)],
+            x_stroke,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_road_roundabout_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    piece: &TrackPiece,
+    road_w_mm: f64,
+    ballast_half_mm: f64,
+    ballast_col: Color32,
+    is_selected: bool,
+) {
+    let c = &piece.connectors;
+    let center_w = Vec2 {
+        x: (c[0].x + c[1].x) * 0.5,
+        y: (c[0].y + c[1].y) * 0.5,
+    };
+    let span = (c[1].x - c[0].x).hypot(c[1].y - c[0].y).max(road_w_mm * 2.5);
+    let r_out = span * 0.365;
+    let r_in = (r_out - road_w_mm * 0.85).max(road_w_mm * 0.42);
+    let r_mid = (r_out + r_in) * 0.5;
+    let sc = camera.world_to_screen(rect, center_w.x, center_w.y);
+    let sr_out = (r_out as f32 * camera.zoom).max(6.0);
+    let sr_in = (r_in as f32 * camera.zoom).max(2.5);
+    let sr_mid = (r_mid as f32 * camera.zoom).max(4.0);
+
+    let has_sidewalk = piece.has_sidewalk == Some(true);
+    let sw_w = if has_sidewalk {
+        (road_w_mm * 0.24).clamp(6.0, 48.0)
+    } else {
+        0.0
+    };
+    let sw_px = sw_w as f32 * camera.zoom;
+
+    if is_selected {
+        let glow = Color32::from_rgba_unmultiplied(56, 189, 248, 110);
+        let glow_half = ballast_half_mm + sw_w + (3.5 / camera.zoom.max(0.1)) as f64;
+        for conn in c.iter().take(4) {
+            let arm = [Vec2 { x: conn.x, y: conn.y }, center_w];
+            draw_mitered_ribbon_2d(painter, rect, camera, &arm, glow_half, 0.45, glow);
+        }
+        painter.circle_filled(sc, sr_out + sw_px + 3.5, glow);
+    }
+
+    if has_sidewalk {
+        let sw_col = Color32::from_rgb(203, 213, 225);
+        let curb_col = Color32::from_rgb(148, 163, 184);
+        for conn in c.iter().take(4) {
+            let arm = [Vec2 { x: conn.x, y: conn.y }, center_w];
+            draw_mitered_ribbon_2d(painter, rect, camera, &arm, ballast_half_mm + sw_w, 0.35, sw_col);
+        }
+        painter.circle(
+            sc,
+            sr_out + sw_px,
+            sw_col,
+            Stroke::new((1.1 * camera.zoom).max(0.7), curb_col),
+        );
+    }
+
+    // 4 approach roads + outer circular asphalt ring
+    for conn in c.iter().take(4) {
+        let arm = [Vec2 { x: conn.x, y: conn.y }, center_w];
+        draw_mitered_ribbon_2d(painter, rect, camera, &arm, ballast_half_mm, 0.35, ballast_col);
+    }
+    painter.circle_filled(sc, sr_out, ballast_col);
+
+    // White circular lane marking + short approach centerlines
+    let mark_stroke = Stroke::new((1.5 * camera.zoom).max(1.0), Color32::from_rgb(241, 245, 249));
+    painter.circle_stroke(sc, sr_mid, mark_stroke);
+    for conn in c.iter().take(4) {
+        let dx = center_w.x - conn.x;
+        let dy = center_w.y - conn.y;
+        let d = dx.hypot(dy).max(1.0);
+        let stop_d = (d - r_out * 0.96).max(2.0);
+        let end_w = Vec2 {
+            x: conn.x + (dx / d) * stop_d,
+            y: conn.y + (dy / d) * stop_d,
+        };
+        painter.line_segment(
+            [
+                camera.world_to_screen(rect, conn.x, conn.y),
+                camera.world_to_screen(rect, end_w.x, end_w.y),
+            ],
+            mark_stroke,
+        );
+    }
+
+    // Stone curb ring + lush green central island + central foliage accent
+    let curb_w = (2.2 * camera.zoom).clamp(1.0, 4.5);
+    painter.circle(
+        sc,
+        sr_in,
+        Color32::from_rgb(74, 158, 72),
+        Stroke::new(curb_w, Color32::from_rgb(203, 213, 225)),
+    );
+    painter.circle_filled(sc, (sr_in * 0.42).max(1.5), Color32::from_rgb(46, 125, 50));
 }
 

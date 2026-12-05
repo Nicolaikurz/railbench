@@ -23,6 +23,8 @@ fn minimal_layout(pieces: Vec<TrackPiece>) -> Layout {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 

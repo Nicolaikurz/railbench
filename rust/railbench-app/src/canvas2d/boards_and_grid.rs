@@ -352,6 +352,76 @@ pub(super) fn draw_baseboards(
     header_rects
 }
 
+/// Draws standardized module end-profile interface markers (90° track centerline ticks & arrows)
+/// and live seam/joint warnings (turnout on seam, oblique crossing, misaligned interface) in 2D.
+pub(super) fn draw_module_overlays_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    layout: &Layout,
+    catalogs: &[Catalog],
+) {
+    use crate::board_tools::modules::{
+        module_interface_points, validate_module_joints, ModuleWarningKind,
+    };
+
+    let boards = crate::board_tools::get_baseboards_slice(layout);
+    let iface_col = Color32::from_rgb(14, 165, 233);
+    let guide_col = Color32::from_rgba_unmultiplied(14, 165, 233, 130);
+
+    for bb in &boards {
+        let ifaces = module_interface_points(bb);
+        for ip in ifaces {
+            let sp = camera.world_to_screen(rect, ip.x, ip.y);
+            if !rect.expand(48.0).contains(sp) {
+                continue;
+            }
+            let rad = ip.outward_deg.to_radians();
+            let (ox, oy) = (rad.cos(), rad.sin());
+            let (tx, ty) = (-oy, ox);
+            // 90° inward alignment centerline guide (36 mm inward)
+            let p_in = camera.world_to_screen(rect, ip.x - ox * 36.0, ip.y - oy * 36.0);
+            let p_out = camera.world_to_screen(rect, ip.x + ox * 14.0, ip.y + oy * 14.0);
+            painter.line_segment([p_in, sp], Stroke::new(1.4_f32, guide_col));
+            painter.line_segment([sp, p_out], Stroke::new(2.0_f32, iface_col));
+            // Perpendicular tick on module edge
+            let t0 = camera.world_to_screen(rect, ip.x - tx * 9.0, ip.y - ty * 9.0);
+            let t1 = camera.world_to_screen(rect, ip.x + tx * 9.0, ip.y + ty * 9.0);
+            painter.line_segment([t0, t1], Stroke::new(2.2_f32, iface_col));
+            painter.circle_filled(sp, 3.4, iface_col);
+        }
+    }
+
+    // Module seam / joint validation badges
+    let warnings = validate_module_joints(layout, catalogs);
+    for w in warnings {
+        let sp = camera.world_to_screen(rect, w.x, w.y);
+        if !rect.expand(36.0).contains(sp) {
+            continue;
+        }
+        let col = match w.kind {
+            ModuleWarningKind::TurnoutOnSeam => Color32::from_rgb(239, 68, 68),
+            ModuleWarningKind::ObliqueCrossing | ModuleWarningKind::MisalignedInterface => {
+                Color32::from_rgb(245, 158, 11)
+            }
+        };
+        let r = 8.5_f32;
+        let tri = vec![
+            Pos2::new(sp.x, sp.y - r),
+            Pos2::new(sp.x + r * 0.9, sp.y + r * 0.72),
+            Pos2::new(sp.x - r * 0.9, sp.y + r * 0.72),
+        ];
+        painter.add(egui::Shape::convex_polygon(tri, col, Stroke::new(1.2_f32, Color32::WHITE)));
+        painter.text(
+            Pos2::new(sp.x, sp.y + 1.0),
+            egui::Align2::CENTER_CENTER,
+            "!",
+            FontId::monospace(10.0),
+            Color32::WHITE,
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layer_wood_plates(
     painter: &egui::Painter,
@@ -726,19 +796,21 @@ pub(super) fn draw_rulers(painter: &egui::Painter, rect: Rect, camera: &Camera2D
 
 pub(super) fn brighten_color(c: Color32, amount: f32) -> Color32 {
     let t = amount.clamp(0.0, 1.0);
-    let r = (c.r() as f32 + (255.0 - c.r() as f32) * t).round() as u8;
-    let g = (c.g() as f32 + (255.0 - c.g() as f32) * t).round() as u8;
-    let b = (c.b() as f32 + (255.0 - c.b() as f32) * t).round() as u8;
-    Color32::from_rgba_unmultiplied(r, g, b, c.a())
+    let [cr, cg, cb, ca] = c.to_srgba_unmultiplied();
+    let r = (cr as f32 + (255.0 - cr as f32) * t).round() as u8;
+    let g = (cg as f32 + (255.0 - cg as f32) * t).round() as u8;
+    let b = (cb as f32 + (255.0 - cb as f32) * t).round() as u8;
+    Color32::from_rgba_unmultiplied(r, g, b, ca)
 }
 
 pub(super) fn desaturate_color(c: Color32, sat_drop: f32, alpha_scale: f32) -> Color32 {
-    let luma = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
+    let [cr, cg, cb, ca] = c.to_srgba_unmultiplied();
+    let luma = 0.299 * cr as f32 + 0.587 * cg as f32 + 0.114 * cb as f32;
     let t = sat_drop.clamp(0.0, 1.0);
-    let r = (c.r() as f32 * (1.0 - t) + luma * t).round() as u8;
-    let g = (c.g() as f32 * (1.0 - t) + luma * t).round() as u8;
-    let b = (c.b() as f32 * (1.0 - t) + luma * t).round() as u8;
-    let a = ((c.a() as f32) * alpha_scale.clamp(0.1, 1.0)).round() as u8;
+    let r = (cr as f32 * (1.0 - t) + luma * t).round() as u8;
+    let g = (cg as f32 * (1.0 - t) + luma * t).round() as u8;
+    let b = (cb as f32 * (1.0 - t) + luma * t).round() as u8;
+    let a = ((ca as f32) * alpha_scale.clamp(0.1, 1.0)).round() as u8;
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 

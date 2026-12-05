@@ -197,21 +197,19 @@ impl RailbenchApp {
             if do_group {
                 self.toggle_group_selected();
             }
-            if do_split_replace {
-                if self.selected.len() == 1 {
+            if do_split_replace
+                && self.selected.len() == 1 {
                     if let Some(pid) = self.layout.pieces.iter().find(|p| self.selected.contains(&p.id)).map(|p| p.id.clone()) {
                         self.replace_track_search.clear();
                         self.show_replace_track_piece_id = Some(pid);
                     }
                 }
-            }
-            if do_track_props {
-                if self.selected.len() == 1 {
+            if do_track_props
+                && self.selected.len() == 1 {
                     if let Some(pid) = self.layout.pieces.iter().find(|p| self.selected.contains(&p.id)).map(|p| p.id.clone()) {
                         self.show_track_props_piece_id = Some(pid);
                     }
                 }
-            }
             if do_delete { self.delete_selected(); }
             if toggle_3d { self.toggle_3d(); }
             if toggle_rulers {
@@ -265,6 +263,22 @@ impl RailbenchApp {
             if toggle_lantern { self.toggle_selected_lantern(); }
             if toggle_decoder { self.toggle_selected_decoder(); }
             if toggle_signal { self.toggle_selected_signal(); }
+            let (tab_tracks, tab_roads, tab_models) = ctx.input(|i| {
+                let s = &self.app_settings;
+                (
+                    s.matches_action(KeyAction::TabTracks, i),
+                    s.matches_action(KeyAction::TabRoads, i),
+                    s.matches_action(KeyAction::TabModels, i),
+                )
+            });
+            if tab_tracks {
+                self.sidebar_tab = SidebarTab::Tracks;
+            } else if tab_roads {
+                self.sidebar_tab = SidebarTab::Roads;
+            } else if tab_models {
+                self.sidebar_tab = SidebarTab::Models;
+            }
+
             if open_help { self.show_help_dialog = true; }
             if do_deselect {
                 if self.show_help_dialog {
@@ -288,7 +302,8 @@ impl RailbenchApp {
                     || self.dragging_model_rot.is_some()
                     || self.dragging_track_rot.is_some()
                     || self.ramp_sel.pick_mode.is_some()
-                    || self.gen_pick_mode
+                    || self.ramp_gen.pick_mode
+                    || self.bg_image_runtime.calibrating
                 {
                     self.terrain_brush.set_active(false, None, None);
                     self.dragging_catalog_entry = None;
@@ -303,7 +318,8 @@ impl RailbenchApp {
                     self.dragging_track_rot = None;
                     self.board_snap_guides.clear();
                     self.ramp_sel.pick_mode = None;
-                    self.gen_pick_mode = false;
+                    self.ramp_gen.pick_mode = false;
+                    self.bg_image_runtime.cancel_calibration();
                 } else if self.is_3d_mode {
                     if self.edit_3d.enabled && !self.selected.is_empty() {
                         self.selected.clear();

@@ -75,7 +75,7 @@ pub fn draw_viewport_3d(
     let (rect, response) = ui.allocate_exact_size(avail, Sense::click_and_drag());
 
     let sculpt_mode = edit.terrain_brush.active && edit.terrain_brush.is_heightfield_mode();
-    let (consumed_primary_drag, consumed_scroll, edit_out) = if sculpt_mode {
+    let (consumed_primary_drag, consumed_scroll, mut edit_out) = if sculpt_mode {
         handle_3d_terrain_sculpt_interaction(
             ui,
             rect,
@@ -104,6 +104,19 @@ pub fn draw_viewport_3d(
         );
         (cd, false, eo)
     };
+
+    if !sculpt_mode
+        && !consumed_primary_drag
+        && edit_out.quick_add_at.is_none()
+        && response.clicked_by(egui::PointerButton::Primary)
+    {
+        if let Some(hp) = ui.input(|i| i.pointer.interact_pos()).or_else(|| response.interact_pointer_pos()) {
+            if rect.contains(hp) {
+                edit_out.cycle_signal_piece =
+                    pick_3d_signal_at_screen(edit.layout, edit.catalogs, camera, rect, hp);
+            }
+        }
+    }
 
     let shift_held = ui.input(|i| i.modifiers.shift);
     // Full 360° / 180° Orbit (left drag on empty space, or right-drag while sculpting terrain)
@@ -345,9 +358,12 @@ pub fn draw_viewport_3d(
                         {
                             *day_night_active = !*day_night_active;
                         }
-                        ui.add_sized(
-                            [86.0, 18.0],
-                            egui::Slider::new(time_of_day, 0.0..=24.0).show_value(false),
+                        crate::theme::railbench_slider(
+                            ui,
+                            time_of_day,
+                            0.0..=24.0,
+                            Some(Color32::from_rgb(250, 204, 21)),
+                            Some(86.0),
                         );
                         if hud_3d_pill_button(
                             ui,

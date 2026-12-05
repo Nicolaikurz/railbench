@@ -430,6 +430,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
 
         let cam = Camera3D {
@@ -527,6 +529,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
 
         let cam = Camera3D {
@@ -597,6 +601,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
 
         let drop_near_right = Vec2 {
@@ -657,6 +663,8 @@ mod tests {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
         let mut selected = HashSet::new();
         selected.insert("t-rot3d".to_string());

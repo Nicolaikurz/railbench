@@ -103,6 +103,17 @@ pub const BUILTIN_MODELS: &[BuiltinModelDef] = &[
         height: 125.0,
     },
     BuiltinModelDef {
+        id: "apartment-house",
+        name_de: "Mehrfamilienhaus (5 Wohnungen)",
+        name_en: "Apartment House (5 Units)",
+        category: "buildings",
+        desc_de: "Mehrfamilienhaus mit 5 Wohnungen, Balkonen, Treppenhaus und Dachgeschoss.",
+        desc_en: "Multi-family residential building with 5 apartments, balconies, stairwell, and penthouse.",
+        width: 170.0,
+        depth: 105.0,
+        height: 185.0,
+    },
+    BuiltinModelDef {
         id: "water-tower",
         name_de: "Wasserturm",
         name_en: "Water Tower",
@@ -217,11 +228,11 @@ pub const BUILTIN_MODELS: &[BuiltinModelDef] = &[
         name_de: "Wolkenkratzer / Hochhaus",
         name_en: "Skyscraper / High-Rise",
         category: "buildings",
-        desc_de: "Modernes Hochhaus mit Glasfassade und Antennenmast.",
-        desc_en: "Modern high-rise tower with glass facade, setback, and antenna.",
-        width: 130.0,
-        depth: 110.0,
-        height: 280.0,
+        desc_de: "Hoher Wolkenkratzer mit 27 Etagen, Glasfassade, Terrassen und Antennenmast.",
+        desc_en: "Tall 27-storey high-rise tower with glass facade, setback terraces, and spire.",
+        width: 140.0,
+        depth: 120.0,
+        height: 520.0,
     },
     BuiltinModelDef {
         id: "industry-building",
@@ -292,8 +303,6 @@ const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 mod gltf;
 #[allow(unused_imports)]
 use gltf::*;
-pub use gltf::{import_model_from_path, decode_custom_model_mesh};
-#[cfg(test)]
-pub use gltf::base64_encode;
+pub use gltf::{base64_decode, base64_encode, decode_custom_model_mesh, import_model_from_path};
 #[cfg(test)]
 mod tests;

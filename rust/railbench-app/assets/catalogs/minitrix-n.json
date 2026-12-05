@@ -294,7 +294,7 @@
     {
       "id": "14956",
       "name": "Bogenweiche links BWL (R1/R2)",
-      "nameEn": "Curveweiche left BWL (R1/R2)",
+      "nameEn": "Curved Turnout left BWL (R1/R2)",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innenbogen R1 / 30°, Außenbogen R2 / 30°",
@@ -308,7 +308,7 @@
     {
       "id": "14957",
       "name": "Bogenweiche rechts BWR (R1/R2)",
-      "nameEn": "Curveweiche right BWR (R1/R2)",
+      "nameEn": "Curved Turnout right BWR (R1/R2)",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innenbogen R1 / 30°, Außenbogen R2 / 30°",

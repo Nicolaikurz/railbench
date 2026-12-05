@@ -338,6 +338,43 @@
       "gauge": 45
     },
     {
+      "id": "ST-G-RND",
+      "name": "Kreisverkehr 1000 mm (G)",
+      "nameEn": "Roundabout 1000 mm (Scale G)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 1000 mm × 1000 mm mit begrünter Mittelinsel (Ø 730 mm, Fahrbahnbreite 230 mm)",
+      "descriptionEn": "4-way roundabout 1000 mm × 1000 mm with landscaped central island (Ø 730 mm, road width 230 mm)",
+      "length": 1000,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 230,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 1000,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 500.0,
+          "y": 500.0,
+          "angle": 90
+        },
+        {
+          "x": 500.0,
+          "y": -500.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 45.0
+    },
+    {
       "id": "ST-G-Y-45",
       "name": "Y-Einmündung / Abzweig 45° (G)",
       "nameEn": "Y-Junction 45° (Scale G)",

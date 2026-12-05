@@ -26,10 +26,10 @@ pub fn update_scene_3d_cache(
         .collect();
 
     let (sig_env, sig_boards, sig_terrain, sig_tracks) = compute_submesh_signatures(layout, opts, &boards);
-    let need_env = cache.env.as_ref().map_or(true, |(s, _)| *s != sig_env);
-    let need_boards = cache.boards.as_ref().map_or(true, |(s, _)| *s != sig_boards);
-    let need_terrain = cache.terrain.as_ref().map_or(true, |(s, _)| *s != sig_terrain);
-    let need_tracks = cache.tracks_and_models.as_ref().map_or(true, |(s, _)| *s != sig_tracks);
+    let need_env = cache.env.as_ref().is_none_or(|(s, _)| *s != sig_env);
+    let need_boards = cache.boards.as_ref().is_none_or(|(s, _)| *s != sig_boards);
+    let need_terrain = cache.terrain.as_ref().is_none_or(|(s, _)| *s != sig_terrain);
+    let need_tracks = cache.tracks_and_models.as_ref().is_none_or(|(s, _)| *s != sig_tracks);
 
     let hw_threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     cache.last_build_threads = hw_threads;
@@ -64,7 +64,7 @@ pub fn update_scene_3d_cache(
                 let table_layer = layout.layers.as_ref().and_then(|ls| {
                     ls.iter().find(|l| l.height_mm.unwrap_or(0.0).abs() < 1e-6)
                 });
-                let table_visible = table_layer.map_or(true, |l| l.visible);
+                let table_visible = table_layer.is_none_or(|l| l.visible);
                 if table_visible {
                     for b in boards_ref {
                         let poly = board_tools::get_baseboard_polygon(b);
@@ -232,10 +232,10 @@ pub fn update_scene_3d_cache(
         let terrain_handle = if need_terrain {
             Some(s.spawn(move || {
                 let mut terrain_mesh = SceneMesh3D::default();
-                let has_layer_hf = layout.layers.as_ref().map_or(false, |ls| {
+                let has_layer_hf = layout.layers.as_ref().is_some_and(|ls| {
                     ls.iter().any(|l| l.visible && l.terrain_field.is_some())
                 });
-                let has_legacy_terrain = layout.models.as_ref().map_or(false, |ms| {
+                let has_legacy_terrain = layout.models.as_ref().is_some_and(|ms| {
                     ms.iter().any(|m| {
                         matches!(m.builtin_id.as_deref(), Some("mountain") | Some("ground-terrain"))
                     })
@@ -520,10 +520,11 @@ pub fn update_scene_3d_cache(
                 .retain(|cid, _| active_proto_ids.contains(cid));
 
             // Parallelize non-terrain 3D building/model meshes alongside chunked non-catenary custom/sloped track meshes
+            let transparent_hall_roofs = opts.transparent_hall_roofs;
             let mut textured_meshes: Vec<TexturedSubmesh3D> = Vec::new();
             std::thread::scope(|s_trk| {
                 let model_chunks_handle = if hw_threads > 1 && visible_models.len() >= 2 {
-                    let chunk_sz = (visible_models.len() + hw_threads - 1) / hw_threads;
+                    let chunk_sz = visible_models.len().div_ceil(hw_threads);
                     let handles: Vec<_> = visible_models
                         .chunks(chunk_sz)
                         .map(|chunk| {
@@ -533,7 +534,15 @@ pub fn update_scene_3d_cache(
                                 let mut mglass = Vec::new();
                                 let mut mtex = Vec::new();
                                 for &(m, y0) in chunk {
-                                    push_model_3d(&mut mv, &mut mi, &mut mglass, &mut mtex, m, y0);
+                                    push_model_3d(
+                                        &mut mv,
+                                        &mut mi,
+                                        &mut mglass,
+                                        &mut mtex,
+                                        m,
+                                        y0,
+                                        transparent_hall_roofs,
+                                    );
                                 }
                                 SceneMesh3D { vertices: mv, indices: mi, glass_indices: mglass, instanced_tracks: Vec::new(), textured_meshes: mtex }
                             })
@@ -545,7 +554,7 @@ pub fn update_scene_3d_cache(
                 };
 
                 let track_chunks_handle = if hw_threads > 1 && non_cat_pieces.len() >= 16 {
-                    let chunk_sz = (non_cat_pieces.len() + hw_threads - 1) / hw_threads;
+                    let chunk_sz = non_cat_pieces.len().div_ceil(hw_threads);
                     let handles: Vec<_> = non_cat_pieces
                         .chunks(chunk_sz)
                         .map(|chunk| {
@@ -569,6 +578,7 @@ pub fn update_scene_3d_cache(
                                         opts.turntable_angles_deg.get(&piece.id).copied().unwrap_or(0.0),
                                         opts.transfer_offsets_mm.get(&piece.id).copied(),
                                         opts.active_uncouplers.contains(&piece.id),
+                                        opts.signal_states.get(&piece.id).copied().unwrap_or_default(),
                                         &mut dummy_cat,
                                     );
                                     if piece.has_tunnel == Some(true) && piece.connectors.len() < 6 {
@@ -611,7 +621,15 @@ pub fn update_scene_3d_cache(
                     }
                 } else {
                     for &(m, y0) in &visible_models {
-                        push_model_3d(&mut verts, &mut idxs, &mut glass_idxs, &mut textured_meshes, m, y0);
+                        push_model_3d(
+                            &mut verts,
+                            &mut idxs,
+                            &mut glass_idxs,
+                            &mut textured_meshes,
+                            m,
+                            y0,
+                            transparent_hall_roofs,
+                        );
                     }
                 }
 
@@ -643,6 +661,7 @@ pub fn update_scene_3d_cache(
                             opts.turntable_angles_deg.get(&piece.id).copied().unwrap_or(0.0),
                             opts.transfer_offsets_mm.get(&piece.id).copied(),
                             opts.active_uncouplers.contains(&piece.id),
+                            opts.signal_states.get(&piece.id).copied().unwrap_or_default(),
                             &mut dummy_cat,
                         );
                         if piece.has_tunnel == Some(true) && piece.connectors.len() < 6 {
@@ -681,6 +700,7 @@ pub fn update_scene_3d_cache(
                             opts.turntable_angles_deg.get(&piece.id).copied().unwrap_or(0.0),
                             opts.transfer_offsets_mm.get(&piece.id).copied(),
                             opts.active_uncouplers.contains(&piece.id),
+                            opts.signal_states.get(&piece.id).copied().unwrap_or_default(),
                             &mut cat_ctx,
                         );
                         if piece.has_tunnel == Some(true) && piece.connectors.len() < 6 {
@@ -701,6 +721,13 @@ pub fn update_scene_3d_cache(
                     cat_ctx.finalize_masts(&mut verts, &mut idxs);
                 }
             });
+
+            let crossings = crate::vehicle_sim::level_crossings::detect_level_crossings(layout, catalogs);
+            crate::vehicle_sim::level_crossings::push_level_crossings_static_3d(
+                &mut verts,
+                &mut idxs,
+                &crossings,
+            );
 
             for sc in &opts.short_circuit_points {
                 let sy = sc[1] as f32;

@@ -79,7 +79,7 @@ pub(crate) fn sample_track_branches_world(piece: &TrackPiece, entry: Option<&Cat
             sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 12),
         ],
         4 => {
-            let is_three_way = entry.map_or(false, |e| e.kind == "three-way") || {
+            let is_three_way = entry.is_some_and(|e| e.kind == "three-way") || {
                 let a0 = c[0].angle.to_radians();
                 let (v0x, v0y) = (a0.cos(), a0.sin());
                 c[1..4]
@@ -97,7 +97,7 @@ pub(crate) fn sample_track_branches_world(piece: &TrackPiece, entry: Option<&Cat
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[2].x, c[2].y, c[2].angle, 16),
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[3].x, c[3].y, c[3].angle, 16),
                 ]
-            } else if entry.map_or(false, |e| e.kind == "double-slip") {
+            } else if entry.is_some_and(|e| e.kind == "double-slip") {
                 vec![
                     sample_arc_between_connectors(c[0].x, c[0].y, c[0].angle, c[1].x, c[1].y, c[1].angle, 16),
                     sample_arc_between_connectors(c[2].x, c[2].y, c[2].angle, c[3].x, c[3].y, c[3].angle, 16),
@@ -246,6 +246,7 @@ pub fn export_layout_svg_with_options(
     }
 
     if opts.show_baseboards {
+        let fill_surface = crate::export::should_fill_board_surface(opts, None, false);
         for bb in get_baseboards_slice(layout) {
             if !bb.enabled {
                 continue;
@@ -259,10 +260,31 @@ pub fn export_layout_svg_with_options(
                 .map(|p| format!("{:.1},{:.1}", p.x, p.y))
                 .collect::<Vec<_>>()
                 .join(" ");
-            let fill = if opts.monochrome { "#f8fafc" } else { "#f1f5f9" };
+            let (fill, stroke) = if fill_surface {
+                let (fr, sr) = crate::export::export_board_surface_rgb(&bb.style);
+                (
+                    format!(
+                        "#{:02x}{:02x}{:02x}",
+                        (fr[0] * 255.0).round() as u8,
+                        (fr[1] * 255.0).round() as u8,
+                        (fr[2] * 255.0).round() as u8,
+                    ),
+                    format!(
+                        "#{:02x}{:02x}{:02x}",
+                        (sr[0] * 255.0).round() as u8,
+                        (sr[1] * 255.0).round() as u8,
+                        (sr[2] * 255.0).round() as u8,
+                    ),
+                )
+            } else {
+                (
+                    if opts.monochrome { "#f8fafc" } else { "#f1f5f9" }.to_string(),
+                    "#64748b".to_string(),
+                )
+            };
             let _ = writeln!(
                 svg,
-                r##"  <polygon points="{pts_s}" fill="{fill}" stroke="#64748b" stroke-width="3"/>"##
+                r##"  <polygon points="{pts_s}" fill="{fill}" stroke="{stroke}" stroke-width="3"/>"##
             );
         }
     }

@@ -231,12 +231,25 @@ impl VehicleSimState {
             }
         }
         let dt = dt_secs.clamp(0.0, 0.1);
+        self.crossing_flash_time += dt;
+        self.update_crossing_states(layout, catalogs);
         let sf = scale_factor_from_h0(&layout.scale).max(0.1);
         let mut walk_cache = TrackWalkCache::new(
             layout,
             catalogs,
             &self.turntable_angles_deg,
             &self.transfer_offsets_mm,
+        );
+
+        // Advance active automatic A <-> B train line timetables before force integration
+        super::line_plan::step_train_line_plans(
+            &mut self.vehicles,
+            &mut self.turnout_states,
+            &mut self.turnout_version,
+            dt,
+            layout,
+            catalogs,
+            &mut walk_cache,
         );
 
         let mut all_obbs: Vec<Obb2D> = Vec::with_capacity(self.vehicles.len() * 3);
@@ -282,6 +295,17 @@ impl VehicleSimState {
                 let look_dist =
                     (24.0 * veh_sf + v.current_speed_mm_s * 0.65).clamp(24.0 * veh_sf, 160.0 * veh_sf);
                 let pw = def.width_h0_mm * veh_sf * 0.44;
+                let lane_offset = if v.domain == super::VehicleDomain::Road {
+                    let road_w = walk_cache
+                        .piece_idx(&v.piece_id)
+                        .and_then(|idx| walk_cache.get_or_sample(idx).entry)
+                        .and_then(|e| e.road_width)
+                        .unwrap_or(60.0 * veh_sf);
+                    (road_w * 0.25).clamp(4.0 * veh_sf, 32.0 * veh_sf)
+                } else {
+                    0.0
+                };
+                let lane_sign = if moving_back { -1.0 } else { 1.0 };
                 let mut hit = false;
                 for &frac in &[0.22_f64, 0.58, 1.0] {
                     let probe_delta = lead_bumper_offset + travel_sign * (look_dist * frac);
@@ -297,8 +321,8 @@ impl VehicleSimState {
                     );
                     let rad = tang.to_radians();
                     let probe_obb = Obb2D {
-                        cx: px,
-                        cy: py,
+                        cx: px - rad.sin() * lane_offset * lane_sign,
+                        cy: py + rad.cos() * lane_offset * lane_sign,
                         cz: pz,
                         hx: (10.0 * veh_sf).max(4.0),
                         hy: pw,
@@ -317,8 +341,68 @@ impl VehicleSimState {
                 hit
             };
 
+            let signal_ahead = super::signals::check_signal_ahead(
+                &mut walk_cache,
+                &self.turnout_states,
+                &self.signal_states,
+                &self.vehicles[vi],
+                veh_sf,
+            );
+            let road_crossing_stop = super::level_crossings::check_road_crossing_ahead(
+                &mut walk_cache,
+                &self.turnout_states,
+                &self.level_crossings,
+                &self.crossing_closed,
+                &self.vehicles[vi],
+                veh_sf,
+            );
+            let dead_end_mm = if self.vehicles[vi].shuttle_enabled {
+                super::signals::dead_end_ahead_mm(
+                    &mut walk_cache,
+                    &self.turnout_states,
+                    &self.vehicles[vi],
+                    75.0 * veh_sf,
+                )
+            } else {
+                None
+            };
+
             let v = &mut self.vehicles[vi];
+            if v.shuttle_enabled && v.throttle > 0.05 {
+                v.shuttle_cruise_throttle = v.throttle;
+            }
+            if v.line_plan
+                .as_ref()
+                .is_some_and(|lp| lp.active && lp.dwell_remaining_s > 0.0)
+            {
+                v.velocity_mm_s = 0.0;
+                v.current_speed_mm_s = 0.0;
+                v.blocked_ahead = blocked_lookahead;
+                v.stopped_at_signal = false;
+                v.caution_speed_limit = false;
+                continue;
+            }
+            if v.shuttle_enabled && v.shuttle_wait_remaining_s > 0.0 {
+                v.velocity_mm_s = 0.0;
+                v.current_speed_mm_s = 0.0;
+                v.blocked_ahead = blocked_lookahead;
+                v.stopped_at_signal = false;
+                v.caution_speed_limit = false;
+                v.shuttle_wait_remaining_s = (v.shuttle_wait_remaining_s - dt).max(0.0);
+                if v.shuttle_wait_remaining_s <= 0.0 {
+                    v.reverse = !v.reverse;
+                    v.throttle = v.shuttle_cruise_throttle.max(0.35);
+                }
+                continue;
+            }
+
             v.blocked_ahead = blocked_lookahead;
+            v.stopped_at_signal =
+                signal_ahead == super::signals::SignalAhead::Stop || road_crossing_stop;
+            v.caution_speed_limit = signal_ahead == super::signals::SignalAhead::Caution;
+            let stop_hold = blocked_lookahead || v.stopped_at_signal;
+            let shuttle_braking_end = v.shuttle_enabled && dead_end_mm.is_some_and(|d| d <= 52.0 * veh_sf);
+
             let def = v.kind.def();
             if def.tractive_kn <= 0.0 && v.throttle < 0.01 && v.current_speed_mm_s < 0.5 {
                 v.velocity_mm_s = 0.0;
@@ -326,11 +410,18 @@ impl VehicleSimState {
                 continue;
             }
             let max_v = def.max_speed_mm_s * veh_sf;
+            let eff_max_v = if v.caution_speed_limit {
+                max_v * 0.45
+            } else if shuttle_braking_end {
+                (max_v * 0.25).max(20.0 * veh_sf)
+            } else {
+                max_v
+            };
             let dir_sign = if v.reverse { -1.0 } else { 1.0 };
-            let v_target = if blocked_lookahead {
+            let v_target = if stop_hold {
                 0.0
             } else {
-                dir_sign * (v.throttle.clamp(0.0, 1.0) as f64) * max_v
+                (dir_sign * (v.throttle.clamp(0.0, 1.0) as f64) * max_v).clamp(-eff_max_v, eff_max_v)
             };
 
             let prev_pid = v.piece_id.clone();
@@ -361,9 +452,9 @@ impl VehicleSimState {
             let v_err = v_target - v.velocity_mm_s;
             let same_dir = v.velocity_mm_s.abs() < 1.5 || (v_target * v.velocity_mm_s >= 0.0);
             let want_accel =
-                !blocked_lookahead && same_dir && v_target.abs() > v.velocity_mm_s.abs() + 0.5;
+                !stop_hold && same_dir && v_target.abs() > v.velocity_mm_s.abs() + 0.5;
             let want_brake =
-                blocked_lookahead || !same_dir || (v_target.abs() + 0.5 < v.velocity_mm_s.abs());
+                stop_hold || !same_dir || (v_target.abs() + 0.5 < v.velocity_mm_s.abs());
 
             let f_drive = if want_accel {
                 let throttle_frac = (v.throttle.clamp(0.0, 1.0) as f64).max(0.15);
@@ -371,7 +462,7 @@ impl VehicleSimState {
                 let err_gain = (v_err.abs() / (max_v * 0.18).max(1.0)).clamp(0.15, 1.0);
                 dir_sign * def.tractive_kn * throttle_frac * speed_taper * err_gain
             } else if want_brake {
-                if blocked_lookahead {
+                if stop_hold {
                     if v.velocity_mm_s.abs() > 0.2 {
                         -v.velocity_mm_s.signum() * brake_total_kn * 1.35
                     } else {
@@ -397,12 +488,11 @@ impl VehicleSimState {
             let a_model = (a_proto / 0.087) * sf * 2.2;
             let mut next_v = v.velocity_mm_s + a_model * dt;
 
-            if (blocked_lookahead || v.throttle < 0.01)
+            if ((stop_hold || v.throttle < 0.01)
                 && next_v.abs() < 3.0 * sf
-                && v.velocity_mm_s.abs() < 8.0 * sf
+                && v.velocity_mm_s.abs() < 8.0 * sf)
+                || (stop_hold && v.velocity_mm_s * next_v <= 0.0)
             {
-                next_v = 0.0;
-            } else if blocked_lookahead && v.velocity_mm_s * next_v <= 0.0 {
                 next_v = 0.0;
             } else if same_dir && (v_target - v.velocity_mm_s) * (v_target - next_v) < 0.0 {
                 next_v = v_target;
@@ -503,7 +593,11 @@ impl VehicleSimState {
                         v.dist_mm = boundary_dist;
                         v.velocity_mm_s = 0.0;
                         v.current_speed_mm_s = 0.0;
-                        v.reverse = !v.reverse;
+                        if want_road {
+                            v.forward = !v.forward;
+                        } else {
+                            v.reverse = !v.reverse;
+                        }
                         break;
                     }
                     match walk_cache.resolve_transition(
@@ -559,7 +653,15 @@ impl VehicleSimState {
                     v.velocity_mm_s = 0.0;
                     v.current_speed_mm_s = 0.0;
                     if !is_special {
-                        v.reverse = !v.reverse;
+                        if v.domain == super::VehicleDomain::Road {
+                            // Road vehicles make a U-turn at dead-end streets: flip forward orientation
+                            // so they continue driving forward on the opposite (right-hand) lane.
+                            v.forward = !v.forward;
+                        } else if v.shuttle_enabled {
+                            v.shuttle_wait_remaining_s = v.shuttle_dwell_s.clamp(0.5, 60.0);
+                        } else {
+                            v.reverse = !v.reverse;
+                        }
                     }
                     break;
                 }
@@ -574,7 +676,7 @@ impl VehicleSimState {
             recompute_vehicle_poses_cached(v, &mut walk_cache, &self.turnout_states);
             if ds.abs() > 1e-6 {
                 let collided = v.cached_poses.iter().any(|p| {
-                    let my_obb = Obb2D::from_pose(p, vi, 3.0 * veh_sf, -1.0 * veh_sf);
+                    let my_obb = Obb2D::from_pose(p, vi, 3.0 * veh_sf, -veh_sf);
                     all_obbs
                         .iter()
                         .any(|o| o.owner_idx != vi && obb_overlaps(&my_obb, o, veh_z_clear))
@@ -598,5 +700,6 @@ impl VehicleSimState {
                 all_obbs.push(Obb2D::from_pose(p, vi, 0.0, 0.0));
             }
         }
+        self.update_auto_block_signals(layout);
     }
 }

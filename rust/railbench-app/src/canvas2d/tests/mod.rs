@@ -21,6 +21,8 @@ fn make_layout_with_pieces(pieces: Vec<TrackPiece>) -> Layout {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 

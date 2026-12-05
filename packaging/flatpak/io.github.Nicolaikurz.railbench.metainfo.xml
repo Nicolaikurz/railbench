@@ -31,16 +31,24 @@
   <url type="help">https://github.com/Nicolaikurz/railbench/blob/main/docs/BUILD_GUIDE.md</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-1.png</image>
-      <caption>2D CAD Track Planning with exact turnout geometry and electrical simulation</caption>
+      <image type="source" width="1591" height="992">https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-1.png</image>
+      <caption>Hardware-accelerated 3D Hall &amp; Landscape view with CAD ViewCube, turntable, terrain, and buildings</caption>
+      <caption xml:lang="de">Hardwarebeschleunigte 3D-Hallen- &amp; Landschaftsansicht mit CAD-ViewCube, Drehscheibe, Gelände und Gebäuden</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-2.png</image>
-      <caption>Interactive 3D elevation view with terrain, realistic lighting, and CAD ViewCube</caption>
+      <image type="source" width="1591" height="992">https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-2.png</image>
+      <caption>2D CAD Track &amp; Road Planner in Dark Mode with exact turnout geometry, layers, and terrain contours</caption>
+      <caption xml:lang="de">2D-CAD-Gleis- &amp; Straßenplaner im Dunkelmodus mit exakter Weichengeometrie, Ebenen und Höhenlinien</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-3.png</image>
-      <caption>Dedicated Terrain and Mountain Editor with automated tunnels and custom layout sketcher</caption>
+      <image type="source" width="1240" height="780">https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-3.png</image>
+      <caption>Detachable Drive, 3D Cab View, and multi-layer Signal Box (Stellwerk) for live train &amp; vehicle operation</caption>
+      <caption xml:lang="de">Separates Fahrbetrieb-, 3D-Führerstand- und Mehrebenen-Stellwerk-Fenster für Live-Zug- &amp; Fahrzeugbetrieb</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1360" height="860">https://raw.githubusercontent.com/Nicolaikurz/railbench/main/docs/assets/screenshot-4.png</image>
+      <caption>2D CAD Track &amp; Road Planner in Light Mode with Modern Workbench theme and floating layers panel</caption>
+      <caption xml:lang="de">2D-CAD-Gleis- &amp; Straßenplaner im Hellmodus mit Modern-Workbench-Design und schwebendem Ebenenmenü</caption>
     </screenshot>
   </screenshots>
   <categories>

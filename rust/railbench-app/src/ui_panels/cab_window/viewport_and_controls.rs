@@ -104,8 +104,8 @@ impl CabCameraSmoother {
             }
             CabCameraMode::Roof => {
                 let alpha_pos = 1.0 - (-dt * 22.0_f32).exp();
-                for i in 0..3 {
-                    self.eye[i] += (raw_eye[i] - self.eye[i]) * alpha_pos;
+                for (eye_c, raw_c) in self.eye.iter_mut().zip(raw_eye.iter()) {
+                    *eye_c += (*raw_c - *eye_c) * alpha_pos;
                 }
                 let dx = self.eye[0] - raw_eye[0];
                 let dz = self.eye[2] - raw_eye[2];
@@ -119,8 +119,8 @@ impl CabCameraSmoother {
             }
             CabCameraMode::Chase => {
                 let alpha_pos = 1.0 - (-dt * 14.0_f32).exp();
-                for i in 0..3 {
-                    self.eye[i] += (raw_eye[i] - self.eye[i]) * alpha_pos;
+                for (eye_c, raw_c) in self.eye.iter_mut().zip(raw_eye.iter()) {
+                    *eye_c += (*raw_c - *eye_c) * alpha_pos;
                 }
                 10.0_f32
             }
@@ -208,7 +208,7 @@ pub(super) fn draw_active_cab_viewport(
     let rz = yaw_rad.cos() * fwd_sign;
 
     let base = [base_x as f32, base_z as f32 + y_off, base_y as f32];
-    let (raw_eye, look_dist, fov_deg, default_pitch) = match app.cab_camera_mode {
+    let (raw_eye, look_dist, fov_deg, default_pitch) = match app.cab_ui.camera_mode {
         CabCameraMode::Cab => {
             let (fwd_frac, height_frac, side_frac, cab_pitch) =
                 cab_camera_offsets(v.kind, driving_back);
@@ -247,9 +247,9 @@ pub(super) fn draw_active_cab_viewport(
 
     let base_yaw = yaw_rad + if driving_back { std::f32::consts::PI } else { 0.0 };
     let base_pitch = pitch_rad * fwd_sign + default_pitch;
-    let (eye, smooth_yaw, smooth_pitch) = app.cab_cam_smooth.update(
+    let (eye, smooth_yaw, smooth_pitch) = app.cab_ui.cam_smooth.update(
         &v.id,
-        app.cab_camera_mode,
+        app.cab_ui.camera_mode,
         driving_back,
         raw_eye,
         base_yaw,
@@ -257,8 +257,8 @@ pub(super) fn draw_active_cab_viewport(
         None,
     );
 
-    let look_yaw = smooth_yaw + app.cab_look_yaw;
-    let look_pitch = (smooth_pitch + app.cab_look_pitch).clamp(-1.1, 1.1);
+    let look_yaw = smooth_yaw + app.cab_ui.look_yaw;
+    let look_pitch = (smooth_pitch + app.cab_ui.look_pitch).clamp(-1.1, 1.1);
     let lcp = look_pitch.cos();
     let target = [
         eye[0] + look_yaw.cos() * lcp * look_dist,
@@ -284,6 +284,9 @@ pub(super) fn draw_active_cab_viewport(
         coupled_count: v.coupled_cars.len(),
     };
 
+    let show_instruments = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(egui::Id::new("cab_show_instruments")).unwrap_or(true));
     let interaction = draw_cab_viewport_3d(
         ui,
         &app.scene_3d_bundle,
@@ -296,10 +299,10 @@ pub(super) fn draw_active_cab_viewport(
         app.day_night_active,
         app.dark_mode,
         app.low_gpu_mode,
-        app.cab_camera_mode == CabCameraMode::Cab,
-        &mut app.cab_look_yaw,
-        &mut app.cab_look_pitch,
-        Some(hud),
+        app.cab_ui.camera_mode == CabCameraMode::Cab,
+        &mut app.cab_ui.look_yaw,
+        &mut app.cab_ui.look_pitch,
+        if show_instruments { Some(hud) } else { None },
         is_de,
     );
 

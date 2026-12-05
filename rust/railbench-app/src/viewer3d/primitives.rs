@@ -382,7 +382,7 @@ pub(super) fn push_rotated_box(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_rotated_box_mat(
+pub(crate) fn push_rotated_box_mat(
     verts: &mut Vec<Vertex3D>,
     idxs: &mut Vec<u32>,
     origin: [f32; 3],

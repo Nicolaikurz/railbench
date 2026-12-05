@@ -34,14 +34,14 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
     let prev_cat_idx = *cur_sel_ref;
     let mut cur_sel_idx = *cur_sel_ref;
 
-    if roads_only
+    let close_rail_picker = roads_only
         && matches!(
             app.catalog_picker_step,
             crate::CatalogPickerStep::Manufacturers | crate::CatalogPickerStep::Systems(_)
-        )
-    {
-        app.catalog_picker_step = crate::CatalogPickerStep::Closed;
-    } else if !roads_only && matches!(app.catalog_picker_step, crate::CatalogPickerStep::RoadScales) {
+        );
+    let close_road_picker =
+        !roads_only && matches!(app.catalog_picker_step, crate::CatalogPickerStep::RoadScales);
+    if close_rail_picker || close_road_picker {
         app.catalog_picker_step = crate::CatalogPickerStep::Closed;
     }
 
@@ -275,9 +275,9 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                                     match &app.catalog_picker_step {
                                         crate::CatalogPickerStep::Manufacturers => {
                                             let fav_lbl = if is_de {
-                                                "★  Meine Favoriten"
+                                                "Meine Favoriten"
                                             } else {
-                                                "★  My Favorites"
+                                                "My Favorites"
                                             };
                                             let fav_badge = fav_count.to_string();
                                             if draw_popover_row(
@@ -517,7 +517,7 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                     || (i.pointer.any_pressed()
                         && i.pointer
                             .interact_pos()
-                            .map_or(false, |pos| !trigger_rect.contains(pos) && !area_rect.contains(pos)))
+                            .is_some_and(|pos| !trigger_rect.contains(pos) && !area_rect.contains(pos)))
             })
         {
             next_step = Some(crate::CatalogPickerStep::Closed);
@@ -537,12 +537,28 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
     }
 
     ui.add_space(6.0);
-    let search_w = ui.available_width();
-    ui.add(
-        egui::TextEdit::singleline(&mut app.catalog_search)
-            .hint_text(t.search_hint)
-            .desired_width(search_w),
-    );
+    let has_search = !app.catalog_search.is_empty();
+    ui.horizontal(|ui| {
+        let sw = (ui.available_width() - if has_search { 26.0 } else { 0.0 }).max(80.0);
+        ui.add(
+            egui::TextEdit::singleline(&mut app.catalog_search)
+                .hint_text(t.search_hint)
+                .desired_width(sw),
+        );
+        if has_search
+            && ui
+                .add(
+                    egui::Button::new(RichText::new("×").strong().size(11.5).color(p.text_sub))
+                        .fill(p.bg_input)
+                        .min_size(egui::vec2(20.0, 20.0))
+                        .corner_radius(CornerRadius::same(5)),
+                )
+                .on_hover_text(if app.lang == Lang::De { "Suche leeren" } else { "Clear search" })
+                .clicked()
+        {
+            app.catalog_search.clear();
+        }
+    });
     let cat_idx = cur_sel_idx;
     if cat_idx != prev_cat_idx {
         if !roads_only && app.layout.pieces.is_empty() {
@@ -573,9 +589,9 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
     let is_de = app.lang == Lang::De;
     let fav_count = app.app_settings.favorite_tracks.len();
     let fav_pill_label = if fav_count > 0 {
-        format!("★ {fav_count}")
+        format!("Fav {fav_count}")
     } else {
-        "★".to_string()
+        "Fav".to_string()
     };
     let pills: &[(&str, &str)] = if roads_only {
         &[
@@ -659,6 +675,7 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
         }
     }
 
+    let mut reset_filters = false;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let mut last_cat = String::new();
         for (item_cat_id, group_header, entry) in items {
@@ -677,11 +694,16 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                         | "three-way"
                         | "double-slip"
                 ),
-                "crossings" => matches!(entry.kind.as_str(), "crossing" | "double-slip"),
+                "crossings" => {
+                    matches!(entry.kind.as_str(), "crossing" | "double-slip")
+                        || crate::catalog::is_road_t_junction(entry)
+                }
                 "accessories" => {
                     is_buf
                         || crate::catalog::is_feeder_entry(entry)
                         || crate::catalog::is_isolating_entry(entry)
+                        || crate::catalog::is_road_bus_stop(entry)
+                        || crate::catalog::is_road_level_crossing(entry)
                         || matches!(
                             entry.kind.as_str(),
                             "buffer" | "buffer-stop" | "accessory" | "turntable" | "transfer-table" | "feeder" | "uncoupler" | "isolating" | "isolator"
@@ -719,7 +741,21 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                 last_cat = group_header;
             }
 
-            let icon_kind = if is_buf { "buffer" } else { entry.kind.as_str() };
+            let icon_kind = if is_buf {
+                "buffer"
+            } else if crate::catalog::is_road_t_junction(entry) {
+                "road-t-junction"
+            } else if crate::catalog::is_road_turnaround(entry) {
+                "road-loop"
+            } else if crate::catalog::is_road_bus_stop(entry) {
+                "road-bus-stop"
+            } else if crate::catalog::is_road_level_crossing(entry) {
+                "road-crossing"
+            } else if crate::catalog::is_road_roundabout(entry) {
+                "road-roundabout"
+            } else {
+                entry.kind.as_str()
+            };
             let bp = crate::blueprint_colors::get_track_blueprint_color(&entry.id);
             let is_road_entry = entry.is_road == Some(true);
             let accent = if is_road_entry {
@@ -797,14 +833,33 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                                         {
                                             plus_clicked = true;
                                         }
-                                        let star_sym = if is_fav { "★" } else { "☆" };
                                         let star_col = if is_fav {
                                             favorite_accent(app.dark_mode, Color32::from_rgb(250, 204, 21))
                                         } else {
                                             p.text_muted
                                         };
-                                        if ui
-                                            .small_button(RichText::new(star_sym).size(11.0).color(star_col))
+                                        let (sr, sresp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
+                                        let c = sr.center();
+                                        let r_out = 6.2_f32;
+                                        let r_in = 2.7_f32;
+                                        let mut pts = Vec::with_capacity(10);
+                                        for k in 0..10 {
+                                            let ang = -std::f32::consts::FRAC_PI_2 + (k as f32) * std::f32::consts::PI / 5.0;
+                                            let r = if k % 2 == 0 { r_out } else { r_in };
+                                            pts.push(egui::pos2(c.x + r * ang.cos(), c.y + r * ang.sin()));
+                                        }
+                                        if is_fav {
+                                            ui.painter().add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.4_f32, star_col)));
+                                            for k in 0..5 {
+                                                let a = pts[k * 2];
+                                                let b = pts[(k * 2 + 1) % 10];
+                                                let d = pts[(k * 2 + 9) % 10];
+                                                ui.painter().add(egui::Shape::convex_polygon(vec![c, d, a, b], star_col, Stroke::NONE));
+                                            }
+                                        } else {
+                                            ui.painter().add(egui::Shape::closed_line(pts, Stroke::new(1.2_f32, star_col)));
+                                        }
+                                        if sresp
                                             .on_hover_text(if is_de { "Favorit umschalten" } else { "Toggle favorite" })
                                             .clicked()
                                         {
@@ -911,7 +966,29 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                 dragged_entry_opt = Some(entry.clone());
             }
         }
+        if last_cat.is_empty() && (!filter.is_empty() || app.catalog_category_filter != "all") {
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    RichText::new(if is_de { "Keine passenden Einträge." } else { "No matching items." })
+                        .size(11.5)
+                        .color(p.text_muted),
+                );
+                ui.add_space(4.0);
+                if ui
+                    .button(if is_de { "Filter zurücksetzen" } else { "Reset filters" })
+                    .clicked()
+                {
+                    reset_filters = true;
+                }
+            });
+        }
     });
+
+    if reset_filters {
+        app.catalog_search.clear();
+        app.catalog_category_filter = "all".into();
+    }
 
     if let Some((fcid, ftid)) = toggled_fav {
         app.toggle_favorite_track_entry(&fcid, &ftid);

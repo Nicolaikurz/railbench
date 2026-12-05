@@ -61,6 +61,7 @@ pub struct Edit3DOutput {
     pub quick_add_at: Option<(String, usize)>,
     pub drop_catalog_at: Option<(CatalogEntry, Vec2, f64)>,
     pub drop_model_at: Option<(Model3D, Vec2)>,
+    pub cycle_signal_piece: Option<String>,
 }
 
 /// Computes a realistic 3D ghost `TrackPiece` for dragging `entry` onto `hit_world_xz` at `active_lh`,
@@ -120,7 +121,7 @@ pub fn compute_3d_catalog_drop_preview(
                     continue;
                 }
                 let d2 = (c1.x - c2.x).powi(2) + (c1.y - c2.y).powi(2);
-                if d2 <= max_d2 && best.map_or(true, |b| d2 < b.0) {
+                if d2 <= max_d2 && best.is_none_or(|b| d2 < b.0) {
                     let h2 = piece_connector_height(other, c2_i, olh);
                     best = Some((d2, c1_i, c2.x, c2.y, c2.angle, h2));
                 }
@@ -137,7 +138,7 @@ pub fn compute_3d_catalog_drop_preview(
                     let mh = mlh + m.elevation.unwrap_or(0.0);
                     for door in crate::building_snap::get_building_door_connectors(m) {
                         let d2 = (c1.x - door.x).powi(2) + (c1.y - door.y).powi(2);
-                        if d2 <= max_d2 && best.map_or(true, |b| d2 < b.0) {
+                        if d2 <= max_d2 && best.is_none_or(|b| d2 < b.0) {
                             best = Some((d2, c1_i, door.x, door.y, door.outward_angle, mh));
                         }
                     }
@@ -394,7 +395,7 @@ pub fn pick_3d_object_scoped(
                     let a = [w[0].x as f32, e0 + (e1 - e0) * t0, w[0].y as f32];
                     let b = [w[1].x as f32, e0 + (e1 - e0) * t1, w[1].y as f32];
                     let (dist, ray_t) = ray_segment_distance_3d(origin, dir, a, b);
-                    if dist <= hit_r && best.as_ref().map_or(true, |(bt, _)| ray_t < *bt) {
+                    if dist <= hit_r && best.as_ref().is_none_or(|(bt, _)| ray_t < *bt) {
                         best = Some((ray_t, p.id.clone()));
                     }
                 }
@@ -422,7 +423,7 @@ pub fn pick_3d_object_scoped(
                 let a = [m.transform.x as f32, my, m.transform.y as f32];
                 let b = [m.transform.x as f32, my + mh, m.transform.y as f32];
                 let (dist, ray_t) = ray_segment_distance_3d(origin, dir, a, b);
-                if dist <= rad && best.as_ref().map_or(true, |(bt, _)| ray_t < *bt) {
+                if dist <= rad && best.as_ref().is_none_or(|(bt, _)| ray_t < *bt) {
                     best = Some((ray_t, m.id.clone()));
                 }
             }
@@ -554,6 +555,76 @@ pub fn compute_3d_rotation_handle_world(
         pivot[2] + (rad.sin() as f32) * r,
     ];
     Some((pivot, handle_3d, -90.0, None))
+}
+
+pub(super) fn pick_3d_signal_at_screen(
+    layout: &Layout,
+    catalogs: &[Catalog],
+    camera: &Camera3D,
+    rect: Rect,
+    pointer_pos: egui::Pos2,
+) -> Option<String> {
+    let layers = layer_info_map(layout);
+    let mut best: Option<(f32, String)> = None;
+    for piece in &layout.pieces {
+        if piece.has_signal != Some(true) || is_road_id(catalogs, &piece.catalog_id) {
+            continue;
+        }
+        let lid = piece.layer_id.as_deref().unwrap_or("layer-1");
+        let (lh, vis, _) = layers.get(lid).copied().unwrap_or((0.0, true, false));
+        if !vis {
+            continue;
+        }
+        let entry = find_entry(catalogs, &piece.catalog_id);
+        let branches = sample_track_branches_world(piece, entry);
+        let Some(main_pts) = branches.first().filter(|b| b.len() >= 2) else {
+            continue;
+        };
+        let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5) as f32;
+        let lat_dist = gauge * 0.95 + 7.5;
+        let sig_scale = (gauge / 16.5).clamp(0.45, 2.2) * 0.62;
+        let side_cfg = piece.signal_side.as_deref().unwrap_or("right");
+        let dir_cfg = piece.signal_direction.as_deref().unwrap_or("forward");
+        let sides: &[f32] = match side_cfg {
+            "left" => &[-1.0],
+            "both" => &[-1.0, 1.0],
+            _ => &[1.0],
+        };
+        let dirs: &[bool] = match dir_cfg {
+            "backward" => &[false],
+            "both" => &[true, false],
+            _ => &[true],
+        };
+        let e0 = lh + piece.elevation.map_or(0.0, |e| e.start);
+        let e1 = lh + piece.elevation.map_or(0.0, |e| e.end);
+        for &side_f in sides {
+            for &is_fwd in dirs {
+                let frac = if is_fwd { 0.35 } else { 0.65 };
+                let pos_f = (main_pts.len() - 1) as f64 * frac;
+                let idx = (pos_f.floor() as usize).min(main_pts.len() - 2);
+                let t = (pos_f - idx as f64).clamp(0.0, 1.0);
+                let a = main_pts[idx];
+                let b = main_pts[idx + 1];
+                let dx = (b.x - a.x) as f32;
+                let dz = (b.y - a.y) as f32;
+                let len = dx.hypot(dz).max(1e-4);
+                let nx = -dz / len;
+                let nz = dx / len;
+                let px = (a.x + (b.x - a.x) * t) as f32;
+                let pz = (a.y + (b.y - a.y) * t) as f32;
+                let sx = px + nx * lat_dist * side_f;
+                let sy = (e0 + (e1 - e0) * frac) as f32 + 69.0 * sig_scale;
+                let sz = pz + nz * lat_dist * side_f;
+                if let Some(sp) = camera.world_to_screen(rect, [sx, sy, sz]) {
+                    let d = pointer_pos.distance(sp);
+                    if d <= 18.0 && best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+                        best = Some((d, piece.id.clone()));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, pid)| pid)
 }
 
 mod interaction;

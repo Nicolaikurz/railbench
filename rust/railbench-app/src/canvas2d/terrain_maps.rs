@@ -11,24 +11,24 @@ use crate::terrain_tools::{
     pack_support_polygons,
 };
 
-pub(super) struct CachedMountainMap2D {
+pub(crate) struct CachedMountainMap2D {
     /// Translucent hypsometric elevation tint cells in world space: (4 corners, band 0..=3)
-    pub(super) tint_quads: Vec<([Vec2; 4], u8)>,
+    pub(crate) tint_quads: Vec<([Vec2; 4], u8)>,
     /// Marching-squares topographic contour line segments in world space: (p0, p1, is_index_contour)
-    pub(super) contour_segs: Vec<(Vec2, Vec2, bool)>,
+    pub(crate) contour_segs: Vec<(Vec2, Vec2, bool)>,
     /// Cartographic downhill slope hachures (Schraffen): (p_contour, p_downhill)
-    pub(super) hachures: Vec<(Vec2, Vec2)>,
+    pub(crate) hachures: Vec<(Vec2, Vec2)>,
     /// Summit peak markers in world space: (pos, height_mm)
-    pub(super) peaks: Vec<(Vec2, f64)>,
+    pub(crate) peaks: Vec<(Vec2, f64)>,
 }
 
-pub(super) struct CachedGroundMap2D {
+pub(crate) struct CachedGroundMap2D {
     /// Clipped concentric terrain quads in world space: (4 corners, band 0=outer..=2=inner)
-    pub(super) quads: Vec<([Vec2; 4], u8)>,
+    pub(crate) quads: Vec<([Vec2; 4], u8)>,
     /// Clipped shoreline / perimeter contour segments
-    pub(super) contour_segs: Vec<(Vec2, Vec2)>,
+    pub(crate) contour_segs: Vec<(Vec2, Vec2)>,
     /// Clipped water surface ripple segments (only populated for `water`)
-    pub(super) ripple_segs: Vec<(Vec2, Vec2)>,
+    pub(crate) ripple_segs: Vec<(Vec2, Vec2)>,
 }
 
 fn clip_quad_to_support(
@@ -84,7 +84,7 @@ fn terrain_local_bounds(m: &Model3D) -> (f64, f64, f64, f64) {
     (min_lx, max_lx, min_ly, max_ly)
 }
 
-pub(super) fn build_mountain_map_2d(
+pub(crate) fn build_mountain_map_2d(
     m: &Model3D,
     support_polys: &[Vec<Vec2>],
 ) -> CachedMountainMap2D {
@@ -236,7 +236,7 @@ pub(super) fn build_mountain_map_2d(
                         contour_segs.push((ca, cb, is_index));
                         if emit_hachures {
                             seg_counter += 1;
-                            if seg_counter % 3 == 0 {
+                            if seg_counter.is_multiple_of(3) {
                                 let gx = -((h10 - h00) + (h11 - h01)) * 0.5 / dx.max(1e-3);
                                 let gy = -((h01 - h00) + (h11 - h10)) * 0.5 / dy.max(1e-3);
                                 let glen = gx.hypot(gy);
@@ -301,7 +301,7 @@ pub(super) fn build_mountain_map_2d(
     }
 }
 
-pub(super) fn build_ground_map_2d(
+pub(crate) fn build_ground_map_2d(
     m: &Model3D,
     support_polys: &[Vec<Vec2>],
 ) -> CachedGroundMap2D {
@@ -469,15 +469,15 @@ pub(super) fn build_ground_map_2d(
     }
 }
 
-pub(super) struct CachedHeightfieldMap2D {
-    pub(super) quads: Vec<([Vec2; 4], Color32)>,
-    pub(super) contour_segs: Vec<(Vec2, Vec2, bool)>,
-    pub(super) water_ripples: Vec<(Vec2, Vec2)>,
+pub(crate) struct CachedHeightfieldMap2D {
+    pub(crate) quads: Vec<([Vec2; 4], Color32)>,
+    pub(crate) contour_segs: Vec<(Vec2, Vec2, bool)>,
+    pub(crate) water_ripples: Vec<(Vec2, Vec2)>,
 }
 
 /// Builds cached 2D topographic biome wash quads, marching-squares contours (every 25 mm),
 /// and water ripples for the unified per-board continuous `TerrainHeightfield`.
-pub(super) fn build_heightfield_map_2d(
+pub(crate) fn build_heightfield_map_2d(
     hf: &TerrainHeightfield,
     support_polys: &[Vec<Vec2>],
 ) -> CachedHeightfieldMap2D {

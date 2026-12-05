@@ -15,24 +15,24 @@ pub(super) fn draw_auto_tab(
         let options = collect_open_connector_options(
             &app.layout,
             &app.selected,
-            app.gen_anchor_piece_id.as_deref(),
+            app.ramp_gen.anchor_piece_id.as_deref(),
         );
-        let mut current_opt = app.gen_anchor_piece_id.as_deref().and_then(|aid| {
+        let mut current_opt = app.ramp_gen.anchor_piece_id.as_deref().and_then(|aid| {
             options.iter().find(|o| {
                 o.piece_id == aid
                     && app
-                        .gen_conn_idx
+                        .ramp_gen.conn_idx
                         .is_none_or(|ci| o.connector_index == ci)
             })
         });
         if current_opt.is_none() {
             if let Some(first) = options.first() {
-                app.gen_anchor_piece_id = Some(first.piece_id.clone());
-                app.gen_conn_idx = Some(first.connector_index);
+                app.ramp_gen.anchor_piece_id = Some(first.piece_id.clone());
+                app.ramp_gen.conn_idx = Some(first.connector_index);
                 current_opt = Some(first);
             } else {
-                app.gen_anchor_piece_id = None;
-                app.gen_conn_idx = None;
+                app.ramp_gen.anchor_piece_id = None;
+                app.ramp_gen.conn_idx = None;
             }
         }
         let start_z = current_opt.map(|o| o.world_z).unwrap_or(0.0);
@@ -49,24 +49,24 @@ pub(super) fn draw_auto_tab(
                 },
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let pick_lbl = if app.gen_pick_mode {
+                let pick_lbl = if app.ramp_gen.pick_mode {
                     if is_de { "Klicke Gleis..." } else { "Click track..." }
                 } else if is_de {
                     "Im Plan wählen"
                 } else {
                     "Pick in layout"
                 };
-                let btn_w = if app.gen_pick_mode { 98.0 } else { 102.0 };
+                let btn_w = if app.ramp_gen.pick_mode { 98.0 } else { 102.0 };
                 let (rect, resp) =
                     ui.allocate_exact_size(Vec2::new(btn_w, 20.0), Sense::click());
-                let bg = if app.gen_pick_mode {
+                let bg = if app.ramp_gen.pick_mode {
                     Color32::from_rgba_unmultiplied(56, 189, 248, 45)
                 } else if resp.hovered() {
                     Color32::from_rgba_unmultiplied(p.primary.r(), p.primary.g(), p.primary.b(), 28)
                 } else {
                     Color32::TRANSPARENT
                 };
-                let stroke_c = if app.gen_pick_mode {
+                let stroke_c = if app.ramp_gen.pick_mode {
                     Color32::from_rgb(56, 189, 248)
                 } else if resp.hovered() {
                     p.primary
@@ -97,7 +97,7 @@ pub(super) fn draw_auto_tab(
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 if resp.clicked() {
-                    app.gen_pick_mode = !app.gen_pick_mode;
+                    app.ramp_gen.pick_mode = !app.ramp_gen.pick_mode;
                 }
             });
         });
@@ -144,8 +144,8 @@ pub(super) fn draw_auto_tab(
             });
         if chosen_key != prev_key {
             if let Some((pid, ci_str)) = chosen_key.split_once(':') {
-                app.gen_anchor_piece_id = Some(pid.to_string());
-                app.gen_conn_idx = ci_str.parse().ok();
+                app.ramp_gen.anchor_piece_id = Some(pid.to_string());
+                app.ramp_gen.conn_idx = ci_str.parse().ok();
             }
         }
 
@@ -179,57 +179,57 @@ pub(super) fn draw_auto_tab(
         } else {
             format!("+ New layer below (-{nem_h:.0} mm)")
         };
-        let layer_sel_text = if app.gen_target_layer_choice == LAYER_ABOVE_SENTINEL {
+        let layer_sel_text = if app.ramp_gen.target_layer_choice == LAYER_ABOVE_SENTINEL {
             above_lbl.clone()
-        } else if app.gen_target_layer_choice == LAYER_BELOW_SENTINEL {
+        } else if app.ramp_gen.target_layer_choice == LAYER_BELOW_SENTINEL {
             below_lbl.clone()
         } else {
             layers_list
                 .iter()
-                .find(|(lid, _, _)| *lid == app.gen_target_layer_choice)
+                .find(|(lid, _, _)| *lid == app.ramp_gen.target_layer_choice)
                 .map(|(_, n, lh)| format!("{n} ({lh:.0} mm)"))
                 .unwrap_or_else(|| above_lbl.clone())
         };
-        let prev_layer_choice = app.gen_target_layer_choice.clone();
+        let prev_layer_choice = app.ramp_gen.target_layer_choice.clone();
         egui::ComboBox::from_id_salt("hp_auto_target_layer_cb")
             .width(ui.available_width())
             .selected_text(layer_sel_text)
             .show_ui(ui, |ui| {
                 for (lid, lname, lh) in layers_list {
                     ui.selectable_value(
-                        &mut app.gen_target_layer_choice,
+                        &mut app.ramp_gen.target_layer_choice,
                         lid.clone(),
                         format!("{lname} ({lh:.0} mm)"),
                     );
                 }
                 ui.separator();
                 ui.selectable_value(
-                    &mut app.gen_target_layer_choice,
+                    &mut app.ramp_gen.target_layer_choice,
                     LAYER_ABOVE_SENTINEL.into(),
                     &above_lbl,
                 );
                 ui.selectable_value(
-                    &mut app.gen_target_layer_choice,
+                    &mut app.ramp_gen.target_layer_choice,
                     LAYER_BELOW_SENTINEL.into(),
                     &below_lbl,
                 );
             });
-        if app.gen_target_layer_choice != prev_layer_choice {
-            if app.gen_target_layer_choice == LAYER_ABOVE_SENTINEL {
-                app.gen_target_layer_id = None;
-                app.gen_slope_up = true;
-                app.gen_target_h = start_z + nem_h;
-            } else if app.gen_target_layer_choice == LAYER_BELOW_SENTINEL {
-                app.gen_target_layer_id = None;
-                app.gen_slope_up = false;
-                app.gen_target_h = start_z - nem_h;
+        if app.ramp_gen.target_layer_choice != prev_layer_choice {
+            if app.ramp_gen.target_layer_choice == LAYER_ABOVE_SENTINEL {
+                app.ramp_gen.target_layer_id = None;
+                app.ramp_gen.slope_up = true;
+                app.ramp_gen.target_h = start_z + nem_h;
+            } else if app.ramp_gen.target_layer_choice == LAYER_BELOW_SENTINEL {
+                app.ramp_gen.target_layer_id = None;
+                app.ramp_gen.slope_up = false;
+                app.ramp_gen.target_h = start_z - nem_h;
             } else if let Some((_, _, lh)) = layers_list
                 .iter()
-                .find(|(lid, _, _)| *lid == app.gen_target_layer_choice)
+                .find(|(lid, _, _)| *lid == app.ramp_gen.target_layer_choice)
             {
-                app.gen_target_layer_id = Some(app.gen_target_layer_choice.clone());
-                app.gen_target_h = *lh;
-                app.gen_slope_up = *lh >= start_z;
+                app.ramp_gen.target_layer_id = Some(app.ramp_gen.target_layer_choice.clone());
+                app.ramp_gen.target_h = *lh;
+                app.ramp_gen.slope_up = *lh >= start_z;
             }
         }
 
@@ -253,13 +253,13 @@ pub(super) fn draw_auto_tab(
             let input_w = (ui.available_width() - 166.0).max(88.0);
             let dv = ui.add_sized(
                 [input_w, 25.0],
-                egui::DragValue::new(&mut app.gen_target_h)
+                egui::DragValue::new(&mut app.ramp_gen.target_h)
                     .speed(1.0)
                     .fixed_decimals(0)
                     .suffix(" mm"),
             );
             if dv.changed() {
-                app.gen_slope_up = app.gen_target_h >= start_z;
+                app.ramp_gen.slope_up = app.ramp_gen.target_h >= start_z;
             }
 
             let dir_btn = |ui: &mut egui::Ui, up: bool, selected: bool, label: &str| {
@@ -309,7 +309,7 @@ pub(super) fn draw_auto_tab(
                 resp
             };
 
-            let is_up = app.gen_target_h >= start_z;
+            let is_up = app.ramp_gen.target_h >= start_z;
             if dir_btn(
                 ui,
                 true,
@@ -318,9 +318,9 @@ pub(super) fn draw_auto_tab(
             )
             .clicked()
             {
-                let delta = (app.gen_target_h - start_z).abs().max(nem_h);
-                app.gen_slope_up = true;
-                app.gen_target_h = start_z + delta;
+                let delta = (app.ramp_gen.target_h - start_z).abs().max(nem_h);
+                app.ramp_gen.slope_up = true;
+                app.ramp_gen.target_h = start_z + delta;
             }
             if dir_btn(
                 ui,
@@ -330,9 +330,9 @@ pub(super) fn draw_auto_tab(
             )
             .clicked()
             {
-                let delta = (app.gen_target_h - start_z).abs().max(nem_h);
-                app.gen_slope_up = false;
-                app.gen_target_h = start_z - delta;
+                let delta = (app.ramp_gen.target_h - start_z).abs().max(nem_h);
+                app.ramp_gen.slope_up = false;
+                app.ramp_gen.target_h = start_z - delta;
             }
         });
 
@@ -355,14 +355,14 @@ pub(super) fn draw_auto_tab(
             ui,
             p,
             app.dark_mode,
-            &mut app.gen_ramp_shape,
+            &mut app.ramp_gen.shape,
             &shapes,
             25.0,
             11.2,
         );
 
         // Curve / Helix Options
-        if app.gen_ramp_shape != RampShape::Straight {
+        if app.ramp_gen.shape != RampShape::Straight {
             let anchor_cat = current_opt
                 .and_then(|o| {
                     app.catalogs
@@ -375,7 +375,7 @@ pub(super) fn draw_auto_tab(
                 .unwrap_or_default();
             if !curves.is_empty() {
                 let chosen_curve = app
-                    .gen_curve_id
+                    .ramp_gen.curve_id
                     .as_deref()
                     .and_then(|cid| curves.iter().find(|c| c.id == cid))
                     .or_else(|| curves.first());
@@ -389,7 +389,7 @@ pub(super) fn draw_auto_tab(
                             "Curve radius / track"
                         },
                     );
-                    if app.gen_ramp_shape == RampShape::Helix {
+                    if app.ramp_gen.shape == RampShape::Helix {
                         if let Some(rc) = chosen_curve.and_then(|c| c.radius) {
                             let circ = 2.0 * std::f64::consts::PI * rc;
                             ui.with_layout(
@@ -430,7 +430,7 @@ pub(super) fn draw_auto_tab(
                     .selected_text(sel_curve_lbl)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
-                            &mut app.gen_curve_id,
+                            &mut app.ramp_gen.curve_id,
                             None,
                             if is_de {
                                 "Standard-Radius"
@@ -446,7 +446,7 @@ pub(super) fn draw_auto_tab(
                                 c.radius.unwrap_or(0.0)
                             );
                             ui.selectable_value(
-                                &mut app.gen_curve_id,
+                                &mut app.ramp_gen.curve_id,
                                 Some(c.id.clone()),
                                 lbl,
                             );
@@ -471,19 +471,19 @@ pub(super) fn draw_auto_tab(
                 ui,
                 p,
                 app.dark_mode,
-                &mut app.gen_curve_left,
+                &mut app.ramp_gen.curve_left,
                 &dirs,
                 24.0,
                 11.2,
             );
 
-            if app.gen_ramp_shape == RampShape::Curved {
+            if app.ramp_gen.shape == RampShape::Curved {
                 section_label(ui, p, if is_de { "Winkel" } else { "Angle" });
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 5.0;
                     let pill_w = ((ui.available_width() - 15.0) / 4.0).max(52.0);
                     for deg in [90.0_f64, 180.0, 270.0, 360.0] {
-                        let active = (app.gen_arc_angle_deg - deg).abs() < 1.0;
+                        let active = (app.ramp_gen.arc_angle_deg - deg).abs() < 1.0;
                         if pill_button(
                             ui,
                             p,
@@ -495,7 +495,7 @@ pub(super) fn draw_auto_tab(
                         )
                         .clicked()
                         {
-                            app.gen_arc_angle_deg = deg;
+                            app.ramp_gen.arc_angle_deg = deg;
                         }
                     }
                 });
@@ -509,7 +509,7 @@ pub(super) fn draw_auto_tab(
                     ui.with_layout(
                         egui::Layout::right_to_left(egui::Align::Center),
                         |ui| {
-                            let mut manual = app.gen_helix_turns > 0.0;
+                            let mut manual = app.ramp_gen.helix_turns > 0.0;
                             if pill_button(
                                 ui,
                                 p,
@@ -521,13 +521,13 @@ pub(super) fn draw_auto_tab(
                             )
                             .clicked()
                             {
-                                app.gen_helix_turns = 0.0;
+                                app.ramp_gen.helix_turns = 0.0;
                                 manual = false;
                             }
                             if manual {
                                 ui.add_sized(
                                     [64.0, 23.0],
-                                    egui::DragValue::new(&mut app.gen_helix_turns)
+                                    egui::DragValue::new(&mut app.ramp_gen.helix_turns)
                                         .range(0.5..=6.0)
                                         .speed(0.25)
                                         .fixed_decimals(1),
@@ -543,7 +543,7 @@ pub(super) fn draw_auto_tab(
                             )
                             .clicked()
                             {
-                                app.gen_helix_turns = 1.5;
+                                app.ramp_gen.helix_turns = 1.5;
                             }
                         },
                     );
@@ -565,7 +565,7 @@ pub(super) fn draw_auto_tab(
             ui.spacing_mut().item_spacing.x = 4.0;
             let pill_w = ((ui.available_width() - 74.0) / 4.0).max(46.0);
             for preset in [2.0_f64, 2.8, 3.5, 4.0] {
-                let active = (app.gen_max_grade - preset).abs() < 0.05;
+                let active = (app.ramp_gen.max_grade - preset).abs() < 0.05;
                 if pill_button(
                     ui,
                     p,
@@ -577,12 +577,12 @@ pub(super) fn draw_auto_tab(
                 )
                 .clicked()
                 {
-                    app.gen_max_grade = preset;
+                    app.ramp_gen.max_grade = preset;
                 }
             }
             ui.add_sized(
                 [56.0, 25.0],
-                egui::DragValue::new(&mut app.gen_max_grade)
+                egui::DragValue::new(&mut app.ramp_gen.max_grade)
                     .range(0.5..=8.0)
                     .speed(0.1)
                     .fixed_decimals(1)
@@ -592,13 +592,13 @@ pub(super) fn draw_auto_tab(
 
         // Live Preview Computation & Colored Status Box
         if let Some(opt) = current_opt {
-            let preview_layer_id = if app.gen_target_layer_choice == LAYER_ABOVE_SENTINEL
-                || app.gen_target_layer_choice == LAYER_BELOW_SENTINEL
-                || app.gen_target_layer_choice.is_empty()
+            let preview_layer_id = if app.ramp_gen.target_layer_choice == LAYER_ABOVE_SENTINEL
+                || app.ramp_gen.target_layer_choice == LAYER_BELOW_SENTINEL
+                || app.ramp_gen.target_layer_choice.is_empty()
             {
                 None
             } else {
-                Some(app.gen_target_layer_choice.as_str())
+                Some(app.ramp_gen.target_layer_choice.as_str())
             };
             match preview_generate_ramp_or_helix(
                 &app.layout,
@@ -607,16 +607,16 @@ pub(super) fn draw_auto_tab(
                 &opt.piece_id,
                 Some(opt.connector_index),
                 preview_layer_id,
-                app.gen_ramp_shape,
-                app.gen_curve_left,
-                app.gen_arc_angle_deg,
-                app.gen_target_h,
-                app.gen_max_grade,
-                app.gen_helix_turns,
-                app.gen_curve_id.as_deref(),
+                app.ramp_gen.shape,
+                app.ramp_gen.curve_left,
+                app.ramp_gen.arc_angle_deg,
+                app.ramp_gen.target_h,
+                app.ramp_gen.max_grade,
+                app.ramp_gen.helix_turns,
+                app.ramp_gen.curve_id.as_deref(),
             ) {
                 Ok((preview_pieces, sum, actual_turns)) => {
-                    app.gen_preview_pieces = preview_pieces;
+                    app.ramp_gen.preview_pieces = preview_pieces;
                     *auto_apply_params =
                         Some((opt.piece_id.clone(), opt.connector_index));
 
@@ -628,7 +628,7 @@ pub(super) fn draw_auto_tab(
                     } else {
                         StatusKind::Ok
                     };
-                    let turns_part = if app.gen_ramp_shape == RampShape::Helix {
+                    let turns_part = if app.ramp_gen.shape == RampShape::Helix {
                         if is_de {
                             format!(", {:.1} Wind.", actual_turns)
                         } else {
@@ -660,9 +660,9 @@ pub(super) fn draw_auto_tab(
                     };
                     let desc = format!(
                         "{:.0} mm -> {:.0} mm (Δ {:+.0} mm)",
-                        opt.world_z, app.gen_target_h, sum.total_rise_mm
+                        opt.world_z, app.ramp_gen.target_h, sum.total_rise_mm
                     );
-                    let extra_warn = if app.gen_ramp_shape == RampShape::Helix
+                    let extra_warn = if app.ramp_gen.shape == RampShape::Helix
                         && sum.total_rise_mm.abs() + 0.1 < nem_h
                     {
                         Some(if is_de {
@@ -687,7 +687,7 @@ pub(super) fn draw_auto_tab(
                     );
                 }
                 Err(err_msg) => {
-                    app.gen_preview_pieces.clear();
+                    app.ramp_gen.preview_pieces.clear();
                     draw_status_card(
                         ui,
                         app.dark_mode,
@@ -703,7 +703,7 @@ pub(super) fn draw_auto_tab(
                 }
             }
         } else {
-            app.gen_preview_pieces.clear();
+            app.ramp_gen.preview_pieces.clear();
             draw_status_card(
                 ui,
                 app.dark_mode,

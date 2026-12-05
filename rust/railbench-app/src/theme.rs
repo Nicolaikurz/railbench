@@ -28,49 +28,49 @@ pub struct RailbenchPalette {
 pub fn palette(dark: bool) -> RailbenchPalette {
     if dark {
         RailbenchPalette {
-            bg_toolbar: Color32::from_rgb(4, 7, 17),       // #040711
-            toolbar_text: Color32::from_rgb(248, 250, 252), // #f8fafc
+            bg_toolbar: Color32::from_rgb(11, 17, 32),       // #0b1120 (deep slate header)
+            toolbar_text: Color32::from_rgb(248, 250, 252),  // #f8fafc
             toolbar_accent: Color32::from_rgb(56, 189, 248), // #38bdf8
-            toolbar_btn: Color32::from_rgb(21, 31, 50),     // #151f32
+            toolbar_btn: Color32::from_rgb(23, 34, 54),      // #172236
             toolbar_btn_hover: Color32::from_rgb(38, 53, 74), // #26354a
-            bg_sidebar: Color32::from_rgb(15, 23, 42),      // #0f172a
-            bg_card: Color32::from_rgb(30, 41, 59),         // #1e293b
-            bg_card_hover: Color32::from_rgb(38, 53, 74),   // #26354a
-            bg_input: Color32::from_rgb(21, 31, 50),        // #151f32
-            text_main: Color32::from_rgb(248, 250, 252),    // #f8fafc
-            text_sub: Color32::from_rgb(203, 213, 225),     // #cbd5e1
-            text_muted: Color32::from_rgb(148, 163, 184),   // #94a3b8
-            text_success: Color32::from_rgb(52, 211, 153),  // #34d399
-            text_warning: Color32::from_rgb(251, 191, 36),  // #fbbf24
-            text_danger: Color32::from_rgb(248, 113, 113),  // #f87171
-            text_indigo: Color32::from_rgb(129, 140, 248),  // #818cf8
-            border_main: Color32::from_rgb(36, 52, 77),     // #24344d
-            primary: Color32::from_rgb(56, 189, 248),       // #38bdf8
-            primary_hover: Color32::from_rgb(3, 105, 161),  // #0369a1 (>= 5.93:1 w/ white)
-            canvas_bg: Color32::from_rgb(17, 23, 38),       // #111726
+            bg_sidebar: Color32::from_rgb(25, 32, 46),       // #19202e (elevated charcoal slate)
+            bg_card: Color32::from_rgb(36, 46, 64),          // #242e40 (lifted surface card)
+            bg_card_hover: Color32::from_rgb(46, 59, 82),    // #2e3b52
+            bg_input: Color32::from_rgb(19, 25, 38),         // #131926 (recessed input well)
+            text_main: Color32::from_rgb(248, 250, 252),     // #f8fafc
+            text_sub: Color32::from_rgb(203, 213, 225),      // #cbd5e1
+            text_muted: Color32::from_rgb(156, 171, 192),    // #9cabc0 (>= 5.4:1 on #242e40)
+            text_success: Color32::from_rgb(52, 211, 153),   // #34d399
+            text_warning: Color32::from_rgb(251, 191, 36),   // #fbbf24
+            text_danger: Color32::from_rgb(248, 113, 113),   // #f87171
+            text_indigo: Color32::from_rgb(165, 180, 252),   // #a5b4fc (>= 6.8:1 on #242e40)
+            border_main: Color32::from_rgb(53, 67, 92),      // #35435c
+            primary: Color32::from_rgb(56, 189, 248),        // #38bdf8
+            primary_hover: Color32::from_rgb(3, 105, 161),   // #0369a1 (>= 5.93:1 w/ white)
+            canvas_bg: Color32::from_rgb(11, 15, 23),        // #0b0f17 (deep recessed obsidian workspace)
         }
     } else {
         RailbenchPalette {
-            bg_toolbar: Color32::from_rgb(30, 41, 59),      // #1e293b (dark header like TS UI!)
-            toolbar_text: Color32::from_rgb(248, 250, 252), // #f8fafc
-            toolbar_accent: Color32::from_rgb(56, 189, 248), // #38bdf8 (high contrast on dark toolbar)
-            toolbar_btn: Color32::from_rgb(51, 65, 85),     // #334155
+            bg_toolbar: Color32::from_rgb(30, 41, 59),       // #1e293b (dark header anchor)
+            toolbar_text: Color32::from_rgb(248, 250, 252),  // #f8fafc
+            toolbar_accent: Color32::from_rgb(56, 189, 248), // #38bdf8
+            toolbar_btn: Color32::from_rgb(51, 65, 85),      // #334155
             toolbar_btn_hover: Color32::from_rgb(71, 85, 105), // #475569
-            bg_sidebar: Color32::from_rgb(245, 240, 230),   // #f5f0e6 (warm crema)
-            bg_card: Color32::from_rgb(250, 246, 238),      // #faf6ee (soft crema card)
-            bg_card_hover: Color32::from_rgb(238, 231, 217), // #eee7d9
-            bg_input: Color32::from_rgb(252, 249, 242),     // #fcf9f2
-            text_main: Color32::from_rgb(32, 28, 24),       // #201c18
-            text_sub: Color32::from_rgb(76, 68, 58),        // #4c443a
-            text_muted: Color32::from_rgb(102, 93, 80),     // #665d50 (>= 5.70:1 on crema)
-            text_success: Color32::from_rgb(4, 120, 87),    // #047857 (>= 4.83:1 on crema)
-            text_warning: Color32::from_rgb(161, 72, 6),    // #a14806 (>= 5.10:1 on crema)
-            text_danger: Color32::from_rgb(185, 28, 28),    // #b91c1c (>= 5.70:1 on crema)
-            text_indigo: Color32::from_rgb(67, 56, 202),    // #4338ca (>= 6.96:1 on crema)
-            border_main: Color32::from_rgb(218, 209, 194),  // #dad1c2
-            primary: Color32::from_rgb(3, 105, 161),        // #0369a1 (>= 5.22:1 on crema)
-            primary_hover: Color32::from_rgb(7, 89, 133),   // #075985 (>= 7.56:1 w/ white)
-            canvas_bg: Color32::from_rgb(236, 229, 214),    // #ece5d6 (warm crema canvas)
+            bg_sidebar: Color32::from_rgb(248, 250, 252),    // #f8fafc (clean studio white sidebar)
+            bg_card: Color32::from_rgb(255, 255, 255),       // #ffffff (crisp pure-white cards)
+            bg_card_hover: Color32::from_rgb(241, 245, 249), // #f1f5f9
+            bg_input: Color32::from_rgb(241, 245, 249),      // #f1f5f9
+            text_main: Color32::from_rgb(15, 23, 42),        // #0f172a
+            text_sub: Color32::from_rgb(71, 85, 105),        // #475569
+            text_muted: Color32::from_rgb(82, 96, 113),      // #526071 (>= 5.7:1 on #f1f5f9, #f8fafc, #fff)
+            text_success: Color32::from_rgb(4, 120, 87),     // #047857
+            text_warning: Color32::from_rgb(161, 72, 6),     // #a14806
+            text_danger: Color32::from_rgb(185, 28, 28),     // #b91c1c
+            text_indigo: Color32::from_rgb(67, 56, 202),     // #4338ca
+            border_main: Color32::from_rgb(226, 232, 240),   // #e2e8f0 (crisp studio slate border)
+            primary: Color32::from_rgb(3, 105, 161),         // #0369a1
+            primary_hover: Color32::from_rgb(7, 89, 133),    // #075985
+            canvas_bg: Color32::from_rgb(246, 242, 234),     // #f6f2ea (subtle warm crema drafting table)
         }
     }
 }
@@ -83,6 +83,7 @@ pub fn apply_railbench_theme(ctx: &egui::Context, dark: bool) {
     style.spacing.button_padding = Vec2::new(9.0, 5.0);
     style.spacing.window_margin = Margin::same(12);
     style.spacing.menu_margin = Margin::same(6);
+    style.spacing.scroll = egui::style::ScrollStyle::floating();
 
     let mut v = if dark {
         egui::Visuals::dark()
@@ -97,34 +98,47 @@ pub fn apply_railbench_theme(ctx: &egui::Context, dark: bool) {
     v.override_text_color = Some(p.text_main);
     v.window_corner_radius = CornerRadius::same(10);
     v.window_stroke = Stroke::new(1.0_f32, p.border_main);
+    v.window_shadow = egui::epaint::Shadow {
+        offset: [0, 8],
+        blur: 22,
+        spread: 0,
+        color: Color32::from_black_alpha(if dark { 125 } else { 52 }),
+    };
+    v.popup_shadow = egui::epaint::Shadow {
+        offset: [0, 5],
+        blur: 14,
+        spread: 0,
+        color: Color32::from_black_alpha(if dark { 110 } else { 44 }),
+    };
     v.menu_corner_radius = CornerRadius::same(8);
 
     v.selection.bg_fill = Color32::from_rgba_unmultiplied(p.primary.r(), p.primary.g(), p.primary.b(), 55);
     v.selection.stroke = Stroke::new(1.2_f32, if dark { p.primary } else { p.text_main });
+    v.slider_trailing_fill = true;
 
     v.widgets.noninteractive.bg_fill = p.bg_sidebar;
     v.widgets.noninteractive.weak_bg_fill = p.bg_input;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.border_main);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text_sub);
-    v.widgets.noninteractive.corner_radius = CornerRadius::same(6);
+    v.widgets.noninteractive.corner_radius = CornerRadius::same(7);
 
     v.widgets.inactive.bg_fill = p.bg_card;
     v.widgets.inactive.weak_bg_fill = p.bg_card;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border_main);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text_main);
-    v.widgets.inactive.corner_radius = CornerRadius::same(6);
+    v.widgets.inactive.corner_radius = CornerRadius::same(7);
 
     v.widgets.hovered.bg_fill = p.bg_card_hover;
     v.widgets.hovered.weak_bg_fill = p.bg_card_hover;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.primary);
     v.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, p.text_main);
-    v.widgets.hovered.corner_radius = CornerRadius::same(6);
+    v.widgets.hovered.corner_radius = CornerRadius::same(7);
 
     v.widgets.active.bg_fill = p.primary_hover;
     v.widgets.active.weak_bg_fill = p.primary_hover;
     v.widgets.active.bg_stroke = Stroke::new(1.2_f32, p.primary);
     v.widgets.active.fg_stroke = Stroke::new(1.5_f32, Color32::WHITE);
-    v.widgets.active.corner_radius = CornerRadius::same(6);
+    v.widgets.active.corner_radius = CornerRadius::same(7);
 
     style.visuals = v;
     ctx.set_style(style);
@@ -170,11 +184,17 @@ pub fn style_toolbar_ui(ui: &mut egui::Ui, p: RailbenchPalette) {
 
 pub fn railbench_window_frame(dark: bool) -> Frame {
     let p = palette(dark);
+    let fill = if dark { p.bg_sidebar } else { Color32::WHITE };
+    let border = if dark {
+        p.border_main
+    } else {
+        Color32::from_rgb(203, 213, 225)
+    };
     Frame::new()
-        .fill(p.bg_sidebar)
+        .fill(fill)
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::same(0))
-        .stroke(Stroke::new(1.0_f32, p.border_main))
+        .stroke(Stroke::new(1.0_f32, border))
         .shadow(egui::Shadow {
             offset: [0, 8],
             blur: 24,
@@ -182,10 +202,6 @@ pub fn railbench_window_frame(dark: bool) -> Frame {
             color: Color32::from_black_alpha(if dark { 135 } else { 52 }),
         })
 }
-
-/// Whether the window titlebar should follow macOS standard traffic-light chrome
-/// (Close, Minimize, Maximize on the top-left).
-pub const USE_MACOS_WINDOW_CHROME: bool = cfg!(target_os = "macos");
 
 /// Renders the frameless OS window controls (Close, Maximize/Restore, Minimize) right-to-left.
 /// Returns `true` if the Close button was clicked.
@@ -259,124 +275,6 @@ pub fn draw_os_window_controls(ui: &mut egui::Ui, ctx: &egui::Context, p: Railbe
     }
 
     closed
-}
-
-/// Renders macOS standard left-to-right traffic-light window controls (Close, Minimize, Maximize/Restore).
-/// Returns `true` if the Close button was clicked.
-pub fn draw_macos_window_controls(
-    ui: &mut egui::Ui,
-    ctx: &egui::Context,
-    _p: RailbenchPalette,
-) -> bool {
-    draw_macos_window_controls_with_rects(ui, ctx).0
-}
-
-fn draw_macos_window_controls_with_rects(
-    ui: &mut egui::Ui,
-    ctx: &egui::Context,
-) -> (bool, [egui::Rect; 3]) {
-    let (is_maximized, is_focused) = ctx.input(|i| {
-        (
-            i.viewport().maximized.unwrap_or(false),
-            i.viewport().focused.unwrap_or(true),
-        )
-    });
-    let slot_sz = Vec2::new(14.0, 18.0);
-    let max_tip = if is_maximized { "Restore" } else { "Maximize" };
-    let mut rects = [egui::Rect::NOTHING; 3];
-    let mut closed = false;
-
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.horizontal(|ui| {
-            let (_, close_rect) = ui.allocate_space(slot_sz);
-            let close_resp = ui
-                .interact(close_rect, ui.id().with("mac_win_close"), egui::Sense::click())
-                .on_hover_text("Close");
-
-            let (_, min_rect) = ui.allocate_space(slot_sz);
-            let min_resp = ui
-                .interact(min_rect, ui.id().with("mac_win_min"), egui::Sense::click())
-                .on_hover_text("Minimize");
-
-            let (_, max_rect) = ui.allocate_space(slot_sz);
-            let max_resp = ui
-                .interact(max_rect, ui.id().with("mac_win_max"), egui::Sense::click())
-                .on_hover_text(max_tip);
-
-            rects = [close_rect, min_rect, max_rect];
-
-            let group_hovered = close_resp.hovered() || min_resp.hovered() || max_resp.hovered();
-            let active = is_focused || group_hovered;
-            let painter = ui.painter();
-            let radius = 6.0_f32;
-            let inactive_fill = Color32::from_rgb(90, 93, 98);
-            let inactive_border = Color32::from_rgb(70, 73, 78);
-
-            let paint_dot = |center: egui::Pos2, fill: Color32, border: Color32| {
-                let (f, b) = if active {
-                    (fill, border)
-                } else {
-                    (inactive_fill, inactive_border)
-                };
-                painter.circle(center, radius, f, Stroke::new(0.75, b));
-            };
-
-            let cc = close_rect.center();
-            paint_dot(cc, Color32::from_rgb(255, 95, 86), Color32::from_rgb(224, 68, 62));
-
-            let mc = min_rect.center();
-            paint_dot(mc, Color32::from_rgb(255, 189, 46), Color32::from_rgb(222, 161, 35));
-
-            let xc = max_rect.center();
-            paint_dot(xc, Color32::from_rgb(39, 201, 63), Color32::from_rgb(26, 171, 41));
-
-            if group_hovered {
-                let close_stroke = Stroke::new(1.35, Color32::from_rgb(77, 0, 0));
-                painter.line_segment(
-                    [cc + Vec2::new(-2.6, -2.6), cc + Vec2::new(2.6, 2.6)],
-                    close_stroke,
-                );
-                painter.line_segment(
-                    [cc + Vec2::new(-2.6, 2.6), cc + Vec2::new(2.6, -2.6)],
-                    close_stroke,
-                );
-
-                let min_stroke = Stroke::new(1.35, Color32::from_rgb(153, 87, 0));
-                painter.line_segment([mc + Vec2::new(-3.2, 0.0), mc + Vec2::new(3.2, 0.0)], min_stroke);
-
-                let max_stroke = Stroke::new(1.35, Color32::from_rgb(0, 101, 0));
-                if is_maximized {
-                    let tl = xc + Vec2::new(-0.9, -0.9);
-                    let br = xc + Vec2::new(0.9, 0.9);
-                    painter.line_segment([tl + Vec2::new(-2.0, 0.0), tl], max_stroke);
-                    painter.line_segment([tl + Vec2::new(0.0, -2.0), tl], max_stroke);
-                    painter.line_segment([br + Vec2::new(2.0, 0.0), br], max_stroke);
-                    painter.line_segment([br + Vec2::new(0.0, 2.0), br], max_stroke);
-                } else {
-                    let bl = xc + Vec2::new(-2.6, 2.6);
-                    let tr = xc + Vec2::new(2.6, -2.6);
-                    painter.line_segment([bl, bl + Vec2::new(2.4, 0.0)], max_stroke);
-                    painter.line_segment([bl, bl + Vec2::new(0.0, -2.4)], max_stroke);
-                    painter.line_segment([tr, tr + Vec2::new(-2.4, 0.0)], max_stroke);
-                    painter.line_segment([tr, tr + Vec2::new(0.0, 2.4)], max_stroke);
-                }
-            }
-
-            if close_resp.clicked() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                closed = true;
-            }
-            if min_resp.clicked() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-            }
-            if max_resp.clicked() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_maximized));
-            }
-        });
-    });
-
-    (closed, rects)
 }
 
 pub fn draw_window_header_bar(
@@ -493,6 +391,196 @@ pub fn show_railbench_dialog_body<R>(
     inner.inner
 }
 
+/// Modern full-width horizontal slider with a high-contrast recessed track rail,
+/// bright accent progress fill, smooth hover halo, and crisp circular thumb.
+/// Spans 100% of `ui.available_width()` (or `fixed_width` when provided).
+pub fn railbench_slider(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    accent: Option<Color32>,
+    fixed_width: Option<f32>,
+) -> egui::Response {
+    let dark = ui.visuals().dark_mode;
+    let p = palette(dark);
+    let accent_col = accent.unwrap_or(p.primary);
+
+    let min = *range.start();
+    let max = *range.end();
+    let span = (max - min).max(1e-6);
+
+    let desired_w = fixed_width.unwrap_or_else(|| ui.available_width()).max(48.0);
+    let desired_h = 20.0_f32;
+    let (rect, mut resp) =
+        ui.allocate_exact_size(Vec2::new(desired_w, desired_h), egui::Sense::click_and_drag());
+
+    let thumb_r = if resp.dragged() || resp.hovered() { 7.0_f32 } else { 6.0_f32 };
+    let track_h = 6.0_f32;
+    let pad_x = 7.5_f32;
+    let track_min_x = rect.min.x + pad_x;
+    let track_max_x = (rect.max.x - pad_x).max(track_min_x + 4.0);
+    let track_w = track_max_x - track_min_x;
+
+    // Click or drag sets value directly across the full track width
+    if (resp.clicked() || resp.dragged()) && ui.is_enabled() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let t = ((pos.x - track_min_x) / track_w).clamp(0.0, 1.0);
+            let next = min + t * span;
+            if (next - *value).abs() > 1e-6 {
+                *value = next;
+                resp.mark_changed();
+            }
+        }
+    }
+
+    // Hover scroll-wheel adjustment (Shift = fine step)
+    if resp.hovered() && ui.is_enabled() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        let (scroll_y, shift) = ui.ctx().input(|i| (i.smooth_scroll_delta.y, i.modifiers.shift));
+        if scroll_y.abs() > 0.5 {
+            let step = span * if shift { 0.01 } else { 0.04 };
+            let next = (*value + scroll_y.signum() * step).clamp(min, max);
+            if (next - *value).abs() > 1e-6 {
+                *value = next;
+                resp.mark_changed();
+            }
+        }
+    }
+
+    if ui.is_rect_visible(rect) {
+        let t = ((*value - min) / span).clamp(0.0, 1.0);
+        let cy = rect.center().y;
+        let thumb_x = track_min_x + t * track_w;
+
+        let track_rect = egui::Rect::from_min_max(
+            egui::pos2(track_min_x, cy - track_h * 0.5),
+            egui::pos2(track_max_x, cy + track_h * 0.5),
+        );
+        let track_bg = if dark {
+            Color32::from_rgb(10, 16, 28)
+        } else {
+            Color32::from_rgb(226, 232, 240)
+        };
+        let track_border = if dark {
+            Color32::from_rgb(56, 72, 98)
+        } else {
+            Color32::from_rgb(186, 197, 210)
+        };
+        let painter = ui.painter();
+        painter.rect(
+            track_rect,
+            CornerRadius::same(3),
+            track_bg,
+            Stroke::new(1.0_f32, track_border),
+            egui::StrokeKind::Inside,
+        );
+
+        // Filled progress segment from left edge to thumb center
+        if thumb_x > track_min_x + 0.5 {
+            let fill_rect = egui::Rect::from_min_max(
+                egui::pos2(track_min_x, cy - track_h * 0.5),
+                egui::pos2(thumb_x, cy + track_h * 0.5),
+            );
+            painter.rect_filled(fill_rect, CornerRadius::same(3), accent_col);
+        }
+
+        // Subtle focus/hover halo around thumb
+        if resp.hovered() || resp.dragged() {
+            painter.circle_filled(
+                egui::pos2(thumb_x, cy),
+                thumb_r + 3.5,
+                Color32::from_rgba_unmultiplied(accent_col.r(), accent_col.g(), accent_col.b(), 52),
+            );
+        }
+
+        // Crisp thumb handle
+        let thumb_fill = if resp.dragged() {
+            accent_col
+        } else {
+            Color32::WHITE
+        };
+        let thumb_stroke = if resp.dragged() {
+            Color32::WHITE
+        } else {
+            accent_col
+        };
+        painter.circle(
+            egui::pos2(thumb_x, cy),
+            thumb_r,
+            thumb_fill,
+            Stroke::new(2.0_f32, thumb_stroke),
+        );
+    }
+
+    resp
+}
+
+/// Convenience wrapper of [`railbench_slider`] for `f64` values.
+pub fn railbench_slider_f64(
+    ui: &mut egui::Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    accent: Option<Color32>,
+    fixed_width: Option<f32>,
+) -> egui::Response {
+    let mut v32 = *value as f32;
+    let resp = railbench_slider(
+        ui,
+        &mut v32,
+        (*range.start() as f32)..=(*range.end() as f32),
+        accent,
+        fixed_width,
+    );
+    if resp.changed() {
+        *value = (v32 as f64).clamp(*range.start(), *range.end());
+    }
+    resp
+}
+
+/// Samples a closed G2-continuous superellipse (squircle) perimeter around `rect`.
+/// Uses exponent `p = 4.6` so curvature smoothly transitions to zero at the straight edges.
+#[cfg(test)]
+pub(crate) fn build_g2_squircle_points(rect: egui::Rect, radius: f32, steps_per_corner: usize) -> Vec<egui::Pos2> {
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.0);
+    if r <= 0.25 || steps_per_corner == 0 {
+        return vec![rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()];
+    }
+    let exp = 2.0_f32 / 4.6_f32;
+    let mut pts = Vec::with_capacity((steps_per_corner + 1) * 4);
+
+    // 4 corners in clockwise order: Top-Right, Bottom-Right, Bottom-Left, Top-Left
+    let corners = [
+        (egui::pos2(rect.max.x - r, rect.min.y + r), 1.0_f32, -1.0_f32, true),
+        (egui::pos2(rect.max.x - r, rect.max.y - r), 1.0_f32, 1.0_f32, false),
+        (egui::pos2(rect.min.x + r, rect.max.y - r), -1.0_f32, 1.0_f32, true),
+        (egui::pos2(rect.min.x + r, rect.min.y + r), -1.0_f32, -1.0_f32, false),
+    ];
+
+    for &(center, sx, sy, reverse_t) in &corners {
+        for i in 0..=steps_per_corner {
+            let frac = i as f32 / steps_per_corner as f32;
+            let theta = if reverse_t {
+                (1.0 - frac) * std::f32::consts::FRAC_PI_2
+            } else {
+                frac * std::f32::consts::FRAC_PI_2
+            };
+            let dx = r * theta.cos().max(0.0).powf(exp);
+            let dy = r * theta.sin().max(0.0).powf(exp);
+            pts.push(egui::pos2(center.x + sx * dx, center.y + sy * dy));
+        }
+    }
+    pts
+}
+
+/// Applies true transparent G2-continuous rounded corners around frameless windows
+/// when not maximized or fullscreen.
+pub fn draw_window_g2_chrome(ctx: &egui::Context) {
+    crate::window_mask::paint_window_g2_mask(ctx, 24.0);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,72 +658,18 @@ mod tests {
     }
 
     #[test]
-    fn macos_window_controls_render_and_trigger_close_minimize_maximize() {
-        let p = palette(true);
-        let ctx = egui::Context::default();
-
-        // Pass 1: measure button rects (Left -> Right: Close, Minimize, Maximize)
-        let mut rects = [egui::Rect::NOTHING; 3];
-        let mut raw = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 60.0))),
-            ..Default::default()
-        };
-        ctx.begin_pass(raw.clone());
-        egui::TopBottomPanel::top("mac_ctrl_test").show(&ctx, |ui| {
-            let (closed, r) = draw_macos_window_controls_with_rects(ui, &ctx);
-            assert!(!closed);
-            rects = r;
-        });
-        let _ = ctx.end_pass();
-        assert!(rects[0].max.x < rects[1].min.x);
-        assert!(rects[1].max.x < rects[2].min.x);
-
-        let mut click_at = |pos: egui::Pos2| -> (bool, Vec<egui::ViewportCommand>) {
-            let mut closed_res = false;
-            raw.events = vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed: true,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ];
-            ctx.begin_pass(raw.clone());
-            egui::TopBottomPanel::top("mac_ctrl_test").show(&ctx, |ui| {
-                closed_res |= draw_macos_window_controls(ui, &ctx, p);
-            });
-            let _ = ctx.end_pass();
-
-            raw.events = vec![egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            }];
-            ctx.begin_pass(raw.clone());
-            egui::TopBottomPanel::top("mac_ctrl_test").show(&ctx, |ui| {
-                closed_res |= draw_macos_window_controls(ui, &ctx, p);
-            });
-            let out = ctx.end_pass();
-            let cmds = out
-                .viewport_output
-                .get(&egui::ViewportId::ROOT)
-                .map(|v| v.commands.clone())
-                .unwrap_or_default();
-            (closed_res, cmds)
-        };
-
-        let (closed_click, close_cmds) = click_at(rects[0].center());
-        assert!(closed_click, "clicking macOS Close circle should return true");
-        assert!(close_cmds.contains(&egui::ViewportCommand::Close));
-
-        let (min_click, min_cmds) = click_at(rects[1].center());
-        assert!(!min_click, "clicking macOS Minimize circle should return false");
-        assert!(min_cmds.contains(&egui::ViewportCommand::Minimized(true)));
-
-        let (max_click, max_cmds) = click_at(rects[2].center());
-        assert!(!max_click, "clicking macOS Maximize circle should return false");
-        assert!(max_cmds.contains(&egui::ViewportCommand::Maximized(true)));
+    fn g2_squircle_points_stay_within_rect_and_round_corners() {
+        let rect = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 600.0));
+        let pts = build_g2_squircle_points(rect, 12.0, 12);
+        assert_eq!(pts.len(), 52);
+        for pt in &pts {
+            assert!(
+                pt.x >= -0.01 && pt.x <= 800.01 && pt.y >= -0.01 && pt.y <= 600.01,
+                "G2 squircle point {pt:?} outside rect"
+            );
+        }
+        // Verify corners are genuinely rounded inward (none touch exact (0,0) or (800,0))
+        assert!(pts.iter().all(|pt| pt.distance(egui::pos2(0.0, 0.0)) > 1.0));
+        assert!(pts.iter().all(|pt| pt.distance(egui::pos2(800.0, 0.0)) > 1.0));
     }
 }

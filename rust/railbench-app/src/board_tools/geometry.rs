@@ -177,6 +177,7 @@ pub fn layer_plate_as_baseboard(
             .unwrap_or_else(|| "wood".into()),
         corner_radius: Some(8.0),
         show_dimensions: Some(false),
+        module_profile: None,
     }
 }
 
@@ -346,7 +347,7 @@ pub(super) fn clean_polygon_ring(pts: &[Vec2]) -> Vec<Vec2> {
     for &p in pts {
         if out
             .last()
-            .map_or(true, |last| (p.x - last.x).hypot(p.y - last.y) > 0.1)
+            .is_none_or(|last| (p.x - last.x).hypot(p.y - last.y) > 0.1)
         {
             out.push(p);
         }
@@ -503,11 +504,10 @@ pub fn triangulate_polygon_with_holes(
                 continue;
             }
             let mut blocked = false;
-            for j in 0..n {
+            for (j, &p) in poly.iter().enumerate() {
                 if j == i || j == (i + n - 1) % n || j == (i + 1) % n {
                     continue;
                 }
-                let p = poly[j];
                 if (p.x - a.x).hypot(p.y - a.y) < 1e-5
                     || (p.x - b.x).hypot(p.y - b.y) < 1e-5
                     || (p.x - c.x).hypot(p.y - c.y) < 1e-5
@@ -728,7 +728,7 @@ pub fn piece_has_catenary_overhead(piece: &TrackPiece) -> bool {
 
 pub fn get_piece_clearance_width(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> f64 {
     let base_w = get_track_clearance_width(entry);
-    if entry.map_or(false, |e| e.is_road == Some(true)) || !piece_has_catenary_overhead(piece) {
+    if entry.is_some_and(|e| e.is_road == Some(true)) || !piece_has_catenary_overhead(piece) {
         return base_w;
     }
     let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5);

@@ -124,7 +124,7 @@ fn ensure_hf_slot(
     max_x: f64,
     max_z: f64,
 ) -> &mut TerrainHeightfield {
-    let needs_resize = slot.as_ref().map_or(true, |hf| {
+    let needs_resize = slot.as_ref().is_none_or(|hf| {
         (hf.min_x - min_x).abs() > 25.0
             || (hf.min_z - min_z).abs() > 25.0
             || (hf.max_x - max_x).abs() > 25.0

@@ -261,7 +261,7 @@ pub fn compute_table_track_cutouts(
             for pt in piece_centerline_clipped(p, from_c, to_c, t0, t1) {
                 if centerline
                     .last()
-                    .map_or(true, |last| (pt.x - last.x).hypot(pt.y - last.y) >= 1.0)
+                    .is_none_or(|last| (pt.x - last.x).hypot(pt.y - last.y) >= 1.0)
                 {
                     centerline.push(pt);
                 }

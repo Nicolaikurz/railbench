@@ -36,25 +36,25 @@ fn draw_vehicle_top_detail(
         VehicleKind::Br96Mallet => {
             // Long DRG BR 96 Mallet: rear coal bunker + cab, twin red-trimmed chassis, cylinder boiler & chimney
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl, hl * 0.98, -hw * 0.94, hw * 0.94),
+                poly4(to_scr, -hl, hl * 0.98, -hw * 0.94, hw * 0.94),
                 Color32::from_rgb(24, 28, 34),
                 Stroke::new(1.3_f32, Color32::from_rgb(185, 28, 28)),
             ));
             // Rear coal bunker
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.94, -hl * 0.62, -hw * 0.64, hw * 0.64),
+                poly4(to_scr, -hl * 0.94, -hl * 0.62, -hw * 0.64, hw * 0.64),
                 Color32::from_rgb(12, 14, 18),
                 Stroke::NONE,
             ));
             // Side water tanks flanking boiler
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.44, hl * 0.68, -hw * 0.88, hw * 0.88),
+                poly4(to_scr, -hl * 0.44, hl * 0.68, -hw * 0.88, hw * 0.88),
                 Color32::from_rgb(32, 37, 45),
                 dark_outline,
             ));
             // Central boiler + brass steam domes + forward chimney
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.42, hl * 0.96, -hw * 0.56, hw * 0.56),
+                poly4(to_scr, -hl * 0.42, hl * 0.96, -hw * 0.56, hw * 0.56),
                 Color32::from_rgb(42, 48, 58),
                 Stroke::new(1.0_f32, Color32::from_rgb(212, 160, 23)),
             ));
@@ -65,12 +65,12 @@ fn draw_vehicle_top_detail(
         VehicleKind::Br243 => {
             // DR BR 243 bordeaux body + cream belly stripe outline + grey roof + twin red pantographs
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.98, hl * 0.98, -hw, hw),
+                poly4(to_scr, -hl * 0.98, hl * 0.98, -hw, hw),
                 fill,
                 Stroke::new(1.5_f32, Color32::from_rgb(241, 231, 208)),
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.78, hl * 0.78, -hw * 0.72, hw * 0.72),
+                poly4(to_scr, -hl * 0.78, hl * 0.78, -hw * 0.72, hw * 0.72),
                 Color32::from_rgb(107, 114, 128),
                 Stroke::NONE,
             ));
@@ -88,17 +88,17 @@ fn draw_vehicle_top_detail(
         VehicleKind::V60Diesel => {
             // DB V 60 compact shunter: narrow altrot hoods with cream stripe + central raised grey-roofed cab
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl, hl, -hw * 0.88, hw * 0.88),
+                poly4(to_scr, -hl, hl, -hw * 0.88, hw * 0.88),
                 Color32::from_rgb(28, 32, 38),
                 dark_outline,
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.90, hl * 0.90, -hw * 0.58, hw * 0.58),
+                poly4(to_scr, -hl * 0.90, hl * 0.90, -hw * 0.58, hw * 0.58),
                 fill,
                 Stroke::new(1.1_f32, Color32::from_rgb(245, 235, 214)),
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.24, hl * 0.14, -hw * 0.82, hw * 0.82),
+                poly4(to_scr, -hl * 0.24, hl * 0.14, -hw * 0.82, hw * 0.82),
                 Color32::from_rgb(92, 100, 112),
                 dark_outline,
             ));
@@ -107,18 +107,18 @@ fn draw_vehicle_top_detail(
             // Rubber gangway bellows + tapered ends + green body + silver roof with Kuckuck vents
             for sgn in [-1.0_f64, 1.0] {
                 painter.add(egui::Shape::convex_polygon(
-                    poly4(&to_scr, sgn * hl * 0.94, sgn * hl * 1.01, -hw * 0.46, hw * 0.46),
+                    poly4(to_scr, sgn * hl * 0.94, sgn * hl * 1.01, -hw * 0.46, hw * 0.46),
                     Color32::from_rgb(17, 24, 39),
                     Stroke::NONE,
                 ));
             }
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.96, hl * 0.96, -hw, hw),
+                poly4(to_scr, -hl * 0.96, hl * 0.96, -hw, hw),
                 fill,
                 dark_outline,
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.94, hl * 0.94, -hw * 0.76, hw * 0.76),
+                poly4(to_scr, -hl * 0.94, hl * 0.94, -hw * 0.76, hw * 0.76),
                 Color32::from_rgb(115, 128, 145),
                 Stroke::NONE,
             ));
@@ -129,44 +129,145 @@ fn draw_vehicle_top_detail(
         }
         VehicleKind::FreightCar => {
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl, hl, -hw, hw),
+                poly4(to_scr, -hl, hl, -hw, hw),
                 fill,
                 dark_outline,
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.96, hl * 0.96, -hw * 0.84, hw * 0.84),
+                poly4(to_scr, -hl * 0.96, hl * 0.96, -hw * 0.84, hw * 0.84),
                 Color32::from_rgb(82, 96, 112),
                 Stroke::NONE,
             ));
             // Sliding door strips along sides
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.22, hl * 0.22, hw * 0.88, hw * 1.04),
+                poly4(to_scr, -hl * 0.22, hl * 0.22, hw * 0.88, hw * 1.04),
                 Color32::from_rgb(63, 32, 20),
                 Stroke::NONE,
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.22, hl * 0.22, -hw * 1.04, -hw * 0.88),
+                poly4(to_scr, -hl * 0.22, hl * 0.22, -hw * 1.04, -hw * 0.88),
                 Color32::from_rgb(63, 32, 20),
                 Stroke::NONE,
             ));
         }
-        VehicleKind::Sedan | VehicleKind::Truck | VehicleKind::Bus => {
+        VehicleKind::Sedan => {
+            let glass = Color32::from_rgb(56, 80, 104);
+            let mirror = Color32::from_rgb(30, 41, 59);
+            // Outer sculpted body
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl, hl, -hw, hw),
+                poly4(to_scr, -hl, hl, -hw, hw),
+                fill,
+                dark_outline,
+            ));
+            // Side wing mirrors
+            for &side in &[-1.0_f64, 1.0] {
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, hl * 0.22, hl * 0.34, side * hw * 0.96, side * hw * 1.18),
+                    mirror,
+                    Stroke::NONE,
+                ));
+            }
+            // Front raked windshield & rear window
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, hl * 0.22, hl * 0.50, -hw * 0.78, hw * 0.78),
+                glass,
+                Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl * 0.62, -hl * 0.36, -hw * 0.76, hw * 0.76),
+                glass,
+                Stroke::NONE,
+            ));
+            // Cabin roof panel
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl * 0.36, hl * 0.22, -hw * 0.74, hw * 0.74),
+                roof,
+                Stroke::new(0.8_f32, Color32::from_rgb(30, 41, 59)),
+            ));
+        }
+        VehicleKind::Truck => {
+            let glass = Color32::from_rgb(56, 80, 104);
+            let cargo = Color32::from_rgb(241, 245, 249);
+            let mirror = Color32::from_rgb(30, 41, 59);
+            // White insulated cargo box (rear ~68% of length)
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl, hl * 0.42, -hw, hw),
+                cargo,
+                dark_outline,
+            ));
+            // Subtle aluminum roof ribs on cargo box
+            for frac in [-0.65_f64, -0.30, 0.05] {
+                painter.line_segment(
+                    [to_scr(hl * frac, -hw * 0.92), to_scr(hl * frac, hw * 0.92)],
+                    Stroke::new(0.9_f32, Color32::from_rgb(203, 213, 225)),
+                );
+            }
+            // Forward-control colored cab
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, hl * 0.48, hl, -hw * 0.92, hw * 0.92),
+                fill,
+                dark_outline,
+            ));
+            // Panoramic front windshield + roof deflector shade + vertical side mirrors
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, hl * 0.84, hl * 0.98, -hw * 0.80, hw * 0.80),
+                glass,
+                Stroke::NONE,
+            ));
+            for &side in &[-1.0_f64, 1.0] {
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, hl * 0.82, hl * 0.94, side * hw * 0.92, side * hw * 1.16),
+                    mirror,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        VehicleKind::Bus => {
+            let glass = Color32::from_rgb(44, 66, 87);
+            let bus_roof = Color32::from_rgb(226, 232, 240);
+            let ac_pod = Color32::from_rgb(203, 213, 225);
+            let mirror = Color32::from_rgb(30, 41, 59);
+            // Full-length body + light roof cap
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl, hl, -hw, hw),
                 fill,
                 dark_outline,
             ));
             painter.add(egui::Shape::convex_polygon(
-                poly4(&to_scr, -hl * 0.72, hl * 0.72, -hw * 0.62, hw * 0.62),
-                roof,
+                poly4(to_scr, -hl * 0.92, hl * 0.88, -hw * 0.86, hw * 0.86),
+                bus_roof,
                 Stroke::NONE,
             ));
+            // Panoramic front windshield & rear glass
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, hl * 0.86, hl * 0.98, -hw * 0.84, hw * 0.84),
+                glass,
+                Stroke::NONE,
+            ));
+            // Roof HVAC climate unit + two escape hatches
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl * 0.34, hl * 0.22, -hw * 0.56, hw * 0.56),
+                ac_pod,
+                Stroke::new(0.8_f32, Color32::from_rgb(100, 116, 139)),
+            ));
+            for frac in [-0.66_f64, 0.48] {
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, hl * (frac - 0.08), hl * (frac + 0.08), -hw * 0.36, hw * 0.36),
+                    ac_pod,
+                    Stroke::new(0.7_f32, Color32::from_rgb(148, 163, 184)),
+                ));
+            }
+            for &side in &[-1.0_f64, 1.0] {
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, hl * 0.92, hl * 1.04, side * hw * 0.94, side * hw * 1.16),
+                    mirror,
+                    Stroke::NONE,
+                ));
+            }
         }
     }
 
-    if (p.headlights && p.kind.is_locomotive())
-        || (p.headlights && p.kind.domain() == VehicleDomain::Road)
-    {
+    if p.headlights && (p.kind.is_locomotive() || p.kind.domain() == VehicleDomain::Road) {
         let lr = (camera.zoom * 2.4).clamp(2.0, 5.5);
         let (fwd_col, rear_col) = if p.driving_backward {
             (Color32::from_rgb(239, 68, 68), Color32::from_rgb(254, 240, 138))

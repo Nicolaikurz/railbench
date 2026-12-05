@@ -381,8 +381,8 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                 app.ramp_end_h = (eh * 10.0).round() / 10.0;
             }
         }
-        if app.gen_target_layer_choice.is_empty() {
-            app.gen_target_layer_choice = LAYER_ABOVE_SENTINEL.into();
+        if app.ramp_gen.target_layer_choice.is_empty() {
+            app.ramp_gen.target_layer_choice = LAYER_ABOVE_SENTINEL.into();
         }
     }
 
@@ -427,8 +427,8 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                             app.ramp_sel.pick_mode = None;
                         }
                         if app.height_tab != 2 {
-                            app.gen_pick_mode = false;
-                            app.gen_preview_pieces.clear();
+                            app.ramp_gen.pick_mode = false;
+                            app.ramp_gen.preview_pieces.clear();
                         }
                     }
 
@@ -454,7 +454,11 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                 Stroke::new(1.0_f32, p.border_main),
             );
             Frame::new()
-                .fill(p.bg_sidebar)
+                .fill(if app.dark_mode {
+                    p.bg_sidebar
+                } else {
+                    Color32::from_rgb(248, 250, 252)
+                })
                 .corner_radius(CornerRadius {
                     nw: 0,
                     ne: 0,
@@ -598,18 +602,18 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
             _ => {
                 if let Some((anchor_id, conn_idx)) = auto_apply_params {
                     app.push_undo();
-                    let final_layer_id = if app.gen_target_layer_choice == LAYER_ABOVE_SENTINEL {
-                        let new_id = app.create_layer_at_height(app.gen_target_h, true);
-                        app.gen_target_layer_choice = new_id.clone();
-                        app.gen_target_layer_id = Some(new_id.clone());
+                    let final_layer_id = if app.ramp_gen.target_layer_choice == LAYER_ABOVE_SENTINEL {
+                        let new_id = app.create_layer_at_height(app.ramp_gen.target_h, true);
+                        app.ramp_gen.target_layer_choice = new_id.clone();
+                        app.ramp_gen.target_layer_id = Some(new_id.clone());
                         Some(new_id)
-                    } else if app.gen_target_layer_choice == LAYER_BELOW_SENTINEL {
-                        let new_id = app.create_layer_at_height(app.gen_target_h, false);
-                        app.gen_target_layer_choice = new_id.clone();
-                        app.gen_target_layer_id = Some(new_id.clone());
+                    } else if app.ramp_gen.target_layer_choice == LAYER_BELOW_SENTINEL {
+                        let new_id = app.create_layer_at_height(app.ramp_gen.target_h, false);
+                        app.ramp_gen.target_layer_choice = new_id.clone();
+                        app.ramp_gen.target_layer_id = Some(new_id.clone());
                         Some(new_id)
-                    } else if !app.gen_target_layer_choice.is_empty() {
-                        Some(app.gen_target_layer_choice.clone())
+                    } else if !app.ramp_gen.target_layer_choice.is_empty() {
+                        Some(app.ramp_gen.target_layer_choice.clone())
                     } else {
                         None
                     };
@@ -622,21 +626,21 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
                         &anchor_id,
                         Some(conn_idx),
                         final_layer_id.as_deref(),
-                        app.gen_ramp_shape,
-                        app.gen_curve_left,
-                        app.gen_arc_angle_deg,
-                        app.gen_target_h,
-                        app.gen_max_grade,
-                        app.gen_helix_turns,
-                        app.gen_curve_id.as_deref(),
+                        app.ramp_gen.shape,
+                        app.ramp_gen.curve_left,
+                        app.ramp_gen.arc_angle_deg,
+                        app.ramp_gen.target_h,
+                        app.ramp_gen.max_grade,
+                        app.ramp_gen.helix_turns,
+                        app.ramp_gen.curve_id.as_deref(),
                     ) {
                         Ok((new_ids, sum)) => {
                             app.selected.clear();
                             for id in new_ids {
                                 app.selected.insert(id);
                             }
-                            app.gen_pick_mode = false;
-                            app.gen_preview_pieces.clear();
+                            app.ramp_gen.pick_mode = false;
+                            app.ramp_gen.preview_pieces.clear();
                             app.mark_layout_dirty();
                             app.show_toast(if is_de {
                                 format!(
@@ -661,8 +665,8 @@ pub fn draw_height_ramp_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
     if !open || action_cancel {
         app.show_height_dialog = false;
         app.ramp_sel.pick_mode = None;
-        app.gen_pick_mode = false;
-        app.gen_preview_pieces.clear();
+        app.ramp_gen.pick_mode = false;
+        app.ramp_gen.preview_pieces.clear();
         app.ramp_target_warning = None;
     } else {
         app.show_height_dialog = true;

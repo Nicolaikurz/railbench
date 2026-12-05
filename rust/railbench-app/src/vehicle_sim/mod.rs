@@ -1,11 +1,23 @@
+mod coupling;
+pub mod level_crossings;
+mod level_crossings_render;
+pub mod line_plan;
+mod mesh_3d;
+mod persistence;
 mod physics;
+pub mod routes;
+mod signals;
+#[cfg(test)]
+mod feature_tests;
 #[cfg(test)]
 mod tests;
 mod track_graph;
 
+pub use line_plan::{layout_bus_stops, TrainLinePlan};
+
 use std::collections::{HashMap, HashSet};
 
-use railbench_core::types::{Catalog, Layout};
+use railbench_core::types::{Catalog, Layout, SavedRoute, SignalAspect};
 
 use crate::catalog::{find_entry, is_road_id, is_uncoupler_entry};
 use crate::model_tools::scale_factor_from_h0;
@@ -180,9 +192,9 @@ pub const VEHICLE_CATALOG: &[VehicleCatalogDef] = &[
         name_de: "PKW Limousine",
         name_en: "Passenger Car",
         length_h0_mm: 52.0,
-        width_h0_mm: 22.0,
-        height_h0_mm: 17.5,
-        bogie_half_span_h0_mm: 16.0,
+        width_h0_mm: 20.5,
+        height_h0_mm: 17.0,
+        bogie_half_span_h0_mm: 15.5,
         max_speed_mm_s: 220.0,
         mass_tons: 1.6,
         tractive_kn: 5.5,
@@ -272,6 +284,20 @@ pub struct VehicleInstance {
     pub coupler_strain: f32,
     /// True when automatic collision avoidance is holding this vehicle behind another train, wagon, or car.
     pub blocked_ahead: bool,
+    /// True when holding at an approaching `Hp0` red signal.
+    pub stopped_at_signal: bool,
+    /// True when under an `Hp2` caution aspect (45% speed limit).
+    pub caution_speed_limit: bool,
+    /// Automatic Pendelzug / shuttle mode toggle (reverse & dwell automatically at track ends / signals).
+    pub shuttle_enabled: bool,
+    /// Configurable dwell duration at shuttle endpoints in seconds.
+    pub shuttle_dwell_s: f64,
+    /// Active remaining dwell countdown before reversing in shuttle mode.
+    pub shuttle_wait_remaining_s: f64,
+    /// Memorized cruise throttle restored when departing after shuttle dwell.
+    pub shuttle_cruise_throttle: f32,
+    /// Optional automatic A ↔ B train line timetable (*Linienplan*).
+    pub line_plan: Option<TrainLinePlan>,
     pub headlights: bool,
     pub wheel_angle: f32,
     pub pantograph_up: bool,
@@ -325,6 +351,12 @@ impl std::fmt::Debug for CachedVehicleMesh3D {
     }
 }
 
+pub(super) type RigidVehicleProtoKey = (u8, i32, i32, i32, i32, [u8; 3], bool, bool);
+pub(super) type RigidVehicleProtoVal = (
+    std::sync::Arc<Vec<Vertex3D>>,
+    std::sync::Arc<Vec<u32>>,
+);
+
 #[derive(Debug, Clone, Default)]
 pub struct VehicleSimState {
     pub running: bool,
@@ -341,9 +373,30 @@ pub struct VehicleSimState {
     pub uncoupler_timers: HashMap<String, f64>,
     /// Uncoupler tracks latched in continuous Auto-Uncouple mode.
     pub armed_uncouplers: HashSet<String>,
+    /// Signal aspect per track piece (`Hp0`, `Hp1`, `Hp2`; defaults to `Hp1`).
+    pub signal_states: HashMap<String, SignalAspect>,
+    pub signal_version: u64,
+    /// When enabled, signals drop to `Hp0` while their block is occupied and restore `Hp1` when clear.
+    pub auto_block_signals: bool,
+    pub auto_protected_signals: HashSet<String>,
+    /// Saved Stellwerk routes (*Fahrstraßen*) and active locked route snapshots.
+    pub routes: Vec<SavedRoute>,
+    pub active_routes: Vec<SavedRoute>,
+    /// Auto-detected same-height road/rail level crossings and their active gate states.
+    pub level_crossings: Vec<level_crossings::LevelCrossing>,
+    pub crossing_closed: Vec<bool>,
+    /// Optional manual dispatcher overrides per crossing key (`rail_piece_id:road_piece_id`):
+    /// `Some(true)` = forced closed (Bü 1), `Some(false)` = forced open (Bü 0), absent = Auto.
+    pub crossing_overrides: HashMap<String, bool>,
+    pub crossing_flash_time: f64,
+    crossings_layout_version: u64,
+    crossings_initialized: bool,
+    crossings_state_sig: Option<u64>,
     next_seq: u64,
     mesh_3d_version: u64,
     cached_mesh_3d: Option<CachedVehicleMesh3D>,
+    rigid_vehicle_protos: HashMap<RigidVehicleProtoKey, RigidVehicleProtoVal>,
+    pose_mesh_cache: HashMap<u64, (Vec<Vertex3D>, Vec<u32>)>,
 }
 
 impl VehicleSimState {
@@ -472,7 +525,7 @@ impl VehicleSimState {
             branch_idx: 0,
             dist_mm: mid,
             forward: true,
-            throttle: 0.45,
+            throttle: 0.0,
             reverse: false,
             velocity_mm_s: 0.0,
             current_speed_mm_s: 0.0,
@@ -480,6 +533,13 @@ impl VehicleSimState {
             pitch_rad: 0.0,
             coupler_strain: 0.0,
             blocked_ahead: false,
+            stopped_at_signal: false,
+            caution_speed_limit: false,
+            shuttle_enabled: false,
+            shuttle_dwell_s: 4.0,
+            shuttle_wait_remaining_s: 0.0,
+            shuttle_cruise_throttle: 0.45,
+            line_plan: None,
             headlights: true,
             wheel_angle: 0.0,
             pantograph_up: true,
@@ -520,6 +580,35 @@ impl VehicleSimState {
         self.vehicles.clear();
         self.selected_vehicle_id = None;
         self.running = false;
+        self.signal_states.clear();
+        self.signal_version = 0;
+        self.auto_block_signals = false;
+        self.auto_protected_signals.clear();
+        self.routes.clear();
+        self.active_routes.clear();
+    }
+
+    pub fn signal_aspect(&self, piece_id: &str) -> SignalAspect {
+        self.signal_states.get(piece_id).copied().unwrap_or(SignalAspect::Hp1)
+    }
+
+    pub fn set_signal_aspect(&mut self, piece_id: &str, aspect: SignalAspect) {
+        self.auto_protected_signals.remove(piece_id);
+        let cur = self.signal_aspect(piece_id);
+        if cur != aspect {
+            if aspect == SignalAspect::Hp1 {
+                self.signal_states.remove(piece_id);
+            } else {
+                self.signal_states.insert(piece_id.to_string(), aspect);
+            }
+            self.signal_version = self.signal_version.wrapping_add(1);
+        }
+    }
+
+    pub fn cycle_signal(&mut self, piece_id: &str) -> SignalAspect {
+        let next = self.signal_aspect(piece_id).cycle();
+        self.set_signal_aspect(piece_id, next);
+        next
     }
 
     pub fn emergency_stop_all(&mut self) {
@@ -569,385 +658,6 @@ impl VehicleSimState {
         }
     }
 
-    pub fn is_uncoupler_raised(&self, piece_id: &str) -> bool {
-        self.armed_uncouplers.contains(piece_id)
-            || self.uncoupler_timers.get(piece_id).copied().unwrap_or(0.0) > 0.0
-    }
-
-    pub fn has_active_uncoupler_timers(&self) -> bool {
-        self.uncoupler_timers.values().any(|&t| t > 0.0)
-    }
-
-    pub fn active_uncoupler_ids(&self) -> HashSet<String> {
-        let mut ids = self.armed_uncouplers.clone();
-        for (pid, &t) in &self.uncoupler_timers {
-            if t > 0.0 {
-                ids.insert(pid.clone());
-            }
-        }
-        ids
-    }
-
-    /// Disconnects all wagons starting at `split_idx` (`0..coupled_cars.len()`) into an
-    /// independent parked cut on the track behind the locomotive.
-    pub fn uncouple_at(
-        &mut self,
-        vehicle_id: &str,
-        split_idx: usize,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> Option<String> {
-        let idx = self
-            .vehicles
-            .iter()
-            .position(|v| v.id == vehicle_id && v.kind.is_locomotive() && split_idx < v.coupled_cars.len())?;
-
-        let (lead_kind, tail_cars, det_pid, det_br, det_dist, det_fwd, det_hist) = {
-            let v = &self.vehicles[idx];
-            let (sf, _) = track_scale_and_gauge(layout, catalogs, &v.piece_id, v.domain);
-            let l = v.kind.def().length_h0_mm * sf;
-            let coupler_gap = (3.5 + 1.4 * v.coupler_strain as f64).clamp(1.8, 6.5) * sf;
-            let mut trail_offset = l * 0.5 + coupler_gap + 6.5 * sf;
-            for &wk in &v.coupled_cars[..split_idx] {
-                trail_offset += wk.def().length_h0_mm * sf + coupler_gap;
-            }
-            let first_detached = v.coupled_cars[split_idx];
-            let center_trail = trail_offset + (first_detached.def().length_h0_mm * sf) * 0.5;
-            let orient_sign = if v.forward { 1.0 } else { -1.0 };
-            let (det_pid, det_br, det_dist, dir_pos) = walk_track_graph_location(
-                layout,
-                catalogs,
-                &self.turnout_states,
-                &self.turntable_angles_deg,
-                &self.transfer_offsets_mm,
-                &v.path_history,
-                &v.piece_id,
-                v.branch_idx,
-                v.dist_mm,
-                -orient_sign * center_trail,
-                v.domain,
-            );
-            (
-                first_detached,
-                v.coupled_cars[split_idx + 1..].to_vec(),
-                det_pid,
-                det_br,
-                det_dist,
-                !dir_pos,
-                v.path_history.clone(),
-            )
-        };
-
-        {
-            let v = &mut self.vehicles[idx];
-            v.coupled_cars.truncate(split_idx);
-            v.uncouple_cooldown_s = 1.6;
-            recompute_vehicle_poses(
-                v,
-                layout,
-                catalogs,
-                &self.turnout_states,
-                &self.turntable_angles_deg,
-                &self.transfer_offsets_mm,
-            );
-        }
-
-        self.next_seq += 1;
-        let det_id = format!("veh-{}", self.next_seq);
-        let ldef = lead_kind.def();
-        let det_name = if tail_cars.is_empty() {
-            format!("{} #{}", ldef.name_en, self.next_seq)
-        } else {
-            format!("{} #{} (+{})", ldef.name_en, self.next_seq, tail_cars.len())
-        };
-        let mut parked = VehicleInstance {
-            id: det_id.clone(),
-            name: det_name,
-            kind: lead_kind,
-            domain: VehicleDomain::Rail,
-            piece_id: det_pid,
-            branch_idx: det_br,
-            dist_mm: det_dist,
-            forward: det_fwd,
-            throttle: 0.0,
-            reverse: false,
-            velocity_mm_s: 0.0,
-            current_speed_mm_s: 0.0,
-            grade_pct: 0.0,
-            pitch_rad: 0.0,
-            coupler_strain: 0.0,
-            blocked_ahead: false,
-            headlights: false,
-            wheel_angle: 0.0,
-            pantograph_up: false,
-            steam_on: false,
-            steam_time: 0.0,
-            mallet_articulation_rad: 0.0,
-            livery_rgb: ldef.default_rgb,
-            coupled_cars: tail_cars,
-            uncouple_cooldown_s: 1.6,
-            world_x: 0.0,
-            world_y: 0.0,
-            world_z: 0.0,
-            heading_deg: 0.0,
-            path_history: det_hist,
-            cached_poses: Vec::new(),
-        };
-        recompute_vehicle_poses(
-            &mut parked,
-            layout,
-            catalogs,
-            &self.turnout_states,
-            &self.turntable_angles_deg,
-            &self.transfer_offsets_mm,
-        );
-        self.vehicles.push(parked);
-        Some(det_id)
-    }
-
-    pub fn uncouple_last_wagon(
-        &mut self,
-        vehicle_id: &str,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> Option<String> {
-        let len = self
-            .vehicles
-            .iter()
-            .find(|v| v.id == vehicle_id && v.kind.is_locomotive())
-            .map(|v| v.coupled_cars.len())?;
-        if len == 0 {
-            return None;
-        }
-        self.uncouple_at(vehicle_id, len - 1, layout, catalogs)
-    }
-
-    pub fn uncouple_all_wagons(
-        &mut self,
-        vehicle_id: &str,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> Option<String> {
-        let has_cars = self
-            .vehicles
-            .iter()
-            .find(|v| v.id == vehicle_id && v.kind.is_locomotive())
-            .is_some_and(|v| !v.coupled_cars.is_empty());
-        if !has_cars {
-            return None;
-        }
-        self.uncouple_at(vehicle_id, 0, layout, catalogs)
-    }
-
-    pub fn find_nearby_coupleable_cut(&self, vehicle_id: &str, layout: &Layout) -> Option<usize> {
-        let v = self
-            .vehicles
-            .iter()
-            .find(|v| v.id == vehicle_id && v.kind.is_locomotive() && v.coupled_cars.len() < 8)?;
-        let last_pose = v.cached_poses.last()?;
-        let sf = scale_factor_from_h0(&layout.scale).max(0.1);
-        let lr = last_pose.heading_deg.to_radians();
-        let rear_x = last_pose.x - lr.cos() * (last_pose.length_mm * 0.5);
-        let rear_y = last_pose.y - lr.sin() * (last_pose.length_mm * 0.5);
-        let rear_z = last_pose.z;
-        let max_dist = 48.0 * sf;
-        let max_dz = 24.0 * sf;
-
-        let mut best: Option<(f64, usize)> = None;
-        for (oi, other) in self.vehicles.iter().enumerate() {
-            if other.id == vehicle_id || other.kind.is_locomotive() || other.domain != VehicleDomain::Rail {
-                continue;
-            }
-            for pose in [other.cached_poses.first(), other.cached_poses.last()]
-                .into_iter()
-                .flatten()
-            {
-                if (pose.z - rear_z).abs() > max_dz {
-                    continue;
-                }
-                let r = pose.heading_deg.to_radians();
-                for end_sign in [1.0_f64, -1.0] {
-                    let ex = pose.x + end_sign * r.cos() * (pose.length_mm * 0.5);
-                    let ey = pose.y + end_sign * r.sin() * (pose.length_mm * 0.5);
-                    let d = (ex - rear_x).hypot(ey - rear_y);
-                    if d <= max_dist && best.is_none_or(|(bd, _)| d < bd) {
-                        best = Some((d, oi));
-                    }
-                }
-            }
-        }
-        best.map(|(_, oi)| oi)
-    }
-
-    /// Couples the nearest standing wagon cut behind `vehicle_id` onto the locomotive consist.
-    pub fn couple_nearby_wagons(
-        &mut self,
-        vehicle_id: &str,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> usize {
-        let Some(other_idx) = self.find_nearby_coupleable_cut(vehicle_id, layout) else {
-            return 0;
-        };
-        let other_id = self.vehicles[other_idx].id.clone();
-        let loco_idx = match self.vehicles.iter().position(|v| v.id == vehicle_id) {
-            Some(i) => i,
-            None => return 0,
-        };
-        let space = 8usize.saturating_sub(self.vehicles[loco_idx].coupled_cars.len());
-        if space == 0 {
-            return 0;
-        }
-        let mut cut = self.vehicles.remove(other_idx);
-        let mut all_new = Vec::with_capacity(1 + cut.coupled_cars.len());
-        all_new.push(cut.kind);
-        all_new.extend(cut.coupled_cars.drain(..));
-
-        let take = all_new.len().min(space);
-        let loco = self.vehicles.iter_mut().find(|v| v.id == vehicle_id);
-        if let Some(v) = loco {
-            v.coupled_cars.extend(all_new.into_iter().take(take));
-            recompute_vehicle_poses(
-                v,
-                layout,
-                catalogs,
-                &self.turnout_states,
-                &self.turntable_angles_deg,
-                &self.transfer_offsets_mm,
-            );
-        }
-        if self.selected_vehicle_id.as_deref() == Some(other_id.as_str()) {
-            self.selected_vehicle_id = Some(vehicle_id.to_string());
-        }
-        take
-    }
-
-    /// Finds an active coupler (`(vehicle_id, split_idx)`) positioned above uncoupler track `piece_id`.
-    pub fn find_coupler_over_piece(
-        &self,
-        piece_id: &str,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> Option<(String, usize)> {
-        let piece = layout.pieces.iter().find(|p| p.id == piece_id)?;
-        let entry = find_entry(catalogs, &piece.catalog_id).filter(|e| is_uncoupler_entry(e))?;
-        let seg_len = entry.length.unwrap_or(94.2).max(20.0);
-        let sf = scale_factor_from_h0(&layout.scale).max(0.1);
-        let lh = piece
-            .layer_id
-            .as_deref()
-            .and_then(|lid| {
-                layout
-                    .layers
-                    .as_ref()
-                    .and_then(|ls| ls.iter().find(|l| l.id == lid))
-                    .and_then(|l| l.height_mm)
-            })
-            .unwrap_or(0.0);
-        let piece_z = lh + piece.elevation.map_or(0.0, |e| (e.start + e.end) * 0.5);
-        let rot = (-piece.transform.rotation).to_radians();
-        let (sr, cr) = rot.sin_cos();
-
-        let mut best: Option<(f64, String, usize)> = None;
-        for v in &self.vehicles {
-            if !v.kind.is_locomotive() || v.coupled_cars.is_empty() || v.cached_poses.len() < 2 {
-                continue;
-            }
-            for k in 0..v.coupled_cars.len() {
-                let p0 = &v.cached_poses[k];
-                let p1 = &v.cached_poses[k + 1];
-                let r0 = p0.heading_deg.to_radians();
-                let r1 = p1.heading_deg.to_radians();
-                let cx = ((p0.x - r0.cos() * p0.length_mm * 0.5)
-                    + (p1.x + r1.cos() * p1.length_mm * 0.5))
-                    * 0.5;
-                let cy = ((p0.y - r0.sin() * p0.length_mm * 0.5)
-                    + (p1.y + r1.sin() * p1.length_mm * 0.5))
-                    * 0.5;
-                let cz = (p0.z + p1.z) * 0.5;
-                if (cz - piece_z).abs() > 24.0 * sf {
-                    continue;
-                }
-                let dx = cx - piece.transform.x;
-                let dy = cy - piece.transform.y;
-                let lx = dx * cr - dy * sr;
-                let ly = dx * sr + dy * cr;
-                if lx >= -14.0 * sf && lx <= seg_len + 14.0 * sf && ly.abs() <= 22.0 * sf {
-                    let mid_err = (lx - seg_len * 0.5).abs();
-                    if best.as_ref().is_none_or(|(be, _, _)| mid_err < *be) {
-                        best = Some((mid_err, v.id.clone(), k));
-                    }
-                }
-            }
-        }
-        best.map(|(_, vid, k)| (vid, k))
-    }
-
-    /// Pulses electric uncoupler track `piece_id` (`2.0 s` ramp lift) and immediately
-    /// disconnects any coupler positioned above it.
-    pub fn trigger_uncoupler(
-        &mut self,
-        piece_id: &str,
-        layout: &Layout,
-        catalogs: &[Catalog],
-    ) -> Option<String> {
-        self.uncoupler_timers.insert(piece_id.to_string(), 2.0);
-        self.bridge_mesh_version = self.bridge_mesh_version.wrapping_add(1);
-        if let Some((vid, split_idx)) = self.find_coupler_over_piece(piece_id, layout, catalogs) {
-            return self.uncouple_at(&vid, split_idx, layout, catalogs);
-        }
-        None
-    }
-
-    pub fn toggle_uncoupler_armed(&mut self, piece_id: &str) -> bool {
-        let now_armed = if self.armed_uncouplers.remove(piece_id) {
-            false
-        } else {
-            self.armed_uncouplers.insert(piece_id.to_string());
-            true
-        };
-        self.bridge_mesh_version = self.bridge_mesh_version.wrapping_add(1);
-        now_armed
-    }
-
-    /// Updates uncoupler pulse timers, vehicle cooldowns, and auto-uncoupling triggers.
-    pub fn step_uncouplers(&mut self, dt_secs: f64, layout: &Layout, catalogs: &[Catalog]) {
-        let dt = dt_secs.clamp(0.0, 0.1);
-        for v in &mut self.vehicles {
-            if v.uncouple_cooldown_s > 0.0 {
-                v.uncouple_cooldown_s = (v.uncouple_cooldown_s - dt).max(0.0);
-            }
-        }
-
-        let mut expired = Vec::new();
-        for (pid, rem) in &mut self.uncoupler_timers {
-            *rem -= dt;
-            if *rem <= 0.0 {
-                expired.push(pid.clone());
-            }
-        }
-        if !expired.is_empty() {
-            for pid in expired {
-                self.uncoupler_timers.remove(&pid);
-            }
-            self.bridge_mesh_version = self.bridge_mesh_version.wrapping_add(1);
-        }
-
-        let active_ids = self.active_uncoupler_ids();
-        for pid in active_ids {
-            if let Some((vid, split_idx)) = self.find_coupler_over_piece(&pid, layout, catalogs) {
-                let ready = self
-                    .vehicles
-                    .iter()
-                    .find(|v| v.id == vid)
-                    .is_some_and(|v| v.uncouple_cooldown_s <= 0.0);
-                if ready {
-                    self.uncouple_at(&vid, split_idx, layout, catalogs);
-                }
-            }
-        }
-    }
-
     /// Returns cached track-following bogie poses for all active vehicles & coupled consist wagons.
     pub fn all_render_poses(&self, _scale: &str) -> Vec<VehicleRenderPose> {
         let mut out = Vec::with_capacity(self.vehicles.len() * 2);
@@ -957,138 +667,160 @@ impl VehicleSimState {
         out
     }
 
-    fn visual_mesh_fingerprint(&self, scale: &str) -> u64 {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
+    pub fn sync_level_crossings(
+        &mut self,
+        layout: &Layout,
+        catalogs: &[Catalog],
+        layout_version: u64,
+    ) {
+        if !self.crossings_initialized || self.crossings_layout_version != layout_version {
+            self.level_crossings = level_crossings::detect_level_crossings(layout, catalogs);
+            self.crossing_closed.resize(self.level_crossings.len(), false);
+            self.crossings_layout_version = layout_version;
+            self.crossings_initialized = true;
+            self.crossings_state_sig = None;
+        }
+    }
 
-        let mut h = DefaultHasher::new();
-        scale.hash(&mut h);
-        self.vehicles.len().hash(&mut h);
-        for v in &self.vehicles {
-            v.id.hash(&mut h);
-            (v.kind as u8).hash(&mut h);
-            v.headlights.hash(&mut h);
-            v.reverse.hash(&mut h);
-            (v.velocity_mm_s < -1.0).hash(&mut h);
-            v.pantograph_up.hash(&mut h);
-            v.steam_on.hash(&mut h);
-            v.wheel_angle.to_bits().hash(&mut h);
-            v.steam_time.to_bits().hash(&mut h);
-            v.mallet_articulation_rad.to_bits().hash(&mut h);
-            for c in v.livery_rgb {
-                c.to_bits().hash(&mut h);
+    pub fn crossing_key(c: &level_crossings::LevelCrossing) -> String {
+        format!("{}:{}", c.rail_piece_id, c.road_piece_id)
+    }
+
+    pub fn crossing_override(&self, idx: usize) -> Option<bool> {
+        let c = self.level_crossings.get(idx)?;
+        self.crossing_overrides.get(&Self::crossing_key(c)).copied()
+    }
+
+    pub fn set_crossing_override(
+        &mut self,
+        idx: usize,
+        ov: Option<bool>,
+        layout: &Layout,
+        catalogs: &[Catalog],
+    ) {
+        let Some(c) = self.level_crossings.get(idx) else {
+            return;
+        };
+        let key = Self::crossing_key(c);
+        match ov {
+            Some(val) => {
+                self.crossing_overrides.insert(key, val);
             }
-            v.cached_poses.len().hash(&mut h);
-            for p in &v.cached_poses {
-                (p.kind as u8).hash(&mut h);
-                p.x.to_bits().hash(&mut h);
-                p.y.to_bits().hash(&mut h);
-                p.z.to_bits().hash(&mut h);
-                p.heading_deg.to_bits().hash(&mut h);
-                p.pitch_rad.to_bits().hash(&mut h);
-                p.length_mm.to_bits().hash(&mut h);
-                p.width_mm.to_bits().hash(&mut h);
-                p.height_mm.to_bits().hash(&mut h);
-                p.gauge_mm.to_bits().hash(&mut h);
-                p.headlights.hash(&mut h);
-                p.driving_backward.hash(&mut h);
-                p.wheel_angle.to_bits().hash(&mut h);
-                p.pantograph_up.hash(&mut h);
-                p.steam_on.hash(&mut h);
-                p.steam_time.to_bits().hash(&mut h);
-                p.speed_norm.to_bits().hash(&mut h);
-                p.mallet_articulation_rad.to_bits().hash(&mut h);
-                for c in p.livery_rgb {
-                    c.to_bits().hash(&mut h);
+            None => {
+                self.crossing_overrides.remove(&key);
+            }
+        }
+        self.crossings_state_sig = None;
+        self.update_crossing_states(layout, catalogs);
+    }
+
+    pub fn cycle_crossing_override(&mut self, idx: usize, layout: &Layout, catalogs: &[Catalog]) {
+        let next = match self.crossing_override(idx) {
+            None => Some(true),
+            Some(true) => Some(false),
+            Some(false) => None,
+        };
+        self.set_crossing_override(idx, next, layout, catalogs);
+    }
+
+    pub fn set_all_crossings_auto(&mut self, layout: &Layout, catalogs: &[Catalog]) {
+        if !self.crossing_overrides.is_empty() {
+            self.crossing_overrides.clear();
+            self.crossings_state_sig = None;
+            self.update_crossing_states(layout, catalogs);
+        }
+    }
+
+    pub fn set_all_signals_aspect(&mut self, layout: &Layout, aspect: SignalAspect) {
+        let mut changed = false;
+        for p in &layout.pieces {
+            if p.has_signal == Some(true) {
+                let prev = self.signal_aspect(&p.id);
+                if prev != aspect {
+                    self.signal_states.insert(p.id.clone(), aspect);
+                    changed = true;
                 }
             }
         }
-        h.finish()
+        if changed {
+            self.signal_version = self.signal_version.wrapping_add(1);
+            self.crossings_state_sig = None;
+        }
     }
 
-    /// Returns a cached `(version, Arc<SceneMesh3D>)` for all active vehicles, rebuilding only
-    /// when a vehicle pose, wheel rotation, light state, steam phase, or scale has changed.
-    pub fn get_or_build_vehicles_mesh_3d(
-        &mut self,
-        scale: &str,
-    ) -> Option<(u64, std::sync::Arc<crate::viewer3d::SceneMesh3D>)> {
-        if self.vehicles.is_empty() {
-            self.cached_mesh_3d = None;
-            return None;
+    pub fn update_crossing_states(&mut self, layout: &Layout, catalogs: &[Catalog]) {
+        if !self.crossings_initialized {
+            self.level_crossings = level_crossings::detect_level_crossings(layout, catalogs);
+            self.crossings_initialized = true;
+            self.crossings_state_sig = None;
         }
-        let fp = self.visual_mesh_fingerprint(scale);
-        if let Some(ref cached) = self.cached_mesh_3d {
-            if cached.fingerprint == fp {
-                return Some((cached.version, std::sync::Arc::clone(&cached.mesh)));
+        if self.level_crossings.is_empty() {
+            self.crossing_closed.clear();
+            return;
+        }
+        if self.vehicles.is_empty() && self.crossing_overrides.is_empty() {
+            if self.crossing_closed.len() != self.level_crossings.len()
+                || self.crossing_closed.iter().any(|&c| c)
+            {
+                self.crossing_closed.clear();
+                self.crossing_closed.resize(self.level_crossings.len(), false);
             }
+            self.crossings_state_sig = None;
+            return;
         }
-        let (verts, idxs) = self.build_vehicles_mesh_3d(scale);
-        if idxs.is_empty() {
-            self.cached_mesh_3d = None;
-            return None;
+        // Memoize crossing safety evaluation so idle/hover repaints skip per-frame BFS graph walks
+        let state_sig = {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut h = DefaultHasher::new();
+            self.crossings_layout_version.hash(&mut h);
+            self.signal_version.hash(&mut h);
+            self.crossing_overrides.len().hash(&mut h);
+            for c in &self.level_crossings {
+                self.crossing_overrides.get(&Self::crossing_key(c)).hash(&mut h);
+            }
+            self.vehicles.len().hash(&mut h);
+            for v in &self.vehicles {
+                if v.domain != VehicleDomain::Rail {
+                    continue;
+                }
+                v.piece_id.hash(&mut h);
+                v.branch_idx.hash(&mut h);
+                (v.dist_mm.round() as i64).hash(&mut h);
+                (v.velocity_mm_s.round() as i64).hash(&mut h);
+                v.forward.hash(&mut h);
+                v.reverse.hash(&mut h);
+                v.coupled_cars.len().hash(&mut h);
+            }
+            h.finish()
+        };
+        if self.crossings_state_sig == Some(state_sig)
+            && self.crossing_closed.len() == self.level_crossings.len()
+        {
+            return;
         }
-        self.mesh_3d_version = self.mesh_3d_version.wrapping_add(1).max(1);
-        let ver = self.mesh_3d_version;
-        let mesh = std::sync::Arc::new(crate::viewer3d::SceneMesh3D::from_raw(verts, idxs));
-        self.cached_mesh_3d = Some(CachedVehicleMesh3D {
-            fingerprint: fp,
-            version: ver,
-            mesh: std::sync::Arc::clone(&mesh),
-        });
-        Some((ver, mesh))
-    }
-
-    /// Generates combined 3D vertex/index mesh for all active vehicles & coupled wagons,
-    /// including authentic ramp/helix 3D pitch, exact railhead height, and gauge-matched wheelsets.
-    pub fn build_vehicles_mesh_3d(&self, _scale: &str) -> (Vec<Vertex3D>, Vec<u32>) {
-        let pose_count: usize = self.vehicles.iter().map(|v| v.cached_poses.len()).sum();
-        let mut verts = Vec::with_capacity(pose_count * 2048);
-        let mut idxs = Vec::with_capacity(pose_count * 3600);
-        for p in self.vehicles.iter().flat_map(|v| v.cached_poses.iter()) {
-            let y_off = if p.kind.domain() == VehicleDomain::Rail {
-                RAIL_TOP_Y_MM
+        self.crossings_state_sig = Some(state_sig);
+        self.crossing_closed.clear();
+        self.crossing_closed.reserve(self.level_crossings.len());
+        for c in &self.level_crossings {
+            let key = Self::crossing_key(c);
+            let closed = if let Some(&ov) = self.crossing_overrides.get(&key) {
+                ov
             } else {
-                ROAD_TOP_Y_MM
+                level_crossings::evaluate_crossing_closed(
+                    c,
+                    layout,
+                    catalogs,
+                    &self.vehicles,
+                    &self.signal_states,
+                )
             };
-            let origin = [p.x as f32, (p.z + y_off) as f32, p.y as f32];
-            if let Some(loco_kind) = p.kind.train_loco_kind() {
-                crate::trains_3d::push_locomotive_3d(
-                    &mut verts,
-                    &mut idxs,
-                    loco_kind,
-                    crate::trains_3d::TrainPose {
-                        pos: origin,
-                        yaw_rad: (p.heading_deg as f32).to_radians(),
-                        pitch_rad: p.pitch_rad as f32,
-                        scale: (p.gauge_mm / 16.5).max(0.25) as f32,
-                    },
-                    crate::trains_3d::LocoAnimState {
-                        wheel_angle: p.wheel_angle,
-                        forward_lights: !p.driving_backward,
-                        headlights_on: p.headlights,
-                        pantograph_up: p.pantograph_up,
-                        steam_on: p.steam_on,
-                        steam_time: p.steam_time,
-                        speed_norm: p.speed_norm,
-                        mallet_articulation_rad: p.mallet_articulation_rad,
-                    },
-                );
-            } else {
-                crate::models3d_mesh::push_vehicle_3d(
-                    &mut verts,
-                    &mut idxs,
-                    p.kind.id(),
-                    origin,
-                    (p.heading_deg as f32).to_radians(),
-                    p.pitch_rad as f32,
-                    [p.length_mm as f32, p.height_mm as f32, p.width_mm as f32],
-                    p.gauge_mm as f32,
-                    p.livery_rgb,
-                    p.headlights,
-                    p.driving_backward,
-                );
-            }
+            self.crossing_closed.push(closed);
         }
-        (verts, idxs)
     }
+
+    pub fn has_closed_crossing(&self) -> bool {
+        self.crossing_closed.iter().any(|&c| c)
+    }
+
 }

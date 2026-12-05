@@ -66,6 +66,7 @@ fn lit_models_emit_emissive_and_night_window_materials() {
     let ids = [
         "station",
         "town-house",
+        "apartment-house",
         "signal-box",
         "platform-lamp",
         "light-signal",
@@ -87,6 +88,23 @@ fn lit_models_emit_emissive_and_night_window_materials() {
             id
         );
     }
+
+    // Verify vertical height hierarchy: town-house < apartment-house < skyscraper
+    let max_y = |id: &str| -> f32 {
+        let def = crate::model_tools::find_builtin_def(id).unwrap();
+        let m = mk_model(Some(id), def.width, def.depth, def.height);
+        let mut verts = Vec::new();
+        let mut idxs = Vec::new();
+        push_builtin_model_3d(&mut verts, &mut idxs, &m, 0.0);
+        verts.iter().map(|v| v.pos[1]).fold(0.0_f32, f32::max)
+    };
+    let h_house = max_y("town-house");
+    let h_apt = max_y("apartment-house");
+    let h_sky = max_y("skyscraper");
+    assert!(
+        h_apt > h_house * 1.35 && h_sky > h_apt * 2.5 && h_sky > h_house * 3.8,
+        "Expected town-house ({h_house:.1}) < apartment-house ({h_apt:.1}) << skyscraper ({h_sky:.1})"
+    );
 }
 
 #[test]
@@ -330,5 +348,18 @@ fn engine_shed_and_roundhouse_emit_transparent_roofs_in_3d() {
                 );
             }
         }
+
+        // Passing `None` for glass_idxs (normal 3D view) produces an opaque solid roof with zero transparent vertices.
+        let mut solid_verts = Vec::new();
+        let mut solid_idxs = Vec::new();
+        push_builtin_model_3d(&mut solid_verts, &mut solid_idxs, &m, 0.0);
+        assert!(
+            solid_verts.iter().all(|v| v.color[3] == 255),
+            "{id} solid roof pass must emit only opaque vertices (alpha=255)"
+        );
+        assert!(
+            solid_verts.iter().any(|v| v.pos[1] >= 105.0),
+            "{id} solid roof pass must still build the roof above y=105"
+        );
     }
 }

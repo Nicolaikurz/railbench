@@ -314,7 +314,7 @@ impl RailbenchApp {
 
     pub fn toggle_selected_lantern(&mut self) {
         let is_sw = |p: &TrackPiece, cats: &[Catalog]| -> bool {
-            crate::catalog::find_entry(cats, &p.catalog_id).map_or(false, |e| is_turnout_kind(&e.kind))
+            crate::catalog::find_entry(cats, &p.catalog_id).is_some_and(|e| is_turnout_kind(&e.kind))
         };
         if !self.layout.pieces.iter().any(|p| self.selected.contains(&p.id) && is_sw(p, &self.catalogs)) {
             return;
@@ -333,7 +333,7 @@ impl RailbenchApp {
 
     pub fn toggle_selected_decoder(&mut self) {
         let is_sw = |p: &TrackPiece, cats: &[Catalog]| -> bool {
-            crate::catalog::find_entry(cats, &p.catalog_id).map_or(false, |e| is_turnout_kind(&e.kind))
+            crate::catalog::find_entry(cats, &p.catalog_id).is_some_and(|e| is_turnout_kind(&e.kind))
         };
         if !self.layout.pieces.iter().any(|p| self.selected.contains(&p.id) && is_sw(p, &self.catalogs)) {
             return;
@@ -464,6 +464,44 @@ impl RailbenchApp {
         self.mark_layout_dirty();
     }
 
+    pub fn toggle_selected_sidewalk(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        let has_any_road = self.layout.pieces.iter().any(|p| {
+            self.selected.contains(&p.id)
+                && crate::catalog::is_road_id(&self.catalogs, &p.catalog_id)
+        });
+        if !has_any_road {
+            return;
+        }
+        self.push_undo();
+        let any_off = self.layout.pieces.iter().any(|p| {
+            self.selected.contains(&p.id)
+                && crate::catalog::is_road_id(&self.catalogs, &p.catalog_id)
+                && p.has_sidewalk != Some(true)
+        });
+        for p in &mut self.layout.pieces {
+            if self.selected.contains(&p.id)
+                && crate::catalog::is_road_id(&self.catalogs, &p.catalog_id)
+            {
+                p.has_sidewalk = Some(any_off);
+            }
+        }
+        self.status_message = Some(if self.lang == Lang::De {
+            if any_off {
+                "Gehwege hinzugefügt".into()
+            } else {
+                "Gehwege entfernt".into()
+            }
+        } else if any_off {
+            "Sidewalks enabled".into()
+        } else {
+            "Sidewalks removed".into()
+        });
+        self.mark_layout_dirty();
+    }
+
     pub const LAYER_COLOR_PALETTE: [&str; 10] = [
         "#38bdf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa",
         "#f97316", "#2dd4bf", "#ef4444", "#60a5fa", "#94a3b8",
@@ -480,24 +518,24 @@ impl RailbenchApp {
             .filter_map(|l| l.height_mm)
             .fold(f64::NEG_INFINITY, f64::max);
         let next_idx = layers.len() + 1;
-        self.layer_dialog_edit_id = None;
-        self.layer_dialog_name = if self.lang == Lang::De {
+        self.layer_dialog.edit_id = None;
+        self.layer_dialog.name = if self.lang == Lang::De {
             format!("Ebene {}", next_idx.saturating_sub(1))
         } else {
             format!("Layer {next_idx}")
         };
-        self.layer_dialog_height_mm = if layers.is_empty() || !max_h.is_finite() {
+        self.layer_dialog.height_mm = if layers.is_empty() || !max_h.is_finite() {
             0.0
         } else {
             max_h + 80.0
         };
-        self.layer_dialog_color =
+        self.layer_dialog.color =
             Self::LAYER_COLOR_PALETTE[(next_idx.saturating_sub(1)) % Self::LAYER_COLOR_PALETTE.len()].into();
-        self.layer_dialog_wood_mode = "none".into();
-        self.layer_dialog_wood_thickness = 10.0;
-        self.layer_dialog_focus_name = true;
-        self.layer_dialog_custom_color_open = false;
-        self.show_layer_dialog = true;
+        self.layer_dialog.wood_mode = "none".into();
+        self.layer_dialog.wood_thickness = 10.0;
+        self.layer_dialog.focus_name = true;
+        self.layer_dialog.custom_color_open = false;
+        self.layer_dialog.show = true;
     }
 
     pub fn open_layer_dialog_edit(&mut self, layer_id: &str) {
@@ -510,22 +548,22 @@ impl RailbenchApp {
         else {
             return;
         };
-        self.layer_dialog_edit_id = Some(layer.id);
-        self.layer_dialog_name = layer.name;
-        self.layer_dialog_height_mm = layer.height_mm.unwrap_or(0.0);
-        self.layer_dialog_color = layer.color.unwrap_or_else(|| "#38bdf8".into());
-        self.layer_dialog_wood_mode = layer.wood_plate_mode.unwrap_or_else(|| "none".into());
-        self.layer_dialog_wood_thickness = layer.wood_plate_thickness_mm.unwrap_or(10.0);
-        self.layer_dialog_focus_name = true;
-        self.layer_dialog_custom_color_open = false;
-        self.show_layer_dialog = true;
+        self.layer_dialog.edit_id = Some(layer.id);
+        self.layer_dialog.name = layer.name;
+        self.layer_dialog.height_mm = layer.height_mm.unwrap_or(0.0);
+        self.layer_dialog.color = layer.color.unwrap_or_else(|| "#38bdf8".into());
+        self.layer_dialog.wood_mode = layer.wood_plate_mode.unwrap_or_else(|| "none".into());
+        self.layer_dialog.wood_thickness = layer.wood_plate_thickness_mm.unwrap_or(10.0);
+        self.layer_dialog.focus_name = true;
+        self.layer_dialog.custom_color_open = false;
+        self.layer_dialog.show = true;
     }
 
     pub fn apply_layer_dialog(&mut self) {
         self.push_undo();
-        let trimmed = self.layer_dialog_name.trim().to_string();
+        let trimmed = self.layer_dialog.name.trim().to_string();
         let next_num = self.layout.layers.as_ref().map(|l| l.len() + 1).unwrap_or(1);
-        let fallback_name = if let Some(ref edit_id) = self.layer_dialog_edit_id {
+        let fallback_name = if let Some(ref edit_id) = self.layer_dialog.edit_id {
             self.layout
                 .layers
                 .as_ref()
@@ -542,12 +580,12 @@ impl RailbenchApp {
         } else {
             trimmed
         };
-        let height_mm = (self.layer_dialog_height_mm * 10.0).round() / 10.0;
-        let color = self.layer_dialog_color.clone();
-        let wood_mode = Some(self.layer_dialog_wood_mode.clone());
-        let wood_thickness = Some(self.layer_dialog_wood_thickness.clamp(2.0, 50.0));
+        let height_mm = (self.layer_dialog.height_mm * 10.0).round() / 10.0;
+        let color = self.layer_dialog.color.clone();
+        let wood_mode = Some(self.layer_dialog.wood_mode.clone());
+        let wood_thickness = Some(self.layer_dialog.wood_thickness.clamp(2.0, 50.0));
 
-        if let Some(ref edit_id) = self.layer_dialog_edit_id.clone() {
+        if let Some(ref edit_id) = self.layer_dialog.edit_id.clone() {
             if let Some(layers) = &mut self.layout.layers {
                 if let Some(layer) = layers.iter_mut().find(|l| &l.id == edit_id) {
                     layer.name = final_name;
@@ -579,9 +617,9 @@ impl RailbenchApp {
         update_layout_connections(&mut self.layout, 4.0, 35.0, 1.0);
         crate::catalog::disconnect_cross_type_connections(&mut self.layout, &self.catalogs);
         self.mark_layout_dirty();
-        self.layer_dialog_focus_name = false;
-        self.layer_dialog_custom_color_open = false;
-        self.show_layer_dialog = false;
+        self.layer_dialog.focus_name = false;
+        self.layer_dialog.custom_color_open = false;
+        self.layer_dialog.show = false;
     }
 
     pub fn add_layer_immediate(&mut self) -> String {

@@ -188,8 +188,8 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
             }
 
             let scale_f = ((a.gauge + b.gauge) * 0.5 / 16.5).clamp(0.35, 3.6);
-            let tight_curve = a.min_radius.map_or(false, |r| r <= 460.0 * scale_f)
-                || b.min_radius.map_or(false, |r| r <= 460.0 * scale_f);
+            let tight_curve = a.min_radius.is_some_and(|r| r <= 460.0 * scale_f)
+                || b.min_radius.is_some_and(|r| r <= 460.0 * scale_f);
             let req_h = (if tight_curve { 52.0 } else { 44.0 }) * scale_f;
 
             if a.max_x + req_h < b.min_x
@@ -221,16 +221,14 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                             let req_v = (if lower_has_cat { 92.0 } else { 75.0 }) * scale_f;
 
                             if dist2d < (a.gauge + b.gauge) * 0.55 {
-                                if dz >= 1.5 && dz < req_v {
-                                    if worst_v.map_or(true, |(cur, _, _)| dz < cur) {
+                                if dz >= 1.5 && dz < req_v
+                                    && worst_v.is_none_or(|(cur, _, _)| dz < cur) {
                                         worst_v = Some((dz, req_v, mid));
                                     }
-                                }
-                            } else if dz < req_v * 0.65 && dist2d < req_h {
-                                if worst_h.map_or(true, |(cur, _, _)| dist2d < cur) {
+                            } else if dz < req_v * 0.65 && dist2d < req_h
+                                && worst_h.is_none_or(|(cur, _, _)| dist2d < cur) {
                                     worst_h = Some((dist2d, req_h, mid));
                                 }
-                            }
                         }
                     }
                 }

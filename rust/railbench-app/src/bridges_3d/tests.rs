@@ -38,6 +38,8 @@ fn base_layout(pieces: Vec<railbench_core::types::TrackPiece>, layers: Option<Ve
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     }
 }
 

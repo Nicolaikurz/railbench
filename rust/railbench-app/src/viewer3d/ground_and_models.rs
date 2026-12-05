@@ -33,7 +33,7 @@ pub(super) fn push_ground_terrain_3d(
     let segs_z = 44usize;
     let cols = segs_x + 1;
     let rows = segs_z + 1;
-    let has_path = m.mountain_path.as_ref().map_or(false, |p| !p.is_empty());
+    let has_path = m.mountain_path.as_ref().is_some_and(|p| !p.is_empty());
 
     let mut r_dist_grid = Vec::with_capacity(cols * rows);
     for iz in 0..rows {
@@ -67,7 +67,7 @@ pub(super) fn push_ground_terrain_3d(
                 continue;
             }
             let lid = other.layer_id.as_deref().unwrap_or("layer-1");
-            if !layer_info.get(lid).map_or(true, |x| x.1) {
+            if !layer_info.get(lid).is_none_or(|x| x.1) {
                 continue;
             }
             let bscale = other.scale.unwrap_or(1.0);
@@ -374,6 +374,7 @@ pub(super) fn push_model_3d(
     textured_out: &mut Vec<TexturedSubmesh3D>,
     m: &Model3D,
     y0: f32,
+    transparent_hall_roofs: bool,
 ) {
     let scale = m.scale.unwrap_or(1.0) as f32;
     let cx = m.transform.x as f32;
@@ -450,7 +451,13 @@ pub(super) fn push_model_3d(
         }
     }
 
-    crate::models3d_mesh::push_builtin_model_3d_with_glass(verts, idxs, Some(glass_idxs), m, y0);
+    crate::models3d_mesh::push_builtin_model_3d_with_glass(
+        verts,
+        idxs,
+        if transparent_hall_roofs { Some(glass_idxs) } else { None },
+        m,
+        y0,
+    );
 }
 
 // ============================================================================

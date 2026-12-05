@@ -16,7 +16,7 @@
           "y": 441.9093546274785,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "p-1794587390852-0-c2mth",
+            "pieceId": "p-1794587627785-0-mluv9",
             "connectorIndex": 1
           }
         },
@@ -460,39 +460,6 @@
       "layerId": "layer-1"
     },
     {
-      "id": "demo-curve-left-6",
-      "catalogId": "24130",
-      "transform": {
-        "x": 764.9925647180846,
-        "y": 393.67935462747846,
-        "rotation": 150.0
-      },
-      "connectors": [
-        {
-          "x": 764.9925647180846,
-          "y": 393.67935462747846,
-          "angle": 330.0,
-          "connectedTo": {
-            "pieceId": "p-1794587632790-0-ce3nf",
-            "connectorIndex": 1
-          }
-        },
-        {
-          "x": 584.9925647180846,
-          "y": 441.91020926508054,
-          "angle": 180.0,
-          "connectedTo": {
-            "pieceId": "p-1794587644313-0-8mdyc",
-            "connectorIndex": 1
-          }
-        }
-      ],
-      "hasCatenary": true,
-      "hasSignal": false,
-      "hasTunnel": false,
-      "layerId": "layer-1"
-    },
-    {
       "id": "demo-siding-1",
       "catalogId": "24188",
       "transform": {
@@ -589,35 +556,35 @@
       "id": "track-1794587345459-xajv",
       "catalogId": "24672",
       "transform": {
-        "x": 944.9925647180844,
-        "y": 4.4102092650805105,
-        "rotation": 90.0
+        "x": 897.152695923282,
+        "y": 181.5612064160776,
+        "rotation": 120.0
       },
       "connectors": [
         {
-          "x": 944.9925647180844,
-          "y": 4.4102092650805105,
-          "angle": 270.0,
+          "x": 897.152695923282,
+          "y": 181.5612064160776,
+          "angle": 300.0,
           "connectedTo": {
-            "pieceId": "track-1794587789064-hi33",
+            "pieceId": "p-1794587636188-0-voc8e",
             "connectorIndex": 1
           }
         },
         {
-          "x": 896.7617100804824,
-          "y": 184.41020926508048,
-          "angle": 120.0,
+          "x": 765.383550560884,
+          "y": 313.3303517784755,
+          "angle": 150.0,
           "connectedTo": {
-            "pieceId": "p-1794587636188-0-voc8e",
-            "connectorIndex": 0
+            "pieceId": "track-1794587597347-gi3s",
+            "connectorIndex": 2
           }
         },
         {
-          "x": 896.7617100804824,
-          "y": 261.91020926508054,
-          "angle": 120.0,
+          "x": 726.633550560884,
+          "y": 380.4473205717695,
+          "angle": 150.0,
           "connectedTo": {
-            "pieceId": "p-1794587632790-0-ce3nf",
+            "pieceId": "piece-28422",
             "connectorIndex": 0
           }
         }
@@ -675,26 +642,26 @@
       "id": "p-1794587390852-0-c2mth",
       "catalogId": "24188",
       "transform": {
-        "x": 429.99256471808445,
+        "x": 507.49256471808445,
         "y": 441.9093546274784,
         "rotation": 180.0
       },
       "connectors": [
         {
-          "x": 429.99256471808445,
+          "x": 507.49256471808445,
           "y": 441.9093546274784,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "p-1794587627785-0-mluv9",
+            "pieceId": "piece-28422",
             "connectorIndex": 1
           }
         },
         {
-          "x": 241.69256471808444,
+          "x": 319.1925647180845,
           "y": 441.9093546274784,
           "angle": 180.0,
           "connectedTo": {
-            "pieceId": "demo-straight-top-1",
+            "pieceId": "p-1794587627785-0-mluv9",
             "connectorIndex": 0
           }
         }
@@ -707,26 +674,26 @@
       "id": "track-1794587428400-4gg0",
       "catalogId": "24077",
       "transform": {
-        "x": 507.49256471808457,
+        "x": 319.1925647180846,
         "y": 364.4102092650805,
         "rotation": 180.0
       },
       "connectors": [
         {
-          "x": 507.49256471808457,
+          "x": 319.1925647180846,
           "y": 364.4102092650805,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "track-1794587597347-gi3s",
-            "connectorIndex": 0
+            "pieceId": "piece-1",
+            "connectorIndex": 1
           }
         },
         {
-          "x": 429.99256471808457,
+          "x": 241.69256471808455,
           "y": 364.4102092650805,
           "angle": 180.0,
           "connectedTo": {
-            "pieceId": "piece-1",
+            "pieceId": "piece-2",
             "connectorIndex": 0
           }
         }
@@ -1117,7 +1084,7 @@
           "y": 364.4102092650805,
           "angle": 180.0,
           "connectedTo": {
-            "pieceId": "track-1794587428400-4gg0",
+            "pieceId": "piece-1",
             "connectorIndex": 0
           }
         },
@@ -1135,7 +1102,7 @@
           "y": 316.1793546274784,
           "angle": 330.0,
           "connectedTo": {
-            "pieceId": "p-1794587636188-0-voc8e",
+            "pieceId": "track-1794587345459-xajv",
             "connectorIndex": 1
           }
         }
@@ -1149,63 +1116,31 @@
       "id": "p-1794587627785-0-mluv9",
       "catalogId": "24077",
       "transform": {
-        "x": 507.49256471808445,
+        "x": 319.1925647180845,
         "y": 441.9093546274784,
         "rotation": 180.0
       },
       "connectors": [
         {
-          "x": 507.49256471808445,
+          "x": 319.1925647180845,
           "y": 441.9093546274784,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "p-1794587644313-0-8mdyc",
-            "connectorIndex": 0
+            "pieceId": "p-1794587390852-0-c2mth",
+            "connectorIndex": 1
           }
         },
         {
-          "x": 429.99256471808445,
+          "x": 241.69256471808455,
           "y": 441.9093546274784,
           "angle": 180.0,
           "connectedTo": {
-            "pieceId": "p-1794587390852-0-c2mth",
+            "pieceId": "demo-straight-top-1",
             "connectorIndex": 0
           }
         }
       ],
       "powerFeed": false,
-      "hasCatenary": true,
-      "hasTunnel": false,
-      "layerId": "layer-1"
-    },
-    {
-      "id": "p-1794587632790-0-ce3nf",
-      "catalogId": "24130",
-      "transform": {
-        "x": 896.7617100804824,
-        "y": 261.91020926508054,
-        "rotation": 120.0
-      },
-      "connectors": [
-        {
-          "x": 896.7617100804824,
-          "y": 261.91020926508054,
-          "angle": 300.0,
-          "connectedTo": {
-            "pieceId": "track-1794587345459-xajv",
-            "connectorIndex": 2
-          }
-        },
-        {
-          "x": 764.9925647180846,
-          "y": 393.67935462747846,
-          "angle": 150.0,
-          "connectedTo": {
-            "pieceId": "demo-curve-left-6",
-            "connectorIndex": 0
-          }
-        }
-      ],
       "hasCatenary": true,
       "hasTunnel": false,
       "layerId": "layer-1"
@@ -1214,67 +1149,31 @@
       "id": "p-1794587636188-0-voc8e",
       "catalogId": "24130",
       "transform": {
-        "x": 896.7617100804824,
-        "y": 184.41020926508048,
-        "rotation": 120.0
+        "x": 945.3835505608838,
+        "y": 1.5612064160776526,
+        "rotation": 90.0
       },
       "connectors": [
         {
-          "x": 896.7617100804824,
-          "y": 184.41020926508048,
-          "angle": 300.0,
+          "x": 945.3835505608838,
+          "y": 1.5612064160776526,
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "track-1794587789064-hi33",
+            "connectorIndex": 1
+          }
+        },
+        {
+          "x": 897.152695923282,
+          "y": 181.5612064160776,
+          "angle": 120.0,
           "connectedTo": {
             "pieceId": "track-1794587345459-xajv",
-            "connectorIndex": 1
-          }
-        },
-        {
-          "x": 764.9925647180846,
-          "y": 316.1793546274784,
-          "angle": 150.0,
-          "connectedTo": {
-            "pieceId": "track-1794587597347-gi3s",
-            "connectorIndex": 2
-          }
-        }
-      ],
-      "hasCatenary": true,
-      "hasTunnel": false,
-      "layerId": "layer-1"
-    },
-    {
-      "id": "p-1794587644313-0-8mdyc",
-      "catalogId": "24077",
-      "transform": {
-        "x": 507.4925647180846,
-        "y": 441.91020926508054,
-        "rotation": 0.0
-      },
-      "connectors": [
-        {
-          "x": 507.4925647180846,
-          "y": 441.91020926508054,
-          "angle": 180.0,
-          "connectedTo": {
-            "pieceId": "p-1794587627785-0-mluv9",
             "connectorIndex": 0
           }
-        },
-        {
-          "x": 584.9925647180846,
-          "y": 441.91020926508054,
-          "angle": 0.0,
-          "connectedTo": {
-            "pieceId": "demo-curve-left-6",
-            "connectorIndex": 1
-          }
         }
       ],
-      "powerFeed": false,
       "hasCatenary": true,
-      "hasSignal": true,
-      "signalSide": "left",
-      "signalDirection": "forward",
       "hasTunnel": false,
       "layerId": "layer-1"
     },
@@ -1375,19 +1274,19 @@
           "y": 1.5612064160776526,
           "angle": 90.0,
           "connectedTo": {
-            "pieceId": "track-1794587345459-xajv",
+            "pieceId": "p-1794587636188-0-voc8e",
             "connectorIndex": 0
           }
         }
       ],
       "elevation": {
-        "start": 110.39,
-        "end": 120.0
+        "start": -9.61,
+        "end": 0.0
       },
       "powerFeed": false,
       "hasCatenary": true,
       "hasTunnel": false,
-      "layerId": "layer-0"
+      "layerId": "layer-1"
     },
     {
       "id": "p-1794587792416-0-dzxuf",
@@ -1418,14 +1317,14 @@
         }
       ],
       "elevation": {
-        "start": 100.79,
-        "end": 110.39
+        "start": -19.21,
+        "end": -9.61
       },
       "powerFeed": false,
       "hasCatenary": true,
       "hasBridge": false,
       "hasTunnel": false,
-      "layerId": "layer-0"
+      "layerId": "layer-1"
     },
     {
       "id": "p-1794587794741-0-g7col",
@@ -3129,26 +3028,26 @@
       "id": "piece-1",
       "catalogId": "24188",
       "transform": {
-        "x": 429.99256471808457,
+        "x": 507.49256471808457,
         "y": 364.4102092650805,
         "rotation": 180.0
       },
       "connectors": [
         {
-          "x": 429.99256471808457,
+          "x": 507.49256471808457,
           "y": 364.4102092650805,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "track-1794587428400-4gg0",
-            "connectorIndex": 1
+            "pieceId": "track-1794587597347-gi3s",
+            "connectorIndex": 0
           }
         },
         {
-          "x": 241.69256471808455,
+          "x": 319.19256471808455,
           "y": 364.4102092650805,
           "angle": 180.0,
           "connectedTo": {
-            "pieceId": "piece-2",
+            "pieceId": "track-1794587428400-4gg0",
             "connectorIndex": 0
           }
         }
@@ -3169,7 +3068,7 @@
           "y": 364.4102092650805,
           "angle": 0.0,
           "connectedTo": {
-            "pieceId": "piece-1",
+            "pieceId": "track-1794587428400-4gg0",
             "connectorIndex": 1
           }
         },
@@ -3762,53 +3661,387 @@
       "layerId": "layer-0"
     },
     {
-      "id": "piece-4",
+      "id": "piece-27",
       "catalogId": "ST-S200",
       "transform": {
-        "x": 483.1502417441951,
-        "y": 467.05916309782805,
-        "rotation": 91.2
+        "x": 446.44900883403886,
+        "y": 462.42905140349217,
+        "rotation": 270.0
       },
       "connectors": [
         {
-          "x": 483.1502417441951,
-          "y": 467.05916309782805,
-          "angle": 271.20000000000005,
+          "x": 446.44900883403886,
+          "y": 462.42905140349217,
+          "angle": 90.0,
           "connectedTo": {
-            "pieceId": "piece-27",
-            "connectorIndex": 0
+            "pieceId": "piece-28433",
+            "connectorIndex": 2
           }
         },
         {
-          "x": 478.9617577675237,
-          "y": 667.0152997927971,
-          "angle": 91.2
+          "x": 446.44900883403886,
+          "y": 262.4290514034922,
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "piece-28432",
+            "connectorIndex": 1
+          }
         }
       ],
       "layerId": "layer-1"
     },
     {
-      "id": "piece-27",
-      "catalogId": "ST-S200",
+      "id": "piece-28422",
+      "catalogId": "24230",
       "transform": {
-        "x": 483.1502417441951,
-        "y": 467.05916309782805,
-        "rotation": 271.20000000000005
+        "x": 726.2425647180844,
+        "y": 383.2954687831703,
+        "rotation": 150.0
       },
       "connectors": [
         {
-          "x": 483.1502417441951,
-          "y": 467.05916309782805,
-          "angle": 91.20000000000005,
+          "x": 726.2425647180844,
+          "y": 383.2954687831703,
+          "angle": 330.0,
           "connectedTo": {
-            "pieceId": "piece-4",
+            "pieceId": "track-1794587345459-xajv",
+            "connectorIndex": 2
+          }
+        },
+        {
+          "x": 507.49256471808445,
+          "y": 441.9093546274784,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "p-1794587390852-0-c2mth",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28426",
+      "catalogId": "ST-BUS",
+      "transform": {
+        "x": 346.449008834039,
+        "y": 162.42905140349214,
+        "rotation": 180.0
+      },
+      "connectors": [
+        {
+          "x": 346.449008834039,
+          "y": 162.42905140349214,
+          "angle": 0.0,
+          "connectedTo": {
+            "pieceId": "piece-28432",
+            "connectorIndex": 2
+          }
+        },
+        {
+          "x": 146.44900883403886,
+          "y": 162.42905140349222,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "piece-28428",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28428",
+      "catalogId": "ST-LOOP",
+      "transform": {
+        "x": 146.44900883403886,
+        "y": 162.42905140349222,
+        "rotation": 180.0
+      },
+      "connectors": [
+        {
+          "x": 146.44900883403886,
+          "y": 162.42905140349222,
+          "angle": 0.0,
+          "connectedTo": {
+            "pieceId": "piece-28426",
+            "connectorIndex": 1
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28429",
+      "catalogId": "ST-LOOP",
+      "transform": {
+        "x": 210.09954833984375,
+        "y": -173.18724822998047,
+        "rotation": 270.0
+      },
+      "connectors": [
+        {
+          "x": 210.09954833984375,
+          "y": -173.18724822998047,
+          "angle": 90.0,
+          "connectedTo": {
+            "pieceId": "piece-28430",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28430",
+      "catalogId": "ST-FLEX",
+      "transform": {
+        "x": 210.09954833984375,
+        "y": -173.18724822998047,
+        "rotation": 44.910995684892384
+      },
+      "connectors": [
+        {
+          "x": 210.09954833984375,
+          "y": -173.18724822998047,
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "piece-28429",
             "connectorIndex": 0
           }
         },
         {
-          "x": 487.3387257208666,
-          "y": 267.103026402859,
-          "angle": 271.20000000000005
+          "x": 446.449008834039,
+          "y": 62.42905140349217,
+          "angle": 90.0,
+          "connectedTo": {
+            "pieceId": "piece-28432",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "customLength": 397.38610664472793,
+      "customOffsets": [
+        37.3,
+        -39.2,
+        -53.3
+      ],
+      "customChordDist": 333.73059213813093,
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28432",
+      "catalogId": "ST-TJ-90",
+      "transform": {
+        "x": 446.449008834039,
+        "y": 62.42905140349214,
+        "rotation": 90.0
+      },
+      "connectors": [
+        {
+          "x": 446.449008834039,
+          "y": 62.42905140349214,
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "piece-28430",
+            "connectorIndex": 1
+          }
+        },
+        {
+          "x": 446.449008834039,
+          "y": 262.4290514034921,
+          "angle": 90.0,
+          "connectedTo": {
+            "pieceId": "piece-27",
+            "connectorIndex": 1
+          }
+        },
+        {
+          "x": 346.449008834039,
+          "y": 162.42905140349214,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "piece-28426",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28433",
+      "catalogId": "ST-TJ-90",
+      "transform": {
+        "x": 546.4490088340389,
+        "y": 562.4290514034923,
+        "rotation": 180.0
+      },
+      "connectors": [
+        {
+          "x": 546.4490088340389,
+          "y": 562.4290514034923,
+          "angle": 0.0,
+          "connectedTo": {
+            "pieceId": "piece-28438",
+            "connectorIndex": 0
+          }
+        },
+        {
+          "x": 346.44900883403886,
+          "y": 562.4290514034923,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "piece-28434",
+            "connectorIndex": 1
+          }
+        },
+        {
+          "x": 446.44900883403886,
+          "y": 462.42905140349217,
+          "angle": 270.0,
+          "connectedTo": {
+            "pieceId": "piece-27",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28434",
+      "catalogId": "ST-FLEX",
+      "transform": {
+        "x": -452.6620470931584,
+        "y": 595.0772234469101,
+        "rotation": 357.6604469394809
+      },
+      "connectors": [
+        {
+          "x": -452.6620470931584,
+          "y": 595.0772234469101,
+          "angle": 181.09502936685897,
+          "connectedTo": {
+            "pieceId": "piece-28435",
+            "connectorIndex": 0
+          }
+        },
+        {
+          "x": 346.44900883403886,
+          "y": 562.4290514034928,
+          "angle": 0.0,
+          "connectedTo": {
+            "pieceId": "piece-28433",
+            "connectorIndex": 1
+          }
+        }
+      ],
+      "customLength": 800.0,
+      "customOffsets": [
+        6.0,
+        -0.0,
+        -0.0
+      ],
+      "customChordDist": 799.7777083933115,
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28435",
+      "catalogId": "ST-BUS",
+      "transform": {
+        "x": -452.6620470931583,
+        "y": 595.0772234469101,
+        "rotation": 181.09502936685897
+      },
+      "connectors": [
+        {
+          "x": -452.6620470931583,
+          "y": 595.0772234469101,
+          "angle": 1.0950293668589666,
+          "connectedTo": {
+            "pieceId": "piece-28434",
+            "connectorIndex": 0
+          }
+        },
+        {
+          "x": -652.6255218556556,
+          "y": 591.2550825667039,
+          "angle": 181.09502936685897,
+          "connectedTo": {
+            "pieceId": "piece-28436",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28436",
+      "catalogId": "ST-LOOP",
+      "transform": {
+        "x": -652.6255218556556,
+        "y": 591.2550825667039,
+        "rotation": 181.09502936685897
+      },
+      "connectors": [
+        {
+          "x": -652.6255218556556,
+          "y": 591.2550825667039,
+          "angle": 1.0950293668589666,
+          "connectedTo": {
+            "pieceId": "piece-28435",
+            "connectorIndex": 1
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28438",
+      "catalogId": "ST-S100",
+      "transform": {
+        "x": 546.4490088340389,
+        "y": 562.4290514034923,
+        "rotation": 0.0
+      },
+      "connectors": [
+        {
+          "x": 546.4490088340389,
+          "y": 562.4290514034923,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "piece-28433",
+            "connectorIndex": 0
+          }
+        },
+        {
+          "x": 646.4490088340389,
+          "y": 562.4290514034923,
+          "angle": 0.0,
+          "connectedTo": {
+            "pieceId": "piece-28439",
+            "connectorIndex": 0
+          }
+        }
+      ],
+      "layerId": "layer-1"
+    },
+    {
+      "id": "piece-28439",
+      "catalogId": "ST-LOOP",
+      "transform": {
+        "x": 646.4490088340389,
+        "y": 562.4290514034923,
+        "rotation": 0.0
+      },
+      "connectors": [
+        {
+          "x": 646.4490088340389,
+          "y": 562.4290514034923,
+          "angle": 180.0,
+          "connectedTo": {
+            "pieceId": "piece-28438",
+            "connectorIndex": 1
+          }
         }
       ],
       "layerId": "layer-1"
@@ -3836,7 +4069,7 @@
       "name": "Stellwerk W1",
       "category": "railway",
       "transform": {
-        "x": -408.1150932838224,
+        "x": -401.857189231088,
         "y": 506.4687729583033,
         "rotation": 180.0
       },
@@ -4032,8 +4265,8 @@
       "name": "Fachwerkhaus",
       "category": "buildings",
       "transform": {
-        "x": 113.83474852752472,
-        "y": 4.559536248396011,
+        "x": 369.4947598190286,
+        "y": 78.40933254356203,
         "rotation": 270.0
       },
       "elevation": 0.0,
@@ -4050,9 +4283,9 @@
       "name": "Fachwerkhaus",
       "category": "buildings",
       "transform": {
-        "x": 112.15489873235612,
-        "y": -116.14764861718837,
-        "rotation": 270.0
+        "x": 525.1346960956373,
+        "y": 121.12252731664952,
+        "rotation": 90.0
       },
       "elevation": 0.0,
       "scale": 1.0,
@@ -4068,8 +4301,8 @@
       "name": "Fachwerkhaus",
       "category": "buildings",
       "transform": {
-        "x": 414.1561397823368,
-        "y": -105.5237100128319,
+        "x": 524.4599117549931,
+        "y": 238.4048025604103,
         "rotation": 90.0
       },
       "elevation": 0.0,
@@ -4472,8 +4705,8 @@
       "name": "Dieseltankstelle (Diesellok)",
       "category": "railway",
       "transform": {
-        "x": -688.2754399556036,
-        "y": 502.91132599357087,
+        "x": -723.3197514790411,
+        "y": 490.90935462747854,
         "rotation": 180.0
       },
       "elevation": 0.0,
@@ -4629,6 +4862,42 @@
         }
       ],
       "groundTerrainType": "water"
+    },
+    {
+      "id": "model-28431",
+      "name": "Skyscraper / High-Rise",
+      "category": "buildings",
+      "transform": {
+        "x": 119.63450622558594,
+        "y": -98.64873123168944,
+        "rotation": 265.0
+      },
+      "elevation": 0.0,
+      "scale": 1.0,
+      "layerId": "layer-1",
+      "width": 140.0,
+      "depth": 120.0,
+      "height": 520.0,
+      "modelType": "builtin",
+      "builtinId": "skyscraper"
+    },
+    {
+      "id": "model-28442",
+      "name": "Apartment House (5 Units)",
+      "category": "buildings",
+      "transform": {
+        "x": 486.1577453613281,
+        "y": -113.07172441482544,
+        "rotation": 45.0
+      },
+      "elevation": 0.0,
+      "scale": 1.0,
+      "layerId": "layer-1",
+      "width": 170.0,
+      "depth": 105.0,
+      "height": 185.0,
+      "modelType": "builtin",
+      "builtinId": "apartment-house"
     }
   ],
   "feedVoltage": 16.0,
@@ -15349,5 +15618,15 @@
       "cornerRadius": 16.0,
       "showDimensions": true
     }
-  ]
+  ],
+  "simulation": {
+    "vehicles": [],
+    "turnoutStates": {
+      "piece-28432": 2,
+      "piece-28433": 2
+    },
+    "signalStates": {},
+    "routes": [],
+    "autoBlockSignals": false
+  }
 }

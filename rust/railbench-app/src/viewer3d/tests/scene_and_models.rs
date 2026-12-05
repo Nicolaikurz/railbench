@@ -44,6 +44,8 @@ fn mountain_with_intersecting_track_generates_tunnel_geometry() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     let mut layout_with_tunnel = layout_only_mtn.clone();
     layout_with_tunnel.pieces = vec![p0, p1];
@@ -84,6 +86,8 @@ fn accessories_and_engine_shed_generate_3d_geometry() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let opts = Scene3DOptions::default();
@@ -162,6 +166,7 @@ fn l_shape_table_with_cutout_and_upper_layer_plate_generates_3d_mesh() {
         style: "plywood".into(),
         corner_radius: Some(10.0),
         show_dimensions: Some(true),
+        module_profile: None,
     };
     let layer1 = railbench_core::types::Layer {
         id: "layer-1".into(),
@@ -231,6 +236,8 @@ fn l_shape_table_with_cutout_and_upper_layer_plate_generates_3d_mesh() {
         baseboard: Some(l_board.clone()),
         baseboards: Some(vec![l_board]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mesh_no_plates = build_scene_mesh_3d(
@@ -267,7 +274,7 @@ fn new_builtin_models_custom_glb_and_hall_env_generate_3d_mesh() {
         "scene": 0
     }).to_string();
     let mut jb = json.into_bytes();
-    while jb.len() % 4 != 0 { jb.push(b' '); }
+    while !jb.len().is_multiple_of(4) { jb.push(b' '); }
     let total = (12 + 8 + jb.len() + 8 + bin.len()) as u32;
     let mut glb = Vec::new();
     glb.extend_from_slice(&0x4654_6C67_u32.to_le_bytes());
@@ -349,6 +356,8 @@ fn new_builtin_models_custom_glb_and_hall_env_generate_3d_mesh() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let minimal = build_scene_mesh_3d(
@@ -558,6 +567,8 @@ fn standalone_tunneled_piece_generates_3d_tube_cover_and_portals() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let plain_mesh = build_scene_mesh_3d(&mk_layout(vec![t_plain]), &catalogs, &Scene3DOptions::default());
@@ -634,6 +645,7 @@ fn ground_terrain_brushed_water_and_sand_generate_surface_and_clip() {
         style: "wood".into(),
         corner_radius: Some(12.0),
         show_dimensions: Some(true),
+        module_profile: None,
     };
     let layout = Layout {
         name: "GroundTest".into(),
@@ -653,6 +665,8 @@ fn ground_terrain_brushed_water_and_sand_generate_surface_and_clip() {
         baseboard: Some(bb.clone()),
         baseboards: Some(vec![bb]),
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mesh = build_scene_mesh_3d(&layout, &catalogs, &Scene3DOptions::default());
@@ -689,28 +703,134 @@ fn engine_shed_and_roundhouse_transparent_roofs_reach_scene_cache_single_and_par
         file_name: None,
     };
 
-    // 1. Single engine-shed (single-threaded model path)
+    let edit_opts = Scene3DOptions {
+        transparent_hall_roofs: true,
+        ..Default::default()
+    };
+
+    // 1. Single engine-shed: opaque in normal 3D view, transparent when 3D Edit is enabled
     let mut layout1 = crate::make_empty_layout();
     layout1.models = Some(vec![mk("shed-1", "engine-shed", 0.0, 0.0, 240.0, 72.0, 105.0)]);
     let mut cache1 = Scene3DCache::default();
-    let bundle1 = update_scene_3d_cache(&layout1, &catalogs, &Scene3DOptions::default(), &mut cache1);
-    let tracks1 = bundle1.tracks.expect("tracks bundle").1;
-    assert!(!tracks1.glass_indices.is_empty(), "single engine-shed should populate tracks.glass_indices");
+    let bundle1_opaque = update_scene_3d_cache(&layout1, &catalogs, &Scene3DOptions::default(), &mut cache1);
+    let tracks1_opaque = bundle1_opaque.tracks.expect("tracks bundle").1;
+    assert!(
+        tracks1_opaque.glass_indices.is_empty(),
+        "normal 3D view must render engine-shed with an opaque roof (zero glass_indices)"
+    );
+    let bundle1_edit = update_scene_3d_cache(&layout1, &catalogs, &edit_opts, &mut cache1);
+    let tracks1 = bundle1_edit.tracks.expect("tracks bundle").1;
+    assert!(!tracks1.glass_indices.is_empty(), "3D edit mode should populate tracks.glass_indices");
     assert!(tracks1.glass_indices.iter().all(|&gi| tracks1.vertices[gi as usize].color[3] < 128));
 
-    // 2. Multiple models (parallel model chunk path)
+    // 2. Multiple models (parallel model chunk path): opaque by default, transparent in 3D Edit mode
     let mut layout2 = crate::make_empty_layout();
     layout2.models = Some(vec![
         mk("shed-1", "engine-shed", -200.0, 0.0, 240.0, 72.0, 105.0),
         mk("hall-1", "turntable-trainhall", 300.0, 0.0, 320.0, 310.0, 115.0),
     ]);
     let mut cache2 = Scene3DCache::default();
-    let bundle2 = update_scene_3d_cache(&layout2, &catalogs, &Scene3DOptions::default(), &mut cache2);
+    let bundle2_opaque = update_scene_3d_cache(&layout2, &catalogs, &Scene3DOptions::default(), &mut cache2);
+    let tracks2_opaque = bundle2_opaque.tracks.expect("tracks bundle").1;
+    assert!(
+        tracks2_opaque.glass_indices.is_empty(),
+        "normal 3D view parallel model build must keep lokhall roofs opaque"
+    );
+    let bundle2 = update_scene_3d_cache(&layout2, &catalogs, &edit_opts, &mut cache2);
     let tracks2 = bundle2.tracks.expect("tracks bundle").1;
     assert!(
         tracks2.glass_indices.len() > tracks1.glass_indices.len(),
-        "parallel model chunks must merge glass_indices from all sheds"
+        "parallel model chunks in 3D edit mode must merge glass_indices from all sheds"
     );
     assert!(tracks2.glass_indices.iter().all(|&gi| tracks2.vertices[gi as usize].color[3] < 128));
+}
+
+#[test]
+fn light_signal_aspect_changes_3d_lamp_vertex_colors() {
+    let mut verts_hp0 = Vec::new();
+    let mut idxs_hp0 = Vec::new();
+    crate::models3d_mesh::build_light_signal_with_aspect(
+        &mut verts_hp0,
+        &mut idxs_hp0,
+        [0.0, 0.0, 0.0],
+        0.0,
+        [25.0, 85.0, 25.0],
+        railbench_core::types::SignalAspect::Hp0,
+    );
+
+    let mut verts_hp1 = Vec::new();
+    let mut idxs_hp1 = Vec::new();
+    crate::models3d_mesh::build_light_signal_with_aspect(
+        &mut verts_hp1,
+        &mut idxs_hp1,
+        [0.0, 0.0, 0.0],
+        0.0,
+        [25.0, 85.0, 25.0],
+        railbench_core::types::SignalAspect::Hp1,
+    );
+
+    assert_eq!(verts_hp0.len(), verts_hp1.len());
+    assert_ne!(
+        verts_hp0.iter().map(|v| v.color).collect::<Vec<_>>(),
+        verts_hp1.iter().map(|v| v.color).collect::<Vec<_>>(),
+        "signal optics vertex colors must differ between Hp0 (red) and Hp1 (green)"
+    );
+}
+
+#[test]
+fn signal_side_and_direction_invalidate_3d_cache_and_move_signal_on_straight_track() {
+    let catalogs = crate::catalog::builtin_catalogs();
+    let straight = crate::catalog::find_entry(&catalogs, "24188").expect("24188 straight");
+    let mut piece = crate::catalog::create_piece(
+        "sig-straight".into(),
+        straight,
+        Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        Some("layer-1".into()),
+    );
+    piece.has_signal = Some(true);
+    piece.signal_side = Some("right".into());
+    piece.signal_direction = Some("forward".into());
+
+    let mut layout = crate::make_empty_layout();
+    layout.pieces.push(piece);
+    let opts = Scene3DOptions::default();
+    let mut cache = Scene3DCache::default();
+
+    let mean_signal_xz = |cache: &mut Scene3DCache, lay: &Layout| -> (f32, f32) {
+        let bundle = update_scene_3d_cache(lay, &catalogs, &opts, cache);
+        let tracks = bundle.tracks.expect("tracks bundle").1;
+        // Signal mast vertices rise well above the railhead (y > 20 mm)
+        let sig_verts: Vec<[f32; 3]> = tracks
+            .vertices
+            .iter()
+            .filter(|v| v.pos[1] > 20.0)
+            .map(|v| v.pos)
+            .collect();
+        assert!(!sig_verts.is_empty(), "expected signal mast vertices above y=20 mm");
+        let n = sig_verts.len() as f32;
+        (
+            sig_verts.iter().map(|p| p[0]).sum::<f32>() / n,
+            sig_verts.iter().map(|p| p[2]).sum::<f32>() / n,
+        )
+    };
+
+    // 1. Right + Forward -> +Z side, ~35% along 188.3 mm straight (~66 mm)
+    let (x_rf, z_rf) = mean_signal_xz(&mut cache, &layout);
+    assert!(z_rf > 10.0, "right side of +X track must be on +Z (got z={z_rf})");
+    assert!(x_rf > 40.0 && x_rf < 90.0, "forward signal on 188mm straight should be near 35% (got x={x_rf})");
+
+    // 2. Flip direction to Backward -> cache must rebuild and signal must move to ~65% (~122 mm)
+    layout.pieces[0].signal_direction = Some("backward".into());
+    let (x_rb, z_rb) = mean_signal_xz(&mut cache, &layout);
+    assert!(z_rb > 10.0, "still on right (+Z) side (got z={z_rb})");
+    assert!(
+        x_rb > x_rf + 40.0,
+        "backward signal ({x_rb:.1}) must move along straight track ahead of forward ({x_rf:.1})"
+    );
+
+    // 3. Flip side to Left -> cache must rebuild and signal must move across to -Z side
+    layout.pieces[0].signal_side = Some("left".into());
+    let (_x_lb, z_lb) = mean_signal_xz(&mut cache, &layout);
+    assert!(z_lb < -10.0, "left side of +X track must be on -Z (got z={z_lb})");
 }
 

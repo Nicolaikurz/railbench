@@ -50,6 +50,8 @@ fn snap_selected_flex_track_bridges_both_ends_and_shortens() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     let mut sel = HashSet::new();
     sel.insert("flex".to_string());
@@ -95,6 +97,7 @@ fn terrain_2d_mountain_and_ground_never_exceed_table_or_plate() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let plate = LayerPlate {
         id: "pl-1".into(),
@@ -203,6 +206,8 @@ fn terrain_2d_mountain_and_ground_never_exceed_table_or_plate() {
         baseboard: Some(bb),
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mut cache = Canvas2DCache::default();
@@ -273,6 +278,8 @@ fn track_rotation_handle_places_point_perpendicular_to_piece_and_rotates_rigidly
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
 
     let mut selected = HashSet::new();
@@ -358,6 +365,7 @@ fn board_drag_hit_is_locked_outside_board_tab() {
         style: "wood".into(),
         corner_radius: Some(0.0),
         show_dimensions: None,
+        module_profile: None,
     };
     let mut layout = make_layout_with_pieces(Vec::new());
     layout.baseboard = Some(bb.clone());

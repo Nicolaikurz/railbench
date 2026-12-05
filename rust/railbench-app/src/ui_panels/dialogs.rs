@@ -42,7 +42,7 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
         let mut cat_isolators = 0usize;
         for pc in &app.layout.pieces {
             if crate::catalog::find_entry(&app.catalogs, &pc.catalog_id)
-                .map_or(false, |e| crate::is_turnout_kind(&e.kind))
+                .is_some_and(|e| crate::is_turnout_kind(&e.kind))
             {
                 total_turnouts += 1;
                 if pc.has_lantern == Some(true) {
@@ -85,7 +85,7 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new(if is_de { "+ ⚡ Anschlussgleis" } else { "+ ⚡ Feeder Track" })
+                                RichText::new(if is_de { "+ Anschlussgleis" } else { "+ Feeder Track" })
                                     .color(Color32::WHITE),
                             )
                             .fill(Color32::from_rgb(217, 119, 6)),
@@ -246,7 +246,7 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                         app.layout.turnout_lantern_current_ma = Some(l_ma);
                         param_changed = true;
                     }
-                    ui.label(if is_de { "Decoder:" } else { "Decoder:" });
+                    ui.label("Decoder:");
                     if ui
                         .add(egui::DragValue::new(&mut d_ma).range(0.0..=100.0).speed(1.0).suffix(" mA"))
                         .changed()
@@ -292,9 +292,9 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                     if sim.total_current_a > 3.0 {
                         ui.label(
                             RichText::new(if is_de {
-                                "⚠ Booster-Ueberlast (>3.0 A)! Zusatzeinspeisung / Booster einplanen."
+                                "! Booster-Überlast (>3.0 A)! Zusatzeinspeisung / Booster einplanen."
                             } else {
-                                "⚠ Booster Overload Risk (>3.0 A)! Consider a second booster district."
+                                "! Booster Overload Risk (>3.0 A)! Consider a second booster district."
                             })
                             .strong()
                             .size(11.5)
@@ -325,12 +325,12 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                                 ui.horizontal(|ui| {
                                     let hdr = if sim.is_two_wire {
                                         if is_de {
-                                            format!("⚠ 2-LEITER KURZSCHLUSS ({} Stelle(n))", sim.short_circuit_points.len().max(1))
+                                            format!("! 2-LEITER KURZSCHLUSS ({} Stelle(n))", sim.short_circuit_points.len().max(1))
                                         } else {
-                                            format!("⚠ 2-WIRE SHORT CIRCUIT ({} point(s))", sim.short_circuit_points.len().max(1))
+                                            format!("! 2-WIRE SHORT CIRCUIT ({} point(s))", sim.short_circuit_points.len().max(1))
                                         }
                                     } else {
-                                        format!("⚠ SHORT CIRCUIT ({} point(s))", sim.short_circuit_points.len().max(1))
+                                        format!("! SHORT CIRCUIT ({} point(s))", sim.short_circuit_points.len().max(1))
                                     };
                                     ui.label(RichText::new(hdr).strong().color(Color32::WHITE));
                                     if let Some(pt) = sim.short_circuit_points.first() {
@@ -356,21 +356,19 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                     ui.label(RichText::new(&sim.recommendation).size(11.5));
                 }
                 ui.separator();
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(if is_de { "Übernehmen" } else { "Apply" }).color(Color32::WHITE))
+                                .fill(Color32::from_rgb(2, 132, 199)),
+                        )
+                        .clicked()
+                    {
+                        apply_close = true;
+                    }
                     if ui.button(if is_de { "Abbrechen" } else { "Cancel" }).clicked() {
                         cancel_revert = true;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new(if is_de { "Uebernehmen" } else { "Apply" }).color(Color32::WHITE))
-                                    .fill(Color32::from_rgb(2, 132, 199)),
-                            )
-                            .clicked()
-                        {
-                            apply_close = true;
-                        }
-                    });
                 });
                 });
             });
@@ -517,7 +515,7 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                                 egui::TextEdit::singleline(&mut app.collab.password)
                                     .password(!app.collab.show_password)
                                     .desired_width(185.0)
-                                    .hint_text(if is_de { "optional" } else { "optional" }),
+                                    .hint_text("optional"),
                             );
                             let eye_lbl = if app.collab.show_password { "Hide" } else { "Show" };
                             if ui.small_button(eye_lbl).clicked() {
@@ -730,12 +728,15 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
         draw_replace_split_dialog(ctx, app);
     }
 
-    if app.show_layer_dialog {
+    if app.layer_dialog.show {
         draw_layer_edit_dialog(ctx, app);
     }
 
     if app.confirm_delete_layer_id.is_some() {
         draw_confirm_delete_layer_dialog(ctx, app);
+    }
+    if app.pending_move_layer_id.is_some() {
+        draw_confirm_move_layer_dialog(ctx, app);
     }
 
     if app.pending_confirm_action.is_some() {

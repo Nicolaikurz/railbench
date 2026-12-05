@@ -1,8 +1,57 @@
-use super::loco_builder::{LocoAnimState, LocoBuilder, Mat, PrimBuilder, TrainPose};
-use crate::viewer3d::Vertex3D;
+//! 3D model of the DR Baureihe 243 ("Weiße Lady" / LEW Hennigsdorf) Bo'Bo' electric locomotive.
+//!
+//! All dimensions are in H0 (1:87) scale millimeters matching prototype 16,640 mm over
+//! buffers (`191.2 mm` -> `±95.6 mm` in X, `y = 0` rail head, `z = ±17.0 mm` half-width).
 
-/// Builds a detailed DR BR 243 / DB BR 143 electric locomotive in H0 scale
-/// (`191.3 mm` over buffers x `34.2 mm` width x `44.1 mm` roof, pantograph `~64 mm`).
+use super::loco_builder::{LocoAnimState, LocoBuilder, Mat, PrimBuilder, TrainPose};
+use crate::viewer3d::{cross3, normalize3, Vertex3D};
+
+#[inline]
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// Pushes a planar/nearly-planar quad whose triangle winding and normal automatically
+/// face toward `outward_ref`, guaranteeing watertight faceted hulls on both mirrored ends.
+fn push_quad_oriented(
+    b: &mut LocoBuilder<'_>,
+    p0: [f32; 3],
+    p1: [f32; 3],
+    p2: [f32; 3],
+    p3: [f32; 3],
+    outward_ref: [f32; 3],
+    m: Mat,
+) {
+    let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+    let n_raw = normalize3(cross3(e1, e2));
+    let dot = n_raw[0] * outward_ref[0] + n_raw[1] * outward_ref[1] + n_raw[2] * outward_ref[2];
+    if dot >= 0.0 {
+        b.push_raw_quad(p0, p1, p2, p3, n_raw, m);
+    } else {
+        let n_inv = [-n_raw[0], -n_raw[1], -n_raw[2]];
+        b.push_raw_quad(p0, p3, p2, p1, n_inv, m);
+    }
+}
+
+/// Returns the cab end X coordinate at a given vertical Y height on the `+X` face.
+#[inline]
+fn cab_front_x(y: f32) -> f32 {
+    if y <= 26.2 {
+        // Lower apron slopes forward to the LEW Knickfront waist crease
+        lerp(89.6, 91.2, ((y - 16.4) / (26.2 - 16.4)).clamp(0.0, 1.0))
+    } else if y <= 38.6 {
+        // Upper cab face raked back to the roof forehead brow
+        lerp(91.2, 87.4, ((y - 26.2) / (38.6 - 26.2)).clamp(0.0, 1.0))
+    } else if y <= 41.8 {
+        lerp(87.4, 82.6, ((y - 38.6) / (41.8 - 38.6)).clamp(0.0, 1.0))
+    } else {
+        lerp(82.6, 75.0, ((y - 41.8) / (43.8 - 41.8)).clamp(0.0, 1.0))
+    }
+}
+
+/// Builds a detailed DR Baureihe 243 ("Weiße Lady" / LEW Hennigsdorf prototype hull)
+/// Bo'Bo' electric locomotive in H0 scale (`191.2 mm` over buffers x `34.2 mm` width).
 pub fn push_br243_3d(
     verts: &mut Vec<Vertex3D>,
     idxs: &mut Vec<u32>,
@@ -11,225 +60,520 @@ pub fn push_br243_3d(
 ) {
     let mut b = LocoBuilder::new(verts, idxs, pose);
 
-    let bordeaux = Mat::matte(0x7c1d26, 0.52);
-    let cream = Mat::matte(0xf1e7d0, 0.56);
-    let roof_grey = Mat::matte(0x6b7280, 0.62);
-    let chassis = Mat::matte(0x1c2128, 0.78);
-    let bogie_dark = Mat::matte(0x232933, 0.72);
-    let steel = Mat::metal(0xb8c2cc, 0.26, 0.85);
-    let tire_steel = Mat::metal(0xc8d0da, 0.22, 0.88);
-    let disc_dark = Mat::metal(0x2d343e, 0.52, 0.45);
-    let rubber = Mat::matte(0x111418, 0.88);
-    let louver_m = Mat::metal(0x4b5563, 0.45, 0.60);
-    let copper = Mat::metal(0xb45309, 0.32, 0.82);
-    let insulator_m = Mat::matte(0x8c3b2b, 0.42);
-    let panto_red = Mat::metal(0xb91c1c, 0.42, 0.45);
-    let cab_glass = Mat::warm_window(0xfde68a, 0.72);
-    let glass_dark = Mat::glass(0x1a2c3d);
-    let buffer_beam_red = Mat::matte(0x991b1b, 0.58);
+    // Authentic DR Bordeaux-Red + Ivory ("Weiße Lady" prototype geometry) palette
+    let bordeaux = Mat::matte(0x8a1a1c, 0.36);
+    let ivory = Mat::matte(0xe8dec5, 0.32);
+    let roof_grey = Mat::matte(0x70757d, 0.56);
+    let dark_roof_grille = Mat::matte(0x282b30, 0.72);
+    let chassis_grey = Mat::matte(0x272a2f, 0.65);
+    let buffer_red = Mat::matte(0xad1e1e, 0.42);
+    let rubber_black = Mat::matte(0x16171a, 0.85);
+    let dark_steel = Mat::metal(0x3a3f47, 0.48, 0.62);
+    let chrome = Mat::metal(0xc4cbd6, 0.22, 0.88);
+    let wheel_steel = Mat::metal(0x9ea6b2, 0.26, 0.84);
+    let insulator_brown = Mat::matte(0x75301e, 0.35);
+    let copper = Mat::metal(0xc26b33, 0.28, 0.86);
+    let louver_slat = Mat::metal(0x94999e, 0.36, 0.52);
+    let panto_red = Mat::matte(0xb32020, 0.38);
+    let brass_plate = Mat::metal(0xc8a43d, 0.30, 0.82);
+    let uic_orange = Mat::matte(0xd9571a, 0.45);
 
-    let white_light = if anim.headlights_on {
-        Mat::emissive(0xfff7d6, 1.55)
-    } else {
-        Mat::glass(0x94a3b8)
-    };
-    let red_tail = if anim.headlights_on {
-        Mat::emissive(0xef4444, 1.20)
-    } else {
-        Mat::matte(0x6b1c1c, 0.50)
-    };
-    let lamp_off = Mat::glass(0x475569);
+    let cab_glass = Mat::warm_window(0x3b4d5c, 0.55);
+    let warm_headlight = Mat::emissive(0xfff4c2, 1.55);
+    let red_taillight = Mat::emissive(0xef4444, 1.20);
+    let lamp_off = Mat::glass(0x94a3b8);
+    let tail_off = Mat::glass(0x6b2222);
 
-    // 1. Underframe deck, buffer beams, snowplows & central transformer/air tanks
-    b.rbox([0.0, 14.0, 0.0], [182.0, 4.4, 32.8], chassis);
-    b.rbox([0.0, 16.5, 0.0], [181.0, 1.6, 33.4], bordeaux);
-    for dir_x in [-1.0_f32, 1.0] {
-        b.rbox([dir_x * 91.5, 13.0, 0.0], [2.4, 4.6, 33.6], buffer_beam_red);
-        b.push_buffer_beam_details(dir_x * 92.7, 12.6, dir_x, chassis, rubber);
-        // Rail guards / snowplow (Bahnraeumer)
-        b.obox([dir_x * 89.2, 7.2, 0.0], [3.4, 6.2, 26.0], [0.0, 0.0, dir_x * 0.22], chassis);
-        // End-skirt foot steps
-        for side_z in [-1.0_f32, 1.0] {
-            b.rbox([dir_x * 88.2, 9.0, side_z * 14.8], [3.6, 1.0, 2.8], steel);
-        }
+    // =========================================================================
+    // 1. WATERTIGHT FACETED KNICKFRONT BODY SHELL & WRAP-AROUND IVORY WAIST
+    // =========================================================================
+    #[derive(Clone, Copy)]
+    struct Station {
+        y: f32,
+        xf: f32,
+        zf: f32,
+        xs: f32,
+        zs: f32,
     }
-    // Underframe main transformer housing, cooling fins & compressed-air reservoirs (X = -20..+20)
-    b.rbox([0.0, 9.8, 0.0], [36.0, 7.2, 22.0], chassis);
-    for fx in (-14..=14).step_by(4) {
-        b.rbox([fx as f32, 9.6, 0.0], [1.0, 6.2, 24.4], bogie_dark);
-    }
-    for sz in [-1.0_f32, 1.0] {
-        b.cyl_x([-18.0, 10.6, sz * 12.6], 2.1, 2.1, 14.0, 10, bogie_dark);
-        b.cyl_x([18.0, 10.6, sz * 12.6], 2.1, 2.1, 14.0, 10, bogie_dark);
-    }
+    let st = [
+        Station { y: 16.4, xf: 89.60, zf: 14.8, xs: 83.5, zs: 17.0 },  // 0: Lower skirt bottom
+        Station { y: 22.8, xf: 90.645, zf: 14.8, xs: 83.5, zs: 17.0 }, // 1: Ivory stripe bottom
+        Station { y: 26.2, xf: 91.20, zf: 14.8, xs: 83.5, zs: 17.0 },  // 2: Knickfront peak / stripe top
+        Station { y: 38.6, xf: 87.40, zf: 14.6, xs: 83.5, zs: 17.0 },  // 3: Upper forehead brow
+        Station { y: 41.8, xf: 82.60, zf: 13.6, xs: 79.0, zs: 14.8 },  // 4: Cantrail / roof cove top
+        Station { y: 43.8, xf: 75.00, zf: 11.4, xs: 75.0, zs: 11.6 },  // 5: Flat roof crown
+    ];
+    let band_mats = [bordeaux, ivory, bordeaux, roof_grey, roof_grey];
 
-    // 2. Twin Bo'Bo' Bogies (centered at X = ±48.0 mm, axle spacing ±16.1 mm, wheel r = 7.2 mm)
-    for bogie_x in [-48.0_f32, 48.0] {
-        for ax in [-16.1_f32, 16.1] {
-            b.push_solid_wheelset(bogie_x + ax, 7.2, anim.wheel_angle, tire_steel, disc_dark, chassis);
-        }
-        // Heavy articulated bogie sideframes, bolster & primary coil springs
-        b.rbox([bogie_x, 9.2, 0.0], [38.0, 3.6, 14.0], bogie_dark);
+    // Side body loft from -xs to +xs + bottom plate + roof crown deck
+    for (k, &mat) in band_mats.iter().enumerate() {
+        let s0 = st[k];
+        let s1 = st[k + 1];
         for sz in [-1.0_f32, 1.0] {
-            b.rbox([bogie_x, 9.0, sz * 11.8], [41.5, 4.6, 2.2], bogie_dark);
-            b.rbox([bogie_x, 11.4, sz * 12.2], [11.0, 3.0, 2.4], bogie_dark);
-            for ax in [-16.1_f32, 16.1] {
-                b.rbox([bogie_x + ax, 7.2, sz * 12.2], [4.6, 4.4, 2.6], bogie_dark);
-                // Primary suspension springs left & right of each axle box
-                for sp in [-3.4_f32, 3.4] {
-                    b.cyl_y([bogie_x + ax + sp, 9.6, sz * 12.0], 1.1, 1.1, 2.8, 8, chassis);
-                }
+            push_quad_oriented(
+                &mut b,
+                [-s0.xs, s0.y, sz * s0.zs],
+                [s0.xs, s0.y, sz * s0.zs],
+                [s1.xs, s1.y, sz * s1.zs],
+                [-s1.xs, s1.y, sz * s1.zs],
+                [0.0, (s0.zs - s1.zs).max(0.0) * 0.4, sz],
+                mat,
+            );
+        }
+    }
+    let s_top = st[5];
+    push_quad_oriented(
+        &mut b,
+        [-s_top.xs, s_top.y, -s_top.zs],
+        [s_top.xs, s_top.y, -s_top.zs],
+        [s_top.xs, s_top.y, s_top.zs],
+        [-s_top.xs, s_top.y, s_top.zs],
+        [0.0, 1.0, 0.0],
+        roof_grey,
+    );
+    let s_bot = st[0];
+    push_quad_oriented(
+        &mut b,
+        [-s_bot.xs, s_bot.y, -s_bot.zs],
+        [s_bot.xs, s_bot.y, -s_bot.zs],
+        [s_bot.xs, s_bot.y, s_bot.zs],
+        [-s_bot.xs, s_bot.y, s_bot.zs],
+        [0.0, -1.0, 0.0],
+        chassis_grey,
+    );
+
+    // Mirrored front & rear Knickfront noses, 45-deg corner chamfers, and cab roof brows
+    for sx in [-1.0_f32, 1.0] {
+        for (k, &mat) in band_mats.iter().enumerate() {
+            let s0 = st[k];
+            let s1 = st[k + 1];
+
+            // Center flat cab face across z = -zf..+zf
+            push_quad_oriented(
+                &mut b,
+                [sx * s0.xf, s0.y, -s0.zf],
+                [sx * s0.xf, s0.y, s0.zf],
+                [sx * s1.xf, s1.y, s1.zf],
+                [sx * s1.xf, s1.y, -s1.zf],
+                [sx, if k == 0 || k == 1 { -0.15 } else { 0.35 }, 0.0],
+                mat,
+            );
+
+            // Chamfered cab corner pillars & roof brow corners
+            for sz in [-1.0_f32, 1.0] {
+                push_quad_oriented(
+                    &mut b,
+                    [sx * s0.xf, s0.y, sz * s0.zf],
+                    [sx * s0.xs, s0.y, sz * s0.zs],
+                    [sx * s1.xs, s1.y, sz * s1.zs],
+                    [sx * s1.xf, s1.y, sz * s1.zf],
+                    [sx * 0.72, if k >= 3 { 0.45 } else { 0.1 }, sz * 0.72],
+                    mat,
+                );
             }
-            // Sand pipes
-            b.strut_between([bogie_x - 20.0, 8.8, sz * 9.5], [bogie_x - 18.0, 2.8, sz * 8.2], 0.4, 0.4, chassis);
-            b.strut_between([bogie_x + 20.0, 8.8, sz * 9.5], [bogie_x + 18.0, 2.8, sz * 8.2], 0.4, 0.4, chassis);
         }
+
+        // Underside overhang closing the nose down to y = 16.4
+        push_quad_oriented(
+            &mut b,
+            [sx * s_bot.xs, s_bot.y, -s_bot.zs],
+            [sx * s_bot.xs, s_bot.y, s_bot.zs],
+            [sx * s_bot.xf, s_bot.y, s_bot.zf],
+            [sx * s_bot.xf, s_bot.y, -s_bot.zf],
+            [0.0, -1.0, 0.0],
+            chassis_grey,
+        );
     }
 
-    // 3. Superstructure: DR Bordeaux-Red body + Cream/Ivory belly band + Sicken corrugations + Cabs
-    // Lower skirt band (17.2..19.2)
-    b.rbox([0.0, 18.2, 0.0], [181.0, 2.0, 34.0], bordeaux);
-    // Ivory/Cream belly stripe wrapping around front & sides (19.2..22.8)
-    b.rbox([0.0, 21.0, 0.0], [181.4, 3.6, 34.2], cream);
-    // Main upper machine-room body (22.8..38.8)
-    b.rbox([0.0, 30.8, 0.0], [166.0, 16.0, 34.0], bordeaux);
-    // Sloped upper cantrail & shallow arched steel-grey roof (38.8..44.15 mm)
-    b.rbox([0.0, 39.8, 0.0], [168.0, 2.2, 31.6], bordeaux);
-    b.rbox([0.0, 42.1, 0.0], [168.0, 2.4, 22.0], roof_grey);
-    b.rbox([0.0, 43.65, 0.0], [168.0, 1.0, 14.0], roof_grey);
+    // Main underframe solebar beam & side skirt trim below y = 16.4
+    b.rbox([0.0, 14.8, 0.0], [178.0, 3.2, 28.4], chassis_grey);
+
+    // =========================================================================
+    // 2. SIGNATURE SIDE FLANK SICKEN (5 HORIZONTAL BEADS), ROOF-COVE LOUVERS,
+    //    CAB DOORS & MACHINE ROOM WINDOWS
+    // =========================================================================
     for sz in [-1.0_f32, 1.0] {
-        b.obox([0.0, 41.5, sz * 12.8], [168.0, 1.8, 7.6], [-sz * 0.24, 0.0, 0.0], roof_grey);
-    }
+        // 5 continuous horizontal side ribs ("Sicken") across machine room (X = -58.5..+58.5)
+        for idx in 0..5 {
+            let sy = 27.1 + idx as f32 * 1.15;
+            b.rbox([0.0, sy, sz * 17.04], [117.0, 0.46, 0.28], bordeaux);
+        }
 
-    // Signature 4 horizontal side corrugations (Sicken) along machine-room flanks
-    for sy in [24.2_f32, 26.8, 29.4, 32.0] {
-        for sz in [-1.0_f32, 1.0] {
-            b.rbox([0.0, sy, sz * 17.15], [122.0, 0.65, 0.45], bordeaux);
+        // High horizontal roof-cove louver band ("Lüfterband"): 6 angled bays per side
+        let cantrail_tilt = sz * (17.0_f32 - 14.8).atan2(41.8 - 38.6);
+        for bx in [-45.0_f32, -27.0, -9.0, 9.0, 27.0, 45.0] {
+            b.obox(
+                [bx, 40.15, sz * 15.96],
+                [13.4, 2.75, 0.35],
+                [cantrail_tilt, 0.0, 0.0],
+                dark_roof_grille,
+            );
+            for slat in 0..4 {
+                let t = (slat as f32 + 0.5) / 4.0 - 0.5;
+                let sy = 40.15 + t * 2.15;
+                let sz_pos = lerp(17.0, 14.8, (sy - 38.6) / (41.8 - 38.6));
+                b.obox(
+                    [bx, sy, sz * (sz_pos + 0.14)],
+                    [12.4, 0.24, 0.26],
+                    [cantrail_tilt, 0.0, 0.0],
+                    louver_slat,
+                );
+            }
+        }
+
+        // Two small rectangular machine-room windows per side (symmetric mid-flank)
+        for wx in [-36.0_f32, 36.0] {
+            b.rbox([wx, 34.4, sz * 17.05], [7.2, 3.8, 0.32], rubber_black);
+            b.rbox([wx, 34.4, sz * 17.16], [5.8, 2.6, 0.26], cab_glass);
+        }
+
+        // Cab side windows, sliding divider sash, rain strip, doors, grab rails & boarding steps
+        for sx in [-1.0_f32, 1.0] {
+            let w_x = sx * 76.2;
+            b.rbox([w_x, 31.6, sz * 17.04], [9.6, 6.8, 0.32], rubber_black);
+            b.rbox([w_x, 31.6, sz * 17.14], [8.2, 5.4, 0.28], cab_glass);
+            b.rbox([w_x - sx * 0.4, 31.6, sz * 17.24], [0.42, 5.6, 0.24], rubber_black);
+            b.rbox([w_x, 35.3, sz * 17.25], [10.4, 0.35, 0.45], dark_steel);
+
+            // Folded driver rearview mirror & LEW builder/numberplate
+            b.rbox([sx * 82.0, 31.2, sz * 17.42], [0.7, 2.8, 1.1], rubber_black);
+            b.rbox([w_x, 24.5, sz * 17.16], [10.2, 2.1, 0.24], brass_plate);
+
+            // Recessed cab access door (X = ±65.0) + door window + grab rails + boarding step
+            let d_x = sx * 65.0;
+            b.rbox([d_x, 27.0, sz * 16.92], [7.2, 19.2, 0.36], dark_steel);
+            b.rbox([d_x, 27.0, sz * 17.0], [6.2, 18.4, 0.26], bordeaux);
+            b.rbox([d_x, 24.5, sz * 17.06], [6.2, 3.4, 0.24], ivory);
+            b.rbox([d_x, 31.8, sz * 17.08], [4.0, 5.2, 0.28], rubber_black);
+            b.rbox([d_x, 31.8, sz * 17.16], [3.0, 4.2, 0.24], cab_glass);
+            for gx in [d_x - 4.1, d_x + 4.1] {
+                b.cyl_y([gx, 24.5, sz * 17.48], 0.22, 0.22, 12.6, 6, chrome);
+            }
+            b.rbox([d_x, 14.5, sz * 16.2], [7.8, 3.6, 2.6], chassis_grey);
+            b.rbox([d_x, 13.0, sz * 16.7], [7.4, 0.45, 2.2], chrome);
+            b.rbox([d_x, 15.0, sz * 16.6], [7.4, 0.45, 1.8], chrome);
         }
     }
 
-    // Side machine-room ventilation louver banks & circular/square inspection windows
-    for lx in [-42.0_f32, -22.0, 0.0, 22.0, 42.0] {
+    // =========================================================================
+    // 3. CAB FRONT DETAILS: UPPER HEADLIGHT ABOVE WINDSHIELDS, DUAL OPTICS,
+    //    GRAB RAILS, SNOWPLOW & BUFFER BEAM
+    // =========================================================================
+    let upper_rake = (91.2_f32 - 87.4).atan2(38.6 - 26.2); // ~0.2973 rad
+    let lower_slope = (91.2_f32 - 89.6).atan2(26.2 - 16.4); // ~0.1618 rad
+
+    for sx in [-1.0_f32, 1.0] {
+        let is_front_end = sx > 0.0;
+        let main_is_lit = anim.headlights_on && (is_front_end == anim.forward_lights);
+        let tail_is_lit = anim.headlights_on && (is_front_end != anim.forward_lights);
+        let end_headlight = if main_is_lit { warm_headlight } else { lamp_off };
+        let end_taillight = if tail_is_lit { red_taillight } else { tail_off };
+
+        // Forehead rain gutter at y = 38.6 across the upper brow
+        b.obox(
+            [sx * 87.55, 38.6, 0.0],
+            [0.55, 0.40, 29.0],
+            [0.0, 0.0, sx * upper_rake],
+            dark_steel,
+        );
+
+        // Twin panoramic raked windshields (y = 28.0..35.4, z = ±6.8) with wipers & center mullion
+        let wy = 31.7;
+        let wx = sx * cab_front_x(wy);
         for sz in [-1.0_f32, 1.0] {
-            b.rbox([lx, 32.5, sz * 17.08], [13.0, 9.0, 0.65], steel);
-            b.rbox([lx, 32.5, sz * 17.22], [11.6, 7.6, 0.5], louver_m);
-        }
-    }
-    for wx in [-32.0_f32, 32.0] {
-        for sz in [-1.0_f32, 1.0] {
-            b.rbox([wx, 31.5, sz * 17.1], [5.8, 6.2, 0.6], steel);
-            b.rbox([wx, 31.5, sz * 17.25], [4.6, 5.0, 0.5], glass_dark);
-        }
-    }
-
-    // 4. Forward & Rear Beveled Driver's Cabs, Windshields, Doors, Grab Rails & Spitzensignal
-    for &dir_x in &[1.0_f32, -1.0] {
-        let is_leading = (dir_x > 0.0) == anim.forward_lights;
-        let main_lens = if is_leading { white_light } else { lamp_off };
-        let tail_lens = if !is_leading { red_tail } else { lamp_off };
-
-        // Lower nose front below windshield (22.8..28.5)
-        b.rbox([dir_x * 86.2, 25.6, 0.0], [10.0, 5.8, 33.8], bordeaux);
-        // Cream belly stripe nose wrap (reinforced)
-        b.rbox([dir_x * 90.8, 21.0, 0.0], [1.2, 3.6, 33.8], cream);
-
-        // Raked upper cab face (Y = 28.5..39.2 sloping back from X = ±90.5 to ±86.8)
-        b.obox([dir_x * 86.2, 33.8, 0.0], [7.6, 11.2, 33.6], [0.0, 0.0, dir_x * 0.22], bordeaux);
-        // Beveled cab roof nose brow
-        b.obox([dir_x * 84.8, 40.4, 0.0], [8.0, 3.4, 30.0], [0.0, 0.0, dir_x * 0.26], roof_grey);
-
-        // Twin angled recessed cab windshields + dark seals + wipers
-        for sz in [-1.0_f32, 1.0] {
-            b.obox([dir_x * 88.9, 33.6, sz * 7.2], [1.0, 7.6, 11.4], [0.0, 0.0, dir_x * 0.22], rubber);
-            b.obox([dir_x * 89.2, 33.6, sz * 7.2], [0.9, 6.4, 10.2], [0.0, 0.0, dir_x * 0.22], cab_glass);
-            // Windshield wiper
-            b.obox([dir_x * 89.6, 32.8, sz * 7.0], [0.5, 4.4, 0.45], [0.25 * sz, 0.0, dir_x * 0.22], rubber);
-            // Corner cab window + cab entry door + vertical steel grab rails
-            b.rbox([dir_x * 74.5, 32.8, sz * 17.08], [9.0, 7.2, 0.6], rubber);
-            b.rbox([dir_x * 74.5, 32.8, sz * 17.22], [7.6, 5.8, 0.5], cab_glass);
-            // Side cab door
-            b.rbox([dir_x * 65.5, 28.2, sz * 17.05], [7.8, 17.4, 0.5], bordeaux);
-            b.rbox([dir_x * 65.5, 32.6, sz * 17.15], [4.8, 5.4, 0.5], glass_dark);
-            b.cyl_y([dir_x * 69.6, 26.8, sz * 17.6], 0.32, 0.32, 12.0, 8, steel);
-            b.cyl_y([dir_x * 61.6, 26.8, sz * 17.6], 0.32, 0.32, 12.0, 8, steel);
-            // Front waist handrail below windshield
-            b.cyl_z([dir_x * 91.5, 27.6, sz * 6.5], 0.32, 0.32, 10.5, 8, steel);
+            b.obox(
+                [wx + sx * 0.10, wy, sz * 6.8],
+                [0.40, 7.4, 9.6],
+                [0.0, 0.0, sx * upper_rake],
+                rubber_black,
+            );
+            b.obox(
+                [wx + sx * 0.24, wy, sz * 6.8],
+                [0.24, 6.2, 8.4],
+                [0.0, 0.0, sx * upper_rake],
+                cab_glass,
+            );
+            b.obox(
+                [wx + sx * 1.15, 29.4, sz * 6.0],
+                [0.18, 3.6, 0.35],
+                [0.28 * sz, 0.0, sx * upper_rake],
+                rubber_black,
+            );
         }
 
-        // Triple A Spitzensignal: upper center headlight + twin dual-lens lower lamp clusters
-        b.push_lantern([dir_x * 90.4, 27.5, 0.0], dir_x, 1.45, chassis, main_lens);
+        // *** 3rd UPPER CENTER HEADLIGHT ("Oberes Spitzenlicht") ABOVE WINDSHIELDS ***
+        let uh_y = 37.1; // Forehead space between windshields (35.4) and roof brow (38.6)
+        let uh_x = sx * cab_front_x(uh_y);
+        b.obox(
+            [uh_x + sx * 0.20, uh_y, 0.0],
+            [0.65, 2.4, 3.2],
+            [0.0, 0.0, sx * upper_rake],
+            rubber_black,
+        );
+        b.obox(
+            [uh_x + sx * 0.42, uh_y, 0.0],
+            [0.35, 1.7, 2.2],
+            [0.0, 0.0, sx * upper_rake],
+            chrome,
+        );
+        b.obox(
+            [uh_x + sx * 0.56, uh_y, 0.0],
+            [0.24, 1.35, 1.75],
+            [0.0, 0.0, sx * upper_rake],
+            end_headlight,
+        );
+
+        // Horizontal UIC waist grab rail directly at the Knickfront crease (y = 26.5)
+        let rail_x = sx * (cab_front_x(26.5) + 0.85);
+        b.cyl_z([rail_x, 26.5, 0.0], 0.24, 0.24, 26.0, 8, ivory);
+        for gz in [-12.2_f32, 0.0, 12.2] {
+            b.rbox([rail_x - sx * 0.45, 26.5, gz], [1.0, 0.35, 0.35], ivory);
+        }
+
+        // Vertical corner grab rails flanking the Knickfront chamfer
         for sz in [-1.0_f32, 1.0] {
-            b.rbox([dir_x * 91.0, 18.2, sz * 11.4], [1.4, 2.8, 5.6], chassis);
-            b.push_lantern([dir_x * 91.4, 18.2, sz * 12.6], dir_x, 1.15, chassis, main_lens);
-            b.push_lantern([dir_x * 91.4, 18.2, sz * 10.1], dir_x, 0.90, chassis, tail_lens);
+            b.cyl_y([sx * 89.2, 29.5, sz * 15.8], 0.24, 0.24, 10.6, 8, chrome);
+        }
+
+        // *** LOWER DUAL-OPTIC RECESSED LAMP CLUSTERS ON SLOPED LOWER APRON ***
+        let lh_y = 19.8;
+        let lh_x = sx * cab_front_x(lh_y);
+        for sz in [-1.0_f32, 1.0] {
+            b.obox(
+                [lh_x + sx * 0.18, lh_y, sz * 10.8],
+                [0.65, 3.0, 6.2],
+                [0.0, 0.0, -sx * lower_slope],
+                rubber_black,
+            );
+            b.obox(
+                [lh_x + sx * 0.45, lh_y, sz * 12.0],
+                [0.32, 2.2, 2.3],
+                [0.0, 0.0, -sx * lower_slope],
+                chrome,
+            );
+            b.obox(
+                [lh_x + sx * 0.58, lh_y, sz * 12.0],
+                [0.22, 1.75, 1.85],
+                [0.0, 0.0, -sx * lower_slope],
+                end_headlight,
+            );
+            b.obox(
+                [lh_x + sx * 0.45, lh_y, sz * 9.5],
+                [0.32, 1.8, 1.7],
+                [0.0, 0.0, -sx * lower_slope],
+                chrome,
+            );
+            b.obox(
+                [lh_x + sx * 0.58, lh_y, sz * 9.5],
+                [0.22, 1.35, 1.3],
+                [0.0, 0.0, -sx * lower_slope],
+                end_taillight,
+            );
+        }
+
+        // Front center UIC socket & number plate "243 001"
+        b.obox(
+            [lh_x + sx * 0.22, 19.6, 0.0],
+            [0.35, 2.2, 7.6],
+            [0.0, 0.0, -sx * lower_slope],
+            rubber_black,
+        );
+        b.obox(
+            [lh_x + sx * 0.36, 19.6, 0.0],
+            [0.22, 1.4, 6.4],
+            [0.0, 0.0, -sx * lower_slope],
+            ivory,
+        );
+        b.rbox([sx * (cab_front_x(18.0) + 0.5), 18.0, sx * 4.5], [1.1, 1.4, 1.5], uic_orange);
+
+        // Red buffer beam + angled steel snowplow + shunter steps + buffers (to X = ±95.6)
+        b.rbox([sx * 89.8, 12.8, 0.0], [3.2, 4.6, 29.8], buffer_red);
+        b.obox([sx * 87.2, 8.2, 5.8], [2.4, 5.2, 12.5], [0.0, sx * 0.24, 0.0], dark_steel);
+        b.obox([sx * 87.2, 8.2, -5.8], [2.4, 5.2, 12.5], [0.0, -sx * 0.24, 0.0], dark_steel);
+        for sz in [-1.0_f32, 1.0] {
+            b.rbox([sx * 90.2, 9.5, sz * 13.5], [2.2, 0.5, 2.4], chrome);
+            b.cyl_y([sx * 90.9, 10.2, sz * 14.4], 0.2, 0.2, 4.0, 6, ivory);
+        }
+        b.push_buffer_beam_details(sx * 91.4, 12.6, sx, dark_steel, rubber_black);
+    }
+
+    // =========================================================================
+    // 4. AUTHENTIC 3 ANGULAR ROOF DACHHAUBEN, HV BUSBAR & DUAL PANTOGRAPHS
+    // =========================================================================
+    for hx in [-22.5_f32, 0.0, 22.5] {
+        b.rbox([hx, 44.35, 0.0], [18.8, 1.45, 17.4], roof_grey);
+        b.rbox([hx, 45.10, 0.0], [16.8, 0.35, 14.8], dark_roof_grille);
+        for fin in -4..=4 {
+            b.rbox([hx + fin as f32 * 1.7, 45.28, 0.0], [0.42, 0.22, 13.8], louver_slat);
         }
     }
 
-    // 5. Roof Busbar, Brake Resistor Grids & Dual Single-Arm Pantographs (Einholmstromabnehmer)
-    b.rbox([0.0, 44.3, 0.0], [116.0, 1.2, 18.5], bogie_dark);
-    for vx in [-18.0_f32, 0.0, 18.0] {
-        b.cyl_y([vx, 44.9, 0.0], 5.6, 5.8, 1.2, 14, louver_m);
-        b.cyl_y([vx, 45.3, 0.0], 2.0, 2.0, 1.4, 10, chassis);
+    // Galvanized roof walkways on both sides
+    for sz in [-1.0_f32, 1.0] {
+        b.rbox([0.0, 44.02, sz * 9.8], [76.0, 0.35, 2.2], louver_slat);
     }
-    // Porcelain insulators & copper high-voltage roof line
-    for ix in [-36.0_f32, -10.0, 10.0, 36.0] {
-        b.cyl_y([ix, 45.5, 4.5], 0.65, 0.85, 1.8, 8, insulator_m);
-    }
-    b.cyl_x([0.0, 46.5, 4.5], 0.38, 0.38, 92.0, 8, copper);
 
-    // Trailing pantograph raises when pantograph_up is true (classic DB/DR practice)
-    let rear_dir = if anim.forward_lights { -1.0_f32 } else { 1.0_f32 };
-    for &px in &[-46.0_f32, 46.0] {
-        let is_raised = anim.pantograph_up && (px * rear_dir > 0.0);
-        push_single_arm_pantograph(&mut b, px, is_raised, panto_red, insulator_m, steel);
+    // Air-blast main circuit breaker, earthing switch, insulators & copper HV busbar
+    b.rbox([12.0, 44.5, 6.2], [5.8, 1.1, 3.6], dark_steel);
+    b.cyl_y([12.0, 46.2, 6.2], 0.65, 0.55, 2.6, 10, insulator_brown);
+    b.cyl_x([14.2, 47.4, 6.2], 0.35, 0.35, 5.2, 8, copper);
+    b.cyl_x([0.0, 45.9, -6.2], 0.22, 0.22, 92.0, 8, copper);
+    for ix in [-40.0_f32, -24.0, -8.0, 8.0, 24.0, 40.0] {
+        b.cyl_y([ix, 44.8, -6.2], 0.48, 0.42, 1.8, 8, insulator_brown);
+    }
+
+    // Signal air horns on cab roof overhangs
+    for sx in [-1.0_f32, 1.0] {
+        for sz in [-1.0_f32, 1.0] {
+            b.cyl_x([sx * 73.5, 44.6, sz * 4.5], 0.25, 0.65, 2.4, 8, dark_steel);
+        }
+    }
+
+    // Dual single-arm pantographs (SBS/VEM style) at X = ±50.5 mm
+    let panto_h = if anim.pantograph_up { 1.0 } else { 0.0 };
+    for sx in [-1.0_f32, 1.0] {
+        push_single_arm_pantograph(
+            &mut b,
+            sx * 50.5,
+            43.8,
+            sx,
+            panto_h,
+            panto_red,
+            insulator_brown,
+            chrome,
+        );
+    }
+
+    // =========================================================================
+    // 5. UNDERFRAME TRANSFORMER, COOLING FINS, TANKS & LEW BO'BO' BOGIES
+    // =========================================================================
+    b.rbox([0.0, 10.6, 0.0], [34.0, 9.6, 19.0], chassis_grey);
+    for fx in (-14..=14).step_by(3) {
+        b.rbox([fx as f32, 10.4, 0.0], [0.5, 7.6, 20.6], dark_steel);
+    }
+    for sz in [-1.0_f32, 1.0] {
+        b.cyl_x([24.0, 10.5, sz * 11.4], 2.7, 2.7, 13.0, 12, chassis_grey);
+        b.rbox([-24.0, 10.5, sz * 11.0], [13.5, 5.2, 5.4], dark_steel);
+    }
+    b.rbox([27.0, 4.4, 11.8], [5.8, 1.3, 2.6], chrome); // PZB inductive magnet
+
+    let wheel_r = 7.2_f32;
+    let bogie_span_x = 48.8_f32;
+    let axle_half_sep = 16.1_f32;
+
+    for bogie_sx in [-1.0_f32, 1.0] {
+        let bx = bogie_sx * bogie_span_x;
+
+        for axle_sx in [-1.0_f32, 1.0] {
+            let ax = bx + axle_sx * axle_half_sep;
+            b.push_solid_wheelset(ax, wheel_r, anim.wheel_angle, wheel_steel, dark_steel, dark_steel);
+            for sz in [-1.0_f32, 1.0] {
+                b.rbox([ax, wheel_r, sz * 11.9], [3.8, 3.6, 2.4], dark_steel);
+                for sx_sp in [-1.0_f32, 1.0] {
+                    b.cyl_y(
+                        [ax + sx_sp * 2.5, wheel_r + 2.5, sz * 11.9],
+                        0.85,
+                        0.85,
+                        2.8,
+                        8,
+                        chassis_grey,
+                    );
+                }
+                b.cyl_y([ax - axle_sx * 4.4, wheel_r + 2.2, sz * 12.1], 0.45, 0.45, 3.8, 8, panto_red);
+                b.rbox([ax - axle_sx * 5.8, wheel_r, sz * 8.4], [1.4, 2.8, 1.8], rubber_black);
+            }
+        }
+
+        // Heavy welded LEW Bo'Bo' sideframes + secondary flexicoil springs & yaw damper
+        for sz in [-1.0_f32, 1.0] {
+            b.rbox([bx, wheel_r + 4.4, sz * 11.6], [39.6, 2.6, 2.2], chassis_grey);
+            b.rbox([bx, wheel_r + 1.6, sz * 11.6], [18.5, 4.4, 2.5], chassis_grey);
+            for sp_x in [-3.4_f32, 3.4] {
+                b.cyl_y([bx + sp_x, wheel_r + 2.4, sz * 12.2], 1.35, 1.35, 4.2, 10, dark_steel);
+            }
+            b.cyl_x([bx + bogie_sx * 9.5, wheel_r + 4.8, sz * 13.0], 0.45, 0.45, 8.2, 8, panto_red);
+            b.cyl_between(
+                [bx + bogie_sx * 10.5, wheel_r + 2.8, sz * 10.2],
+                [bx + bogie_sx * 14.8, 2.0, sz * 8.4],
+                0.22,
+                0.22,
+                6,
+                dark_steel,
+            );
+        }
+        b.rbox([bx, wheel_r + 4.2, 0.0], [11.0, 3.6, 20.5], dark_steel);
     }
 }
 
+/// Builds an articulated SBS/VEM single-arm pantograph rising from `base_y`.
+/// Lowered (`h = 0.0`) peaks around `51.2 mm`; raised (`h = 1.0`) peaks at `64.4 mm`.
+#[allow(clippy::too_many_arguments)]
 fn push_single_arm_pantograph(
     b: &mut LocoBuilder<'_>,
-    cx: f32,
-    raised: bool,
-    frame_m: Mat,
-    insul_m: Mat,
-    pan_m: Mat,
+    x: f32,
+    base_y: f32,
+    facing_sx: f32,
+    h: f32,
+    panto_red: Mat,
+    insulator_brown: Mat,
+    chrome: Mat,
 ) {
-    let base_y = 44.2_f32;
-    // 3 base insulators + red base frame
-    for &(dx, dz) in &[(-5.5_f32, -5.5_f32), (-5.5, 5.5), (5.5, 0.0)] {
-        b.cyl_y([cx + dx, base_y + 1.0, dz], 0.7, 0.9, 2.0, 8, insul_m);
+    for (dx, dz) in [(-4.2_f32, -4.0_f32), (-4.2, 4.0), (4.6, 0.0)] {
+        b.cyl_y([x + facing_sx * dx, base_y + 0.7, dz], 0.55, 0.45, 1.4, 8, insulator_brown);
     }
-    b.rbox([cx, base_y + 2.2, 0.0], [12.5, 0.9, 12.5], frame_m);
+    b.rbox([x, base_y + 1.55, 0.0], [10.4, 0.55, 9.2], panto_red);
 
-    // Knee hinge extends outward toward loco center (`dir = -cx.signum()`)
-    let dir = if cx >= 0.0 { -1.0_f32 } else { 1.0_f32 };
-    let pivot = [cx - dir * 3.5, base_y + 2.6, 0.0];
-    let (knee, head_y) = if raised {
-        ([cx + dir * 8.0, base_y + 10.6, 0.0], base_y + 18.8)
-    } else {
-        ([cx + dir * 9.5, base_y + 4.0, 0.0], base_y + 5.2)
-    };
-    let pan_center = [cx - dir * 1.0, head_y, 0.0];
+    let lower_len = 13.2_f32;
+    let upper_len = 13.8_f32;
+    let theta_l = lerp(0.18, 0.90, h);
+    let theta_u = lerp(0.15, 0.88, h);
 
-    // Lower arm + diagonal stabilizer rod
-    b.cyl_between([pivot[0], pivot[1], -3.0], [knee[0], knee[1], -2.2], 0.45, 0.45, 8, frame_m);
-    b.cyl_between([pivot[0], pivot[1], 3.0], [knee[0], knee[1], 2.2], 0.45, 0.45, 8, frame_m);
-    b.cyl_between([knee[0], knee[1], -2.4], [knee[0], knee[1], 2.4], 0.42, 0.42, 8, frame_m);
-    // Twin upper V-arm tubes up to collector head
-    b.cyl_between([knee[0], knee[1], -2.2], [pan_center[0], pan_center[1], -3.6], 0.36, 0.36, 8, frame_m);
-    b.cyl_between([knee[0], knee[1], 2.2], [pan_center[0], pan_center[1], 3.6], 0.36, 0.36, 8, frame_m);
-    // Collector pan & twin carbon contact strips (Schleifstuecke) with curved end horns
-    b.rbox([pan_center[0], pan_center[1] + 0.5, 0.0], [4.2, 0.65, 16.5], pan_m);
-    for sx in [-1.5_f32, 1.5] {
-        b.rbox([pan_center[0] + sx, pan_center[1] + 0.9, 0.0], [0.7, 0.45, 18.0], pan_m);
-    }
+    let pivot = [x - facing_sx * 3.8, base_y + 2.0, 0.0];
+    let elbow = [
+        pivot[0] + facing_sx * lower_len * theta_l.cos(),
+        pivot[1] + lower_len * theta_l.sin(),
+        0.0,
+    ];
+    let head_center = [
+        elbow[0] - facing_sx * upper_len * theta_u.cos(),
+        elbow[1] + upper_len * theta_u.sin(),
+        0.0,
+    ];
+
     for sz in [-1.0_f32, 1.0] {
-        b.cyl_between(
-            [pan_center[0], pan_center[1] + 0.8, sz * 8.6],
-            [pan_center[0], pan_center[1] - 0.8, sz * 11.0],
-            0.35,
-            0.25,
-            6,
-            pan_m,
+        b.strut_between(
+            [pivot[0], pivot[1], sz * 2.6],
+            [elbow[0], elbow[1], sz * 2.1],
+            0.34,
+            0.34,
+            panto_red,
         );
+        b.strut_between(
+            [elbow[0], elbow[1], sz * 1.9],
+            [head_center[0], head_center[1], sz * 2.4],
+            0.24,
+            0.24,
+            chrome,
+        );
+    }
+    b.cyl_z(elbow, 0.30, 0.30, 4.6, 8, panto_red);
+    b.cyl_z(pivot, 0.32, 0.32, 5.8, 8, panto_red);
+
+    // Rocker collector head with twin graphite contact strips & curved end horns
+    b.rbox(head_center, [2.2, 0.32, 6.2], panto_red);
+    for dx in [-1.2_f32, 1.2] {
+        b.rbox(
+            [head_center[0] + dx, head_center[1] + 0.38, 0.0],
+            [0.42, 0.30, 18.8],
+            chrome,
+        );
+        for sz in [-1.0_f32, 1.0] {
+            b.obox(
+                [head_center[0] + dx, head_center[1] + 0.14, sz * 10.3],
+                [0.36, 0.26, 2.2],
+                [-sz * 0.24, 0.0, 0.0],
+                chrome,
+            );
+        }
     }
 }

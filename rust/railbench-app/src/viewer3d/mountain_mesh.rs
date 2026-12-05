@@ -65,7 +65,7 @@ pub(super) fn push_mountain_with_tunnels_3d(
     let cos_inv = (-m.transform.rotation.to_radians()).cos();
     let sin_inv = (-m.transform.rotation.to_radians()).sin();
 
-    let is_path = m.mountain_path.as_ref().map_or(false, |p| !p.is_empty());
+    let is_path = m.mountain_path.as_ref().is_some_and(|p| !p.is_empty());
     let nx = if is_path { 52usize } else { 40usize };
     let nz = if is_path { 52usize } else { 40usize };
     let cols = nx + 1;
@@ -172,12 +172,11 @@ pub(super) fn push_mountain_with_tunnels_3d(
                         }
                         let nx_i = ix as isize + dx;
                         let nz_i = iz as isize + dz;
-                        if nx_i >= 0 && nx_i < cols as isize && nz_i >= 0 && nz_i < rows as isize {
-                            if inside_support[nz_i as usize * cols + nx_i as usize] {
+                        if nx_i >= 0 && nx_i < cols as isize && nz_i >= 0 && nz_i < rows as isize
+                            && inside_support[nz_i as usize * cols + nx_i as usize] {
                                 has_in_nb = true;
                                 break 'nb_mtn;
                             }
-                        }
                     }
                 }
                 if has_in_nb {
@@ -390,7 +389,7 @@ pub(super) fn push_mountain_with_tunnels_3d(
         };
 
         if hw_threads > 1 && rows * cols >= 512 {
-            let rows_per_chunk = (rows + hw_threads - 1) / hw_threads;
+            let rows_per_chunk = rows.div_ceil(hw_threads);
             let chunk_elems = rows_per_chunk * cols;
             std::thread::scope(|s| {
                 for (chunk_idx, chunk_slice) in heights.chunks_mut(chunk_elems).enumerate() {
@@ -598,7 +597,7 @@ pub(super) fn push_mountain_with_tunnels_3d(
             continue;
         }
         let mut pts = tr.pts.clone();
-        if tr.start_portal.as_ref().map_or(false, |sp| sp.suppressed_by_overlap) {
+        if tr.start_portal.as_ref().is_some_and(|sp| sp.suppressed_by_overlap) {
             let p0 = pts[0];
             let d = tr.start_portal.as_ref().unwrap().dir_xz;
             pts.insert(
@@ -611,7 +610,7 @@ pub(super) fn push_mountain_with_tunnels_3d(
                 },
             );
         }
-        if tr.end_portal.as_ref().map_or(false, |ep| ep.suppressed_by_overlap) {
+        if tr.end_portal.as_ref().is_some_and(|ep| ep.suppressed_by_overlap) {
             let pn = *pts.last().unwrap();
             let d = tr.end_portal.as_ref().unwrap().dir_xz;
             pts.push(crate::terrain_tools::LocalTunnelPt {

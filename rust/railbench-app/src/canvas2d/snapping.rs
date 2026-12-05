@@ -299,10 +299,10 @@ pub(super) fn find_best_snap_candidate_internal(
                                 same_level,
                             };
                             if same_level {
-                                if best_same.as_ref().map_or(true, |(bd_sq, _)| d_sq < *bd_sq) {
+                                if best_same.as_ref().is_none_or(|(bd_sq, _)| d_sq < *bd_sq) {
                                     best_same = Some((d_sq, cand));
                                 }
-                            } else if best_diff.as_ref().map_or(true, |(bd_sq, _)| d_sq < *bd_sq) {
+                            } else if best_diff.as_ref().is_none_or(|(bd_sq, _)| d_sq < *bd_sq) {
                                 best_diff = Some((d_sq, cand));
                             }
                         }
@@ -395,10 +395,10 @@ pub(super) fn find_best_flex_endpoint_snap_with_height(
             let d2 = ddx * ddx + ddy * ddy;
             if d2 <= max_dist_sq {
                 if (flex_h - h2).abs() <= 1.5 {
-                    if best_same.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                    if best_same.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                         best_same = Some((d2, Vec2 { x: c2.x, y: c2.y }, c2.angle, h2));
                     }
-                } else if best_ramp.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                } else if best_ramp.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best_ramp = Some((d2, Vec2 { x: c2.x, y: c2.y }, c2.angle, h2));
                 }
             }

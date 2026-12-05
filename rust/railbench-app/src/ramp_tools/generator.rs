@@ -191,9 +191,7 @@ pub fn find_nearest_open_connector_in_chain(
     }
 
     let n = layout.pieces.len();
-    let Some(start_idx) = layout.pieces.iter().position(|p| p.id == piece_id) else {
-        return None;
-    };
+    let start_idx = layout.pieces.iter().position(|p| p.id == piece_id)?;
     let id_to_idx: HashMap<&str, usize> = layout
         .pieces
         .iter()

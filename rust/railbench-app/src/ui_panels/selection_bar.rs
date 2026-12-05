@@ -5,28 +5,73 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
     let t = tr(app.lang);
     let p = palette(app.dark_mode);
 
-    // Subtle bottom-right zoom indicator pill (only in 2D mode; 2D zoom percentage does not apply in 3D)
+    // Interactive bottom-right zoom HUD pill (only in 2D mode; 2D zoom percentage does not apply in 3D)
     if !app.is_3d_mode {
+        let is_de_hud = app.lang == Lang::De;
         egui::Area::new(egui::Id::new("zoom_hud_pill"))
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -14.0))
             .show(ctx, |ui| {
                 Frame::new()
-                    .fill(Color32::from_rgba_unmultiplied(p.bg_toolbar.r(), p.bg_toolbar.g(), p.bg_toolbar.b(), 215))
+                    .fill(Color32::from_rgba_unmultiplied(p.bg_toolbar.r(), p.bg_toolbar.g(), p.bg_toolbar.b(), 230))
                     .corner_radius(CornerRadius::same(14))
-                    .inner_margin(Margin::symmetric(10, 4))
+                    .inner_margin(Margin::symmetric(8, 3))
                     .stroke(Stroke::new(1.0_f32, p.border_main))
+                    .shadow(egui::epaint::Shadow {
+                        offset: [0, 4],
+                        blur: 14,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if app.dark_mode { 115 } else { 52 }),
+                    })
                     .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
                         ui.horizontal(|ui| {
                             if let Some(msg) = &app.status_message {
                                 ui.label(RichText::new(msg).size(11.0).color(Color32::from_rgb(148, 163, 184)));
                                 ui.label(RichText::new("•").size(11.0).color(Color32::from_rgb(100, 116, 139)));
                             }
-                            ui.label(
-                                RichText::new(format!("{:.0}%", app.camera.zoom * 100.0))
-                                    .strong()
-                                    .size(11.0)
-                                    .color(Color32::WHITE),
-                            );
+                            if ui
+                                .add(
+                                    egui::Button::new(RichText::new("-").strong().size(11.5).color(Color32::from_rgb(203, 213, 225)))
+                                        .fill(Color32::TRANSPARENT)
+                                        .stroke(Stroke::NONE)
+                                        .min_size(egui::vec2(18.0, 18.0)),
+                                )
+                                .on_hover_text(if is_de_hud { "Herauszoomen" } else { "Zoom out" })
+                                .clicked()
+                            {
+                                app.camera.zoom = (app.camera.zoom / 1.2).clamp(0.05, 8.0);
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(format!("{:.0}%", app.camera.zoom * 100.0))
+                                            .strong()
+                                            .monospace()
+                                            .size(11.0)
+                                            .color(Color32::WHITE),
+                                    )
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE)
+                                    .min_size(egui::vec2(38.0, 18.0)),
+                                )
+                                .on_hover_text(if is_de_hud { "Ansicht zentrieren (Strg+0)" } else { "Fit view to layout (Ctrl+0)" })
+                                .clicked()
+                            {
+                                app.camera.zoom = 1.0;
+                                app.camera.offset = egui::Vec2::ZERO;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(RichText::new("+").strong().size(11.5).color(Color32::from_rgb(203, 213, 225)))
+                                        .fill(Color32::TRANSPARENT)
+                                        .stroke(Stroke::NONE)
+                                        .min_size(egui::vec2(18.0, 18.0)),
+                                )
+                                .on_hover_text(if is_de_hud { "Hineinzoomen" } else { "Zoom in" })
+                                .clicked()
+                            {
+                                app.camera.zoom = (app.camera.zoom * 1.2).clamp(0.05, 8.0);
+                            }
                         });
                     });
             });
@@ -90,6 +135,12 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                     .corner_radius(CornerRadius::same(20))
                     .inner_margin(Margin::symmetric(12, 6))
                     .stroke(Stroke::new(1.2_f32, p.border_main))
+                    .shadow(egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 18,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if app.dark_mode { 115 } else { 55 }),
+                    })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let lbl = if sel_count == 1 {
@@ -176,7 +227,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                     });
             });
         if let Some(tid) = move_layer_target {
-            app.move_selected_to_layer(&tid);
+            app.request_move_selected_to_layer(&tid);
         }
         return;
     };
@@ -209,7 +260,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
 
     let any_turnout = selected_pieces.iter().any(|pc| {
         crate::catalog::find_entry(&app.catalogs, &pc.catalog_id)
-            .map_or(false, |e| crate::is_turnout_kind(&e.kind))
+            .is_some_and(|e| crate::is_turnout_kind(&e.kind))
     });
     let has_feeder_all = selected_pieces.iter().all(|pc| pc.power_feed == Some(true));
     let has_feeder_any = selected_pieces.iter().any(|pc| pc.power_feed == Some(true));
@@ -235,17 +286,28 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
         .and_then(|pc| pc.signal_direction.as_deref())
         .unwrap_or("forward");
     let has_lantern_all = selected_pieces.iter().filter(|pc| {
-        crate::catalog::find_entry(&app.catalogs, &pc.catalog_id).map_or(false, |e| crate::is_turnout_kind(&e.kind))
+        crate::catalog::find_entry(&app.catalogs, &pc.catalog_id).is_some_and(|e| crate::is_turnout_kind(&e.kind))
     }).all(|pc| pc.has_lantern == Some(true));
     let has_lantern_any = selected_pieces.iter().any(|pc| pc.has_lantern == Some(true));
     let has_decoder_all = selected_pieces.iter().filter(|pc| {
-        crate::catalog::find_entry(&app.catalogs, &pc.catalog_id).map_or(false, |e| crate::is_turnout_kind(&e.kind))
+        crate::catalog::find_entry(&app.catalogs, &pc.catalog_id).is_some_and(|e| crate::is_turnout_kind(&e.kind))
     }).all(|pc| pc.has_decoder == Some(true));
     let has_decoder_any = selected_pieces.iter().any(|pc| pc.has_decoder == Some(true));
     let has_bridge_all = selected_pieces.iter().all(|pc| pc.has_bridge == Some(true));
     let has_bridge_any = selected_pieces.iter().any(|pc| pc.has_bridge == Some(true));
     let has_tunnel_all = selected_pieces.iter().all(|pc| pc.has_tunnel == Some(true));
     let has_tunnel_any = selected_pieces.iter().any(|pc| pc.has_tunnel == Some(true));
+    let any_road_sel = selected_pieces
+        .iter()
+        .any(|pc| crate::catalog::is_road_id(&app.catalogs, &pc.catalog_id));
+    let has_sidewalk_all = any_road_sel
+        && selected_pieces
+            .iter()
+            .filter(|pc| crate::catalog::is_road_id(&app.catalogs, &pc.catalog_id))
+            .all(|pc| pc.has_sidewalk == Some(true));
+    let has_sidewalk_any = selected_pieces
+        .iter()
+        .any(|pc| crate::catalog::is_road_id(&app.catalogs, &pc.catalog_id) && pc.has_sidewalk == Some(true));
     let layer_h = app
         .layout
         .layers
@@ -545,7 +607,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                         };
 
                         let sz = egui::vec2(26.0, 24.0);
-                        let feeder_txt = if is_de { "⚡ Einspeiser" } else { "⚡ Feeder" };
+                        let feeder_txt = if is_de { "Einspeiser" } else { "Feeder" };
                         if toggle_pill_tri(ui, feeder_txt, has_feeder_all, has_feeder_any, Color32::from_rgb(217, 119, 6), t.feeder) {
                             app.toggle_selected_feeder();
                         }
@@ -682,7 +744,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                             egui::PopupCloseBehavior::CloseOnClickOutside,
                             |ui| {
                                 ui.set_min_width(190.0);
-                                let sig_lbl = if is_de { "🚦 Signal (Shift+S)" } else { "🚦 Signal (Shift+S)" };
+                                let sig_lbl = "🚦 Signal (Shift+S)";
                                 if toggle_pill_tri(ui, sig_lbl, has_sig_all, has_sig_any, Color32::from_rgb(22, 163, 74), "Signal (Shift+S)") {
                                     app.toggle_selected_signal();
                                 }
@@ -762,9 +824,25 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                             has_tunnel_all,
                             has_tunnel_any,
                             p.primary_hover,
-                            if is_de { "Tunnel (T)" } else { "Tunnel (T)" },
+                            "Tunnel (T)",
                         ) {
                             app.toggle_selected_tunnel();
+                        }
+                        if any_road_sel
+                            && toggle_pill_tri(
+                                ui,
+                                if is_de { "Gehweg" } else { "Sidewalk" },
+                                has_sidewalk_all,
+                                has_sidewalk_any,
+                                Color32::from_rgb(71, 85, 105),
+                                if is_de {
+                                    "Gehwege links & rechts entlang der Straße ein-/ausschalten"
+                                } else {
+                                    "Toggle left & right sidewalks along selected street(s)"
+                                },
+                            )
+                        {
+                            app.toggle_selected_sidewalk();
                         }
 
                         ui.separator();
@@ -797,7 +875,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
         });
 
     if let Some(tid) = move_layer_target {
-        app.move_selected_to_layer(&tid);
+        app.request_move_selected_to_layer(&tid);
     }
 }
 

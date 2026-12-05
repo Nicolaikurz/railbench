@@ -302,7 +302,6 @@ pub(super) fn dedup_visible_facet_edges(
 }
 
 /// Renders a single seamless welded triangle-mesh curved arrow arc plus crisp continuous perimeter.
-
 #[cfg(test)]
 mod tests {
     use super::*;

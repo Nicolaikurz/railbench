@@ -269,6 +269,7 @@ pub(super) fn build_engine_shed(
     rot: f32,
     size: [f32; 3],
 ) {
+    let transparent_roof = glass_idxs.is_some();
     let mut b = ModelBuilder::new_with_glass(verts, idxs, glass_idxs, origin, rot, size, [240.0, 105.0, 72.0]);
     let brick = Mat::matte(0x852e16, 0.85);
     let trim = Mat::matte(0xc4b5a5, 0.80);
@@ -338,24 +339,37 @@ pub(super) fn build_engine_shed(
         }
     }
 
-    // 4. Translucent pitched roof with exposed steel rafters, split glazed skylight bays & 3 smoke jacks
-    b.gable_roof_x_transparent(
-        [0.0, 97.0, 0.0],
-        242.0,
-        72.0,
-        18.0,
-        2.5,
-        2.0,
-        roof_glass,
-        brick,
-        trim,
-        iron,
-        0.22,
-        &[-96.0, -48.0, 0.0, 48.0, 96.0],
-    );
-    for sx in [-37.0_f32, 37.0] {
-        b.rbox_glass([sx, 116.5, 0.0], [50.0, 4.5, 11.5], skylight, 0.26);
-        b.rbox([sx, 119.0, 0.0], [52.0, 1.6, 2.0], iron);
+    // 4. Translucent (2D / 3D-Edit) or solid opaque (normal 3D) pitched roof with exposed rafters, skylight bays & 3 smoke jacks
+    if transparent_roof {
+        b.gable_roof_x_transparent(
+            [0.0, 97.0, 0.0],
+            242.0,
+            72.0,
+            18.0,
+            2.5,
+            2.0,
+            roof_glass,
+            brick,
+            trim,
+            iron,
+            0.22,
+            &[-96.0, -48.0, 0.0, 48.0, 96.0],
+        );
+        for sx in [-37.0_f32, 37.0] {
+            b.rbox_glass([sx, 116.5, 0.0], [50.0, 4.5, 11.5], skylight, 0.26);
+            b.rbox([sx, 119.0, 0.0], [52.0, 1.6, 2.0], iron);
+        }
+    } else {
+        let roof_solid = Mat::matte(0x334155, 0.84);
+        b.gable_roof_x([0.0, 97.0, 0.0], 242.0, 72.0, 18.0, 2.5, 2.0, roof_solid, brick, trim);
+        for &rx in &[-96.0_f32, -48.0, 0.0, 48.0, 96.0] {
+            b.strut_between([rx, 95.0, 36.0], [rx, 113.0, 0.0], 2.0, 2.2, iron);
+            b.strut_between([rx, 95.0, -36.0], [rx, 113.0, 0.0], 2.0, 2.2, iron);
+        }
+        for sx in [-37.0_f32, 37.0] {
+            b.rbox([sx, 116.5, 0.0], [50.0, 4.5, 11.5], skylight);
+            b.rbox([sx, 119.0, 0.0], [52.0, 1.6, 2.0], iron);
+        }
     }
     for cx in [-75.0_f32, 0.0, 75.0] {
         b.cyl_y([cx, 121.0, 0.0], 4.2, 5.2, 11.0, 12, iron);
@@ -374,6 +388,7 @@ pub(super) fn build_turntable_trainhall(
     rot: f32,
     size: [f32; 3],
 ) {
+    let transparent_roof = glass_idxs.is_some();
     let mut b = ModelBuilder::new_with_glass(verts, idxs, glass_idxs, origin, rot, size, [320.0, 115.0, 310.0]);
     const TT_Z: f32 = -350.0;
     const R_FRONT: f32 = 195.0;
@@ -393,6 +408,7 @@ pub(super) fn build_turntable_trainhall(
     let brick_m = Mat::matte(0x8b3a2b, 0.83);
     let trim_m = Mat::matte(0xd4b996, 0.76);
     let roof_glass_m = Mat::glass(0x64748b);
+    let roof_solid_m = Mat::matte(0x334155, 0.84);
     let glass_m = Mat::warm_window(0xfde68a, 0.55);
     let skylight_m = Mat::glass(0x38bdf8);
     let door_m = Mat::matte(0x1e3a5f, 0.80);
@@ -557,8 +573,21 @@ pub(super) fn build_turntable_trainhall(
         let rc = radial_pt(r_roof_r, a_c, y_ridge);
         let rr = radial_pt(r_roof_r, a_r, y_eave);
 
-        b.quad_oriented_glass(fl, rl, rc, fc, [-a_c.cos(), 1.0, a_c.sin()], roof_glass_m, 0.22);
-        b.quad_oriented_glass(fc, rc, rr, fr, [a_c.cos(), 1.0, -a_c.sin()], roof_glass_m, 0.22);
+        if transparent_roof {
+            b.quad_oriented_glass(fl, rl, rc, fc, [-a_c.cos(), 1.0, a_c.sin()], roof_glass_m, 0.22);
+            b.quad_oriented_glass(fc, rc, rr, fr, [a_c.cos(), 1.0, -a_c.sin()], roof_glass_m, 0.22);
+        } else {
+            b.quad_oriented(fl, rl, rc, fc, [-a_c.cos(), 1.0, a_c.sin()], roof_solid_m);
+            b.quad_oriented(fc, rc, rr, fr, [a_c.cos(), 1.0, -a_c.sin()], roof_solid_m);
+            let fl_dn = [fl[0], fl[1] - 2.0, fl[2]];
+            let fc_dn = [fc[0], fc[1] - 2.0, fc[2]];
+            let fr_dn = [fr[0], fr[1] - 2.0, fr[2]];
+            let rl_dn = [rl[0], rl[1] - 2.0, rl[2]];
+            let rc_dn = [rc[0], rc[1] - 2.0, rc[2]];
+            let rr_dn = [rr[0], rr[1] - 2.0, rr[2]];
+            b.quad_oriented(fc_dn, rc_dn, rl_dn, fl_dn, [0.0, -1.0, 0.0], roof_solid_m);
+            b.quad_oriented(fr_dn, rr_dn, rc_dn, fc_dn, [0.0, -1.0, 0.0], roof_solid_m);
+        }
 
         // Crisp steel framing along ridge, eaves/valleys & front/rear edges so tracks remain visible beneath glass
         b.strut_between(fc, rc, 2.4, 2.2, steel_m);
@@ -581,9 +610,14 @@ pub(super) fn build_turntable_trainhall(
         let rrw = radial_pt(R_REAR - 2.0, a_r, y_eave);
         b.tri_oriented(rrw, rcw, rlw, [a_c.sin(), 0.0, a_c.cos()], brick_m);
 
-        // Split translucent ridge skylights (front & rear bays leave locomotive chimney at R=335 clear)
+        // Split ridge skylights (translucent in 2D / 3D-Edit, opaque in normal 3D; leave locomotive chimney at R=335 clear)
         for &(sky_mid_r, sky_len) in &[(266.0_f32, 92.0_f32), (419.0, 122.0)] {
-            b.obox_glass(radial_pt(sky_mid_r, a_c, y_ridge + 2.4), [9.5, 4.8, sky_len], [0.0, a_c, 0.0], skylight_m, 0.26);
+            let sky_pos = radial_pt(sky_mid_r, a_c, y_ridge + 2.4);
+            if transparent_roof {
+                b.obox_glass(sky_pos, [9.5, 4.8, sky_len], [0.0, a_c, 0.0], skylight_m, 0.26);
+            } else {
+                b.obox(sky_pos, [9.5, 4.8, sky_len], [0.0, a_c, 0.0], skylight_m);
+            }
             b.obox(radial_pt(sky_mid_r, a_c, y_ridge + 5.0), [10.8, 1.2, sky_len + 2.0], [0.0, a_c, 0.0], steel_m);
         }
 

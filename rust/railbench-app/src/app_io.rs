@@ -4,7 +4,7 @@ impl RailbenchApp {
     pub fn release_3d_cpu_memory(&mut self) {
         self.scene_3d_bundle = None;
         self.scene_3d_cache.clear();
-        self.mesh_3d_key = (u64::MAX, true, 0, true, 0, 0, 0);
+        self.mesh_3d_key = (u64::MAX, true, 0, true, 0, 0, 0, false);
     }
 
     fn trim_undo_stack(&mut self) {
@@ -35,7 +35,7 @@ impl RailbenchApp {
         let step_x = entry.length.unwrap_or(180.0).max(120.0) + 20.0;
         let step_y = 65.0;
         let cols = (count as f64).sqrt().ceil().max(1.0) as usize;
-        let rows = (count + cols - 1) / cols;
+        let rows = count.div_ceil(cols);
         let ox = -((cols as f64 - 1.0) * step_x) * 0.5;
         let oy = -((rows as f64 - 1.0) * step_y) * 0.5;
         let layer_id = self.layout.active_layer_id.clone();
@@ -98,11 +98,9 @@ impl RailbenchApp {
             return;
         }
         if let Some(path) = Self::autosave_path() {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
+            self.layout.simulation = self.vehicle_sim.export_saved_state();
             if let Ok(json) = save_layout_json(&self.layout) {
-                if std::fs::write(path, json).is_ok() {
+                if railbench_core::io::write_atomic(&path, json.as_bytes()).is_ok() {
                     self.last_autosave_version = self.layout_version;
                 }
             }
@@ -248,7 +246,7 @@ impl RailbenchApp {
         if let Some(auto_p) = Self::autosave_path() {
             if auto_p.exists() {
                 if let Ok(raw) = std::fs::read_to_string(&auto_p) {
-                    if load_layout_json(&raw).map_or(false, |l| !l.pieces.is_empty()) {
+                    if load_layout_json(&raw).is_ok_and(|l| !l.pieces.is_empty()) {
                         app.show_autosave_recovery = true;
                     }
                 }
@@ -354,7 +352,7 @@ impl RailbenchApp {
         let mut count = 0usize;
         for p in &mut self.layout.pieces {
             let is_sw = crate::catalog::find_entry(&self.catalogs, &p.catalog_id)
-                .map_or(false, |e| is_turnout_kind(&e.kind));
+                .is_some_and(|e| is_turnout_kind(&e.kind));
             if is_sw {
                 p.has_lantern = Some(equip);
                 p.has_decoder = Some(equip);
@@ -370,14 +368,25 @@ impl RailbenchApp {
         count
     }
 
+    pub fn save_settings_if_enabled(&self) {
+        if self.persist_settings {
+            self.app_settings.save_to_disk();
+        }
+    }
+
     pub fn export_bom_csv_dialog(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("CSV", &["csv"])
-            .set_file_name(format!("{}-bom.csv", self.layout.name))
+            .set_file_name(format!("{}-part-list.csv", self.layout.name))
             .save_file()
         {
-            let csv = export_bom_csv(&self.layout, &self.catalogs, self.lang == Lang::De);
-            match std::fs::write(&path, csv) {
+            let csv = export_bom_csv_with_inventory(
+                &self.layout,
+                &self.catalogs,
+                &self.app_settings.owned_inventory,
+                self.lang == Lang::De,
+            );
+            match railbench_core::io::write_atomic(&path, csv.as_bytes()) {
                 Ok(_) => self.status_message = Some(format!("Exported CSV: {}", path.display())),
                 Err(e) => self.status_message = Some(format!("CSV export error: {e}")),
             }
@@ -543,7 +552,9 @@ impl RailbenchApp {
             sc_pts.len(),
             self.vehicle_sim
                 .turnout_version
-                .wrapping_add(self.vehicle_sim.bridge_mesh_version.wrapping_mul(31)),
+                .wrapping_add(self.vehicle_sim.bridge_mesh_version.wrapping_mul(31))
+                .wrapping_add(self.vehicle_sim.signal_version.wrapping_mul(131)),
+            self.edit_3d.enabled,
         );
         if self.mesh_3d_key != key || self.scene_3d_bundle.is_none() {
             let opts = Scene3DOptions {
@@ -557,6 +568,8 @@ impl RailbenchApp {
                 turntable_angles_deg: self.vehicle_sim.turntable_angles_deg.clone(),
                 transfer_offsets_mm: self.vehicle_sim.transfer_offsets_mm.clone(),
                 active_uncouplers: self.vehicle_sim.active_uncoupler_ids(),
+                signal_states: self.vehicle_sim.signal_states.clone(),
+                transparent_hall_roofs: self.edit_3d.enabled,
             };
             self.scene_3d_bundle = Some(viewer3d::update_scene_3d_cache(
                 &self.layout,
@@ -573,7 +586,7 @@ impl RailbenchApp {
         let stale = self
             .power_sim_cache
             .as_ref()
-            .map_or(true, |(cached_ver, _)| *cached_ver != ver);
+            .is_none_or(|(cached_ver, _)| *cached_ver != ver);
         if stale {
             let res = simulate_layout_power(&self.layout, &self.catalogs);
             self.power_sim_cache = Some((ver, Arc::new(res)));
@@ -759,7 +772,7 @@ impl RailbenchApp {
             .save_file()
         {
             let json = crate::catalog_store::export_catalog_json(cat);
-            match std::fs::write(&path, json) {
+            match railbench_core::io::write_atomic(&path, json.as_bytes()) {
                 Ok(_) => self.show_toast(if self.lang == Lang::De {
                     format!("Katalog exportiert: {}", cat.name)
                 } else {
@@ -825,7 +838,7 @@ impl RailbenchApp {
         };
         match parsed {
             Ok(mut loaded) => {
-                if loaded.layers.as_ref().map_or(true, |l| l.is_empty()) {
+                if loaded.layers.as_ref().is_none_or(|l| l.is_empty()) {
                     loaded.layers = Some(vec![default_layer()]);
                     loaded.active_layer_id = Some("layer-1".into());
                 }
@@ -860,6 +873,10 @@ impl RailbenchApp {
                 self.push_undo();
                 self.layout = loaded;
                 self.vehicle_sim.clear_all();
+                if let Some(saved) = self.layout.simulation.clone() {
+                    self.vehicle_sim
+                        .restore_saved_state(&saved, &self.layout, &self.catalogs);
+                }
                 self.selected.clear();
                 self.pending_fit_view = true;
                 self.current_file_path = if std::path::Path::new(source_label).exists() {
@@ -880,8 +897,9 @@ impl RailbenchApp {
     }
 
     fn write_layout_to_path(&mut self, path: &std::path::Path) -> bool {
+        self.layout.simulation = self.vehicle_sim.export_saved_state();
         match save_layout_json(&self.layout) {
-            Ok(json) => match std::fs::write(path, json) {
+            Ok(json) => match railbench_core::io::write_atomic(path, json.as_bytes()) {
                 Ok(_) => {
                     if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                         if self.layout.name == "Neue Anlage"

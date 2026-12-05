@@ -1,5 +1,5 @@
 use super::loco_builder::{LocoAnimState, LocoBuilder, Mat, PrimBuilder, TrainPose};
-use crate::viewer3d::Vertex3D;
+use crate::viewer3d::{normalize3, Vertex3D};
 
 /// Builds a detailed DRG BR 96 (Bavarian Gt 2x4/4) 0-8-8-0T articulated Mallet steam locomotive
 /// in H0 scale (`203.4 mm` over buffers x `35.6 mm` width x `51.5 mm` height).
@@ -215,24 +215,74 @@ pub fn push_br96_3d(
     // =========================================================================
     // 4. ENCLOSED DRG DRIVER CAB, NUMBERPLATES & REAR COAL BUNKER
     // =========================================================================
-    b.rbox([-62.0, 32.2, 0.0], [28.0, 27.6, 33.8], black);
-    b.rbox([-62.0, 46.8, 0.0], [31.5, 2.4, 35.6], black);
-    b.cyl_x([-62.0, 44.2, 0.0], 17.2, 17.2, 31.2, 14, black);
-    b.rbox([-62.0, 48.2, 0.0], [11.0, 1.6, 14.0], dark_iron); // Cab roof hatch
+    // Lowered realistic Bavarian/DRG Gt 2x4/4 cab with smooth convex barrel-arch roof
+    // (eaves 43.2 mm -> center crown 47.5 mm, hatch 48.1 mm — cleanly below 51.4 mm chimney)
+    b.rbox([-62.0, 30.8, 0.0], [28.0, 24.8, 33.8], black);
+    {
+        let x0 = -77.6_f32;
+        let x1 = -46.4_f32;
+        let wall_x0 = -76.0_f32;
+        let wall_x1 = -48.0_f32;
+        let half_w = 17.7_f32;
+        let wall_hw = 16.9_f32;
+        let eave_y = 43.2_f32;
+        let arch_h = 3.4_f32;
+        let thick = 0.9_f32;
+        let segs = 12usize;
+        let arch_y = |z: f32| -> f32 {
+            let t = (z / half_w).clamp(-1.0, 1.0);
+            eave_y + arch_h * (1.0 - t * t)
+        };
+        let arch_n = |z: f32| -> [f32; 3] {
+            // Derivative dy/dz = -2 * arch_h * z / half_w^2 -> outward normal = (0, 1, -dy/dz)
+            let dydz = -2.0 * arch_h * z / (half_w * half_w);
+            normalize3([0.0, 1.0, -dydz])
+        };
+
+        for k in 0..segs {
+            let t0 = -1.0 + 2.0 * (k as f32 / segs as f32);
+            let t1 = -1.0 + 2.0 * ((k + 1) as f32 / segs as f32);
+            let z0 = t0 * half_w;
+            let z1 = t1 * half_w;
+            let y0 = arch_y(z0);
+            let y1 = arch_y(z1);
+            let n_top = arch_n((z0 + z1) * 0.5);
+            let n_bot = [-n_top[0], -n_top[1], -n_top[2]];
+
+            // Outer arched roof top & inner soffit
+            b.push_raw_quad([x0, y0 + thick, z0], [x1, y0 + thick, z0], [x1, y1 + thick, z1], [x0, y1 + thick, z1], n_top, black);
+            b.push_raw_quad([x0, y1, z1], [x1, y1, z1], [x1, y0, z0], [x0, y0, z0], n_bot, black);
+            // Front & rear roof rim fascia strips
+            b.push_raw_quad([x1, y0, z0], [x1, y0 + thick, z0], [x1, y1 + thick, z1], [x1, y1, z1], [1.0, 0.0, 0.0], black);
+            b.push_raw_quad([x0, y1, z1], [x0, y1 + thick, z1], [x0, y0 + thick, z0], [x0, y0, z0], [-1.0, 0.0, 0.0], black);
+
+            // Solid arched gable infill closing cab front/rear walls flush up to roof arch
+            let gz0 = (t0 * wall_hw).clamp(-wall_hw, wall_hw);
+            let gz1 = (t1 * wall_hw).clamp(-wall_hw, wall_hw);
+            let gy0 = arch_y(gz0);
+            let gy1 = arch_y(gz1);
+            b.push_raw_quad([wall_x1, eave_y, gz0], [wall_x1, gy0, gz0], [wall_x1, gy1, gz1], [wall_x1, eave_y, gz1], [1.0, 0.0, 0.0], black);
+            b.push_raw_quad([wall_x0, eave_y, gz1], [wall_x0, gy1, gz1], [wall_x0, gy0, gz0], [wall_x0, eave_y, gz0], [-1.0, 0.0, 0.0], black);
+        }
+        // Left & right outer eave edge caps
+        b.push_raw_quad([x0, eave_y, half_w], [x1, eave_y, half_w], [x1, eave_y + thick, half_w], [x0, eave_y + thick, half_w], [0.0, 0.0, 1.0], black);
+        b.push_raw_quad([x1, eave_y, -half_w], [x0, eave_y, -half_w], [x0, eave_y + thick, -half_w], [x1, eave_y + thick, -half_w], [0.0, 0.0, -1.0], black);
+    }
+    b.rbox([-62.0, 47.6, 0.0], [10.6, 1.0, 12.6], dark_iron); // Cab roof sliding hatch (~48.1 mm)
 
     for sz in [-1.0_f32, 1.0] {
         // Twin framed side cab windows + subtle warm firebox glow + brass builder/number plates
         for wx in [-68.0_f32, -57.0] {
-            b.rbox([wx, 37.2, sz * 17.05], [7.2, 9.2, 0.55], brass);
-            b.rbox([wx, 37.2, sz * 17.22], [5.8, 7.8, 0.5], firebox_glass);
+            b.rbox([wx, 35.8, sz * 17.05], [7.0, 8.0, 0.55], brass);
+            b.rbox([wx, 35.8, sz * 17.22], [5.6, 6.6, 0.5], firebox_glass);
         }
-        b.rbox([-62.5, 27.5, sz * 17.05], [14.0, 4.0, 0.5], brass); // Number plate "96 022"
-        b.cyl_y([-48.5, 26.5, sz * 17.6], 0.36, 0.36, 17.0, 8, brass);
+        b.rbox([-62.5, 26.8, sz * 17.05], [14.0, 3.8, 0.5], brass); // Number plate "96 022"
+        b.cyl_y([-48.5, 25.8, sz * 17.6], 0.36, 0.36, 15.6, 8, brass);
     }
     // Forward brass cab spectacle windows facing boiler top
     for sz in [-1.0_f32, 1.0] {
-        b.cyl_x([-47.8, 42.6, sz * 9.5], 2.2, 2.2, 0.9, 12, brass);
-        b.cyl_x([-47.4, 42.6, sz * 9.5], 1.6, 1.6, 0.8, 12, firebox_glass);
+        b.cyl_x([-47.8, 40.6, sz * 8.8], 1.9, 1.9, 0.9, 12, brass);
+        b.cyl_x([-47.4, 40.6, sz * 8.8], 1.35, 1.35, 0.8, 12, firebox_glass);
     }
 
     // Rear Coal Bunker (-95..-76) heaped with sculpted coal chunks + rear cab ladder

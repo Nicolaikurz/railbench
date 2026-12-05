@@ -31,7 +31,7 @@ flowchart TD
         Viewer3D["viewer3d/ (wgpu 3D Scene, Shadows, ViewCube, Edit 3D, Cab Viewport)"]
         Models3D["model_tools/ & models3d_mesh/ (16 Prozedurale 3D-Modelle & .glb/.gltf)"]
         VehSim["vehicle_sim/ (BR 243, BR 96 Mallet, V 60, Weichen & Drehscheiben)"]
-        Export["export/ (Vektor-PDF, 1:1 mm SVG, XML, BOM CSV)"]
+        Export["export/ (Vektor-PDF, 1:1 mm SVG, XML, Part List CSV)"]
         Collab["collab/ (Eingebetteter tungstenite WebSocket-Server & Client)"]
         Assets["assets/ (Eingebettete Kataloge & Hilfe-Grafiken)"]
     end

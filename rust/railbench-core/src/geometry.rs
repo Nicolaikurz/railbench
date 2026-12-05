@@ -367,3 +367,106 @@ pub fn simplify_cutout_polygon(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn angle_distance_rotate_and_smoothstep_helpers() {
+        assert!((deg2rad(180.0) - std::f64::consts::PI).abs() < 1e-12);
+        assert!((rad2deg(std::f64::consts::FRAC_PI_2) - 90.0).abs() < 1e-12);
+        assert!((norm_angle_deg(-30.0) - 330.0).abs() < 1e-12);
+        assert!((norm_angle_deg(390.0) - 30.0).abs() < 1e-12);
+        assert!((dist(Vec2 { x: 1.0, y: 2.0 }, Vec2 { x: 4.0, y: 6.0 }) - 5.0).abs() < 1e-12);
+
+        let rot90 = rotate(Vec2 { x: 10.0, y: 0.0 }, 90.0);
+        assert!(rot90.x.abs() < 1e-9 && (rot90.y - 10.0).abs() < 1e-9);
+
+        assert_eq!(smoothstep(0.0, 10.0, -5.0), 0.0);
+        assert_eq!(smoothstep(0.0, 10.0, 15.0), 1.0);
+        assert!((smoothstep(0.0, 10.0, 5.0) - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn sample_arc_between_connectors_handles_straight_arc_and_s_curve() {
+        // Straight 188.3 mm track
+        let straight = sample_arc_between_connectors(0.0, 0.0, 180.0, 188.3, 0.0, 0.0, 8);
+        assert_eq!(straight.len(), 9);
+        assert!((straight[4].x - 94.15).abs() < 1e-6 && straight[4].y.abs() < 1e-6);
+
+        // 30 deg circular curve R = 360
+        let a = deg2rad(30.0);
+        let x1 = 360.0 * a.sin();
+        let y1 = 360.0 * (1.0 - a.cos());
+        let arc = sample_arc_between_connectors(0.0, 0.0, 180.0, x1, y1, 30.0, 12);
+        assert_eq!(arc.len(), 13);
+        let mid = arc[6];
+        let cy = 360.0;
+        let r_mid = (mid.x - 0.0).hypot(mid.y - cy);
+        assert!((r_mid - 360.0).abs() < 0.05, "arc radius drifted: {r_mid}");
+
+        // S-curve / non-circular offset falls back to smooth cubic Bezier preserving endpoints
+        let bezier = sample_arc_between_connectors(0.0, 0.0, 180.0, 200.0, 40.0, 0.0, 10);
+        assert_eq!(bezier.len(), 11);
+        assert!((bezier[0].x - 0.0).abs() < 1e-9 && (bezier[0].y - 0.0).abs() < 1e-9);
+        assert!((bezier[10].x - 200.0).abs() < 1e-9 && (bezier[10].y - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn is_point_in_any_polygon_classifies_inside_outside_and_empty() {
+        // Empty offsets -> permissive true
+        assert!(is_point_in_any_polygon(123.0, 456.0, &[], &[]));
+
+        let offsets = [0_u32, 4, 8];
+        let coords = [
+            0.0_f32, 0.0, 100.0, 0.0, 100.0, 100.0, 0.0, 100.0,
+            200.0, 0.0, 250.0, 0.0, 250.0, 50.0, 200.0, 50.0,
+        ];
+        assert!(is_point_in_any_polygon(50.0, 50.0, &offsets, &coords));
+        assert!(is_point_in_any_polygon(225.0, 25.0, &offsets, &coords));
+        assert!(!is_point_in_any_polygon(150.0, 50.0, &offsets, &coords));
+    }
+
+    #[test]
+    fn sample_flex_spline_points_preserves_endpoints_and_unit_normals() {
+        let straight = sample_flex_spline_points(200.0, 0.0, 0.0, 0.0, 10);
+        assert_eq!(straight.len(), 11 * 5);
+        assert!((straight[0] - 0.0).abs() < 1e-9 && straight[1].abs() < 1e-9);
+        assert!((straight[50] - 200.0).abs() < 1e-9 && straight[51].abs() < 1e-9);
+
+        let curved = sample_flex_spline_points(200.0, 15.0, 25.0, 15.0, 12);
+        for chunk in curved.chunks_exact(5) {
+            let nlen = chunk[2].hypot(chunk[3]);
+            assert!((nlen - 1.0).abs() < 1e-9, "non-unit normal: {nlen}");
+        }
+        assert!(curved[6 * 5 + 1] > 20.0);
+    }
+
+    #[test]
+    fn build_tunnel_sweep_positions_sweeps_section_along_path() {
+        assert!(build_tunnel_sweep_positions(&[0.0, 0.0, 0.0], &[1.0, 2.0]).is_empty());
+        let path = [0.0_f32, 0.0, 0.0, 100.0, 0.0, 0.0];
+        let section = [-20.0_f32, 0.0, 20.0, 30.0];
+        let pos = build_tunnel_sweep_positions(&path, &section);
+        assert_eq!(pos.len(), 2 * 2 * 3);
+        // Tangent along +X -> lateral vector is (0, 0, -1), so section x maps to -z.
+        assert!((pos[0] - 0.0).abs() < 1e-5 && (pos[2] - 20.0).abs() < 1e-5);
+        assert!((pos[9] - 100.0).abs() < 1e-5 && (pos[10] - 30.0).abs() < 1e-5 && (pos[11] - (-20.0)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn simplify_cutout_polygon_clamps_dedups_and_removes_collinear_points() {
+        // Rectangle with a tiny duplicate start point and an interior collinear point on the right edge
+        let raw = [
+            -20.0, 0.0, // clamped to x = 0.0
+            0.2, 0.1,   // deduped against (0, 0) since dist < 2.0
+            100.0, 0.0,
+            100.0, 40.0, // collinear midpoint along x = 100.0
+            100.0, 80.0,
+            0.0, 80.0,
+        ];
+        let simp = simplify_cutout_polygon(&raw, 0.0, 100.0, 0.0, 100.0, 2.0, 0.02);
+        assert_eq!(simp, vec![0.0, 0.0, 100.0, 0.0, 100.0, 80.0, 0.0, 80.0]);
+    }
+}

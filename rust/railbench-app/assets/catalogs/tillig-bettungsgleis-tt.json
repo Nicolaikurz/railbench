@@ -324,7 +324,7 @@
     {
       "id": "83818",
       "name": "Bogenweiche links BW-B links (R1/R2)",
-      "nameEn": "Curveweiche left BW-B left (R1/R2)",
+      "nameEn": "Curved Turnout BW-B left (R1/R2)",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innenradius 310 mm, Außenradius 353 mm, je 30°",
@@ -338,7 +338,7 @@
     {
       "id": "83819",
       "name": "Bogenweiche rechts BW-B rechts (R1/R2)",
-      "nameEn": "Curveweiche right BW-B right (R1/R2)",
+      "nameEn": "Curved Turnout BW-B right (R1/R2)",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innenradius 310 mm, Außenradius 353 mm, je 30°",

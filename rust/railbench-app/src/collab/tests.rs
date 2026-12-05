@@ -65,6 +65,8 @@ use railbench_core::types::Transform;
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
 
         let mut host = CollabClient::default();
@@ -135,7 +137,7 @@ use railbench_core::types::Transform;
                 if host.poll().is_some() {
                     host_echoed = true;
                 }
-                guest_updated.as_ref().map_or(false, |l| l.pieces.len() == 2)
+                guest_updated.as_ref().is_some_and(|l| l.pieces.len() == 2)
             }),
             "guest did not receive layout_update"
         );
@@ -151,7 +153,7 @@ use railbench_core::types::Transform;
                 guest.poll();
                 !host.chat_messages.is_empty()
                     && !guest.chat_messages.is_empty()
-                    && host.users.first().map_or(false, |u| {
+                    && host.users.first().is_some_and(|u| {
                         u.selected_ids == vec!["p0".to_string()] && u.cursor == Some([125.0, 250.0])
                     })
             }),
@@ -243,6 +245,8 @@ use railbench_core::types::Transform;
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
 
         // Occupy a port to exercise free-port fallback on host start
@@ -289,4 +293,86 @@ use railbench_core::types::Transform;
         guest.disconnect();
         host.stop_host_and_disconnect();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unlocked_room_cannot_be_locked_by_later_joiner() {
+        let mut host = CollabClient::default();
+        host.server.persist_dir = None;
+        host.host_port = 0;
+        host.room_id = "open-room".into();
+        host.password.clear();
+        host.user_name = "Host".into();
+        host.start_host_and_connect(None);
+        assert!(wait_until(3000, || {
+            host.poll();
+            host.connected
+        }));
+
+        // A later joiner sends a password, which must NOT retroactively lock the unlocked room.
+        let mut sneak = CollabClient::default();
+        sneak.server_url = host.server_url.clone();
+        sneak.room_id = "open-room".into();
+        sneak.password = "hijack".into();
+        sneak.user_name = "Sneak".into();
+        sneak.connect();
+        assert!(wait_until(3000, || {
+            sneak.poll();
+            host.poll();
+            sneak.connected
+        }));
+
+        // A third client with empty password must still be allowed to join.
+        let mut friend = CollabClient::default();
+        friend.server_url = host.server_url.clone();
+        friend.room_id = "open-room".into();
+        friend.password.clear();
+        friend.user_name = "Friend".into();
+        friend.connect();
+        assert!(
+            wait_until(3000, || {
+                friend.poll();
+                host.poll();
+                friend.connected
+            }),
+            "unlocked room was hijacked with a password: {:?}",
+            friend.error_message
+        );
+
+        friend.disconnect();
+        sneak.disconnect();
+        host.stop_host_and_disconnect();
+    }
+
+    #[test]
+    fn stalled_tcp_client_does_not_block_valid_clients_or_shutdown() {
+        let mut host = CollabClient::default();
+        host.server.persist_dir = None;
+        host.host_port = 0;
+        host.room_id = "stalled-test".into();
+        host.user_name = "Host".into();
+        host.start_host_and_connect(None);
+        assert!(wait_until(3000, || {
+            host.poll();
+            host.connected
+        }));
+
+        // Open a raw TCP socket and send zero bytes (stalled handshake).
+        let stalled = TcpStream::connect(("127.0.0.1", host.server.actual_port))
+            .expect("raw tcp connect to embedded server");
+
+        let mut guest = CollabClient::default();
+        guest.server_url = host.server_url.clone();
+        guest.room_id = "stalled-test".into();
+        guest.user_name = "Guest".into();
+        guest.connect();
+        assert!(wait_until(3000, || {
+            guest.poll();
+            host.poll();
+            guest.connected && host.users.len() == 1
+        }));
+
+        guest.disconnect();
+        drop(stalled);
+        host.stop_host_and_disconnect();
     }

@@ -8,13 +8,13 @@
       "transform": {
         "x": -1073.3166662348765,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": -1073.3166662348765,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-lead-bumper",
             "connectorIndex": 0
@@ -23,15 +23,15 @@
         {
           "x": -852.9466662348765,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-lead-1",
             "connectorIndex": 0
           }
         }
       ],
-      "layerId": "layer-1",
-      "powerFeed": true
+      "powerFeed": true,
+      "layerId": "layer-1"
     },
     {
       "id": "z0-lead-bumper",
@@ -39,13 +39,13 @@
       "transform": {
         "x": -1073.3166662348765,
         "y": -82.22777792170783,
-        "rotation": 180
+        "rotation": 180.0
       },
       "connectors": [
         {
           "x": -1073.3166662348765,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-lead-feed",
             "connectorIndex": 0
@@ -60,13 +60,13 @@
       "transform": {
         "x": -852.9466662348766,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": -852.9466662348766,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-lead-feed",
             "connectorIndex": 1
@@ -75,7 +75,7 @@
         {
           "x": -412.2066662348766,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-turnout-1",
             "connectorIndex": 0
@@ -90,13 +90,13 @@
       "transform": {
         "x": -412.20666623487654,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": -412.20666623487654,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-lead-1",
             "connectorIndex": 1
@@ -105,7 +105,7 @@
         {
           "x": 28.533333765123473,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding1-uncoupler",
             "connectorIndex": 0
@@ -121,9 +121,9 @@
           }
         }
       ],
-      "layerId": "layer-1",
       "hasLantern": true,
-      "hasDecoder": true
+      "hasDecoder": true,
+      "layerId": "layer-1"
     },
     {
       "id": "z0-siding1-uncoupler",
@@ -131,13 +131,13 @@
       "transform": {
         "x": 28.53333376512345,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 28.53333376512345,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-turnout-1",
             "connectorIndex": 1
@@ -146,7 +146,7 @@
         {
           "x": 163.53333376512344,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding1-1",
             "connectorIndex": 0
@@ -161,13 +161,13 @@
       "transform": {
         "x": 163.53333376512344,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 163.53333376512344,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding1-uncoupler",
             "connectorIndex": 1
@@ -176,7 +176,7 @@
         {
           "x": 604.2733337651234,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding1-2",
             "connectorIndex": 0
@@ -191,13 +191,13 @@
       "transform": {
         "x": 604.2733337651234,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 604.2733337651234,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding1-1",
             "connectorIndex": 1
@@ -206,7 +206,7 @@
         {
           "x": 1045.0133337651234,
           "y": -82.22777792170783,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding1-bumper",
             "connectorIndex": 0
@@ -221,13 +221,13 @@
       "transform": {
         "x": 1045.0133337651234,
         "y": -82.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 1045.0133337651234,
           "y": -82.22777792170783,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding1-2",
             "connectorIndex": 1
@@ -240,13 +240,13 @@
       "id": "z0-turnout-2",
       "catalogId": "45030",
       "transform": {
-        "x": -90.42666623487655,
+        "x": -90.42666623487656,
         "y": -50.53777792170783,
         "rotation": 11.25
       },
       "connectors": [
         {
-          "x": -90.42666623487655,
+          "x": -90.42666623487656,
           "y": -50.53777792170783,
           "angle": 191.25,
           "connectedTo": {
@@ -264,18 +264,18 @@
           }
         },
         {
-          "x": 231.35335999530525,
+          "x": 231.35335999530523,
           "y": -18.84521156599213,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding2-uncoupler",
             "connectorIndex": 0
           }
         }
       ],
-      "layerId": "layer-1",
       "hasLantern": true,
-      "hasDecoder": true
+      "hasDecoder": true,
+      "layerId": "layer-1"
     },
     {
       "id": "z0-siding2-uncoupler",
@@ -283,13 +283,13 @@
       "transform": {
         "x": 231.35333376512344,
         "y": -18.847777921707827,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 231.35333376512344,
           "y": -18.847777921707827,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-turnout-2",
             "connectorIndex": 2
@@ -298,7 +298,7 @@
         {
           "x": 366.35333376512347,
           "y": -18.847777921707827,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding2-1",
             "connectorIndex": 0
@@ -313,13 +313,13 @@
       "transform": {
         "x": 366.35333376512347,
         "y": -18.847777921707827,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 366.35333376512347,
           "y": -18.847777921707827,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding2-uncoupler",
             "connectorIndex": 1
@@ -328,7 +328,7 @@
         {
           "x": 807.0933337651235,
           "y": -18.847777921707827,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding2-2",
             "connectorIndex": 0
@@ -343,22 +343,22 @@
       "transform": {
         "x": 807.0933337651234,
         "y": -18.847777921707827,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 807.0933337651234,
           "y": -18.847777921707827,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding2-1",
             "connectorIndex": 1
           }
         },
         {
-          "x": 1027.4633337651235,
+          "x": 1027.4633337651237,
           "y": -18.847777921707827,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding2-bumper",
             "connectorIndex": 0
@@ -371,15 +371,15 @@
       "id": "z0-siding2-bumper",
       "catalogId": "45060",
       "transform": {
-        "x": 1027.4633337651235,
+        "x": 1027.4633337651237,
         "y": -18.847777921707827,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
-          "x": 1027.4633337651235,
+          "x": 1027.4633337651237,
           "y": -18.847777921707827,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding2-2",
             "connectorIndex": 1
@@ -394,13 +394,13 @@
       "transform": {
         "x": 663.6233337651236,
         "y": 67.14222207829218,
-        "rotation": 180
+        "rotation": 180.0
       },
       "connectors": [
         {
           "x": 663.6233337651236,
           "y": 67.14222207829218,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding3-1",
             "connectorIndex": 0
@@ -424,13 +424,13 @@
       "transform": {
         "x": 663.6233337651236,
         "y": 67.14222207829218,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 663.6233337651236,
           "y": 67.14222207829218,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding3-curve",
             "connectorIndex": 0
@@ -439,7 +439,7 @@
         {
           "x": 1104.3633337651236,
           "y": 67.14222207829218,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding3-2",
             "connectorIndex": 0
@@ -454,22 +454,22 @@
       "transform": {
         "x": 1104.3633337651236,
         "y": 67.14222207829218,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
           "x": 1104.3633337651236,
           "y": 67.14222207829218,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding3-1",
             "connectorIndex": 1
           }
         },
         {
-          "x": 1324.7333337651235,
+          "x": 1324.7333337651237,
           "y": 67.14222207829218,
-          "angle": 0,
+          "angle": 0.0,
           "connectedTo": {
             "pieceId": "z0-siding3-bumper",
             "connectorIndex": 0
@@ -482,15 +482,15 @@
       "id": "z0-siding3-bumper",
       "catalogId": "45060",
       "transform": {
-        "x": 1324.7333337651235,
+        "x": 1324.7333337651237,
         "y": 67.14222207829218,
-        "rotation": 0
+        "rotation": 0.0
       },
       "connectors": [
         {
-          "x": 1324.7333337651235,
+          "x": 1324.7333337651237,
           "y": 67.14222207829218,
-          "angle": 180,
+          "angle": 180.0,
           "connectedTo": {
             "pieceId": "z0-siding3-2",
             "connectorIndex": 1
@@ -508,14 +508,14 @@
       "transform": {
         "x": 426.68333376512345,
         "y": -222.22777792170783,
-        "rotation": 0
+        "rotation": 0.0
       },
-      "width": 340,
-      "depth": 130,
-      "height": 150,
+      "layerId": "layer-1",
+      "width": 340.0,
+      "depth": 130.0,
+      "height": 150.0,
       "modelType": "builtin",
-      "builtinId": "industry-building",
-      "layerId": "layer-1"
+      "builtinId": "industry-building"
     },
     {
       "id": "z0-signal-box",
@@ -524,24 +524,27 @@
       "transform": {
         "x": -373.31666623487655,
         "y": 147.77222207829217,
-        "rotation": 0
+        "rotation": 0.0
       },
-      "width": 150,
-      "depth": 95,
-      "height": 140,
+      "layerId": "layer-1",
+      "width": 150.0,
+      "depth": 95.0,
+      "height": 140.0,
       "modelType": "builtin",
-      "builtinId": "signal-box",
-      "layerId": "layer-1"
+      "builtinId": "signal-box"
     }
   ],
+  "feedVoltage": 18.0,
+  "locoCurrentMa": 600.0,
+  "locoCount": 1,
   "layers": [
     {
       "id": "layer-1",
       "name": "Rangiergleise (Spur 0)",
-      "heightMm": 0,
       "color": "#d97706",
       "visible": true,
       "locked": false,
+      "heightMm": 0.0,
       "woodPlateMode": "table"
     }
   ],
@@ -551,13 +554,13 @@
     "name": "Rangierregal Inglenook (260 x 75 cm)",
     "enabled": true,
     "shape": "rect",
-    "width": 2700,
-    "depth": 650,
-    "style": "wood",
+    "width": 2700.0,
+    "depth": 650.0,
     "positionMode": "custom",
-    "customX": -1200,
-    "customY": -340,
-    "cornerRadius": 12,
+    "customX": -1200.0,
+    "customY": -340.0,
+    "style": "wood",
+    "cornerRadius": 12.0,
     "showDimensions": true
   },
   "baseboards": [
@@ -566,17 +569,14 @@
       "name": "Rangierregal Inglenook (260 x 75 cm)",
       "enabled": true,
       "shape": "rect",
-      "width": 2700,
-      "depth": 650,
-      "style": "wood",
+      "width": 2700.0,
+      "depth": 650.0,
       "positionMode": "custom",
-      "customX": -1200,
-      "customY": -340,
-      "cornerRadius": 12,
+      "customX": -1200.0,
+      "customY": -340.0,
+      "style": "wood",
+      "cornerRadius": 12.0,
       "showDimensions": true
     }
-  ],
-  "feedVoltage": 18,
-  "locoCurrentMa": 600,
-  "locoCount": 1
+  ]
 }

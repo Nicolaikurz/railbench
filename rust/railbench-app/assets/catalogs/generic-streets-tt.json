@@ -338,6 +338,43 @@
       "gauge": 12
     },
     {
+      "id": "ST-TT-RND",
+      "name": "Kreisverkehr 190 mm (TT)",
+      "nameEn": "Roundabout 190 mm (TT)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 190 mm × 190 mm mit begrünter Mittelinsel (Ø 139 mm, Fahrbahnbreite 44 mm)",
+      "descriptionEn": "4-way roundabout 190 mm × 190 mm with landscaped central island (Ø 139 mm, road width 44 mm)",
+      "length": 190,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 44,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 190,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 95.0,
+          "y": 95.0,
+          "angle": 90
+        },
+        {
+          "x": 95.0,
+          "y": -95.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 12.0
+    },
+    {
       "id": "ST-TT-Y-45",
       "name": "Y-Einmündung / Abzweig 45°",
       "nameEn": "Y-Junction / Branch 45°",

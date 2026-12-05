@@ -258,7 +258,7 @@ pub(super) fn handle_canvas_interaction(
                             interaction.push_undo = true;
                             interaction.changed = true;
                         } else {
-                            let dup = sketcher.points.last().map_or(false, |last| {
+                            let dup = sketcher.points.last().is_some_and(|last| {
                                 (last.x - snapped.x).hypot(last.y - snapped.y) < 1.0
                             });
                             if !dup {
@@ -407,7 +407,7 @@ pub(super) fn handle_canvas_interaction(
                 }
             }
         }
-        draw_sketcher_overlay(&painter, rect, camera, sketcher, pointer_world);
+        draw_sketcher_overlay(painter, rect, camera, sketcher, pointer_world);
     } else if terrain_brush.active && response.clicked_by(egui::PointerButton::Primary) {
         if let Some(sp) = response.interact_pointer_pos() {
             let wp = camera.screen_to_world(rect, sp);

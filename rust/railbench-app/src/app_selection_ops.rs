@@ -90,14 +90,95 @@ impl RailbenchApp {
         true
     }
 
-    pub fn move_selected_to_layer(&mut self, target_layer_id: &str) {
+    fn layer_height_for_id(&self, layer_id: Option<&str>) -> f64 {
+        let target = layer_id.unwrap_or("layer-1");
+        self.layout
+            .layers
+            .as_ref()
+            .and_then(|ls| ls.iter().find(|l| l.id == target))
+            .and_then(|l| l.height_mm)
+            .unwrap_or(0.0)
+    }
+
+    /// Requests moving selected items to `target_layer_id`.
+    /// If any selected track/model would change elevation context (different layer height or existing slope/offset),
+    /// opens a choice dialog asking whether to keep the 3D position or flatten onto the new layer.
+    pub fn request_move_selected_to_layer(&mut self, target_layer_id: &str) {
         if self.selected.is_empty() {
             return;
         }
+        let target_lh = self.layer_height_for_id(Some(target_layer_id));
+        let needs_prompt = self.layout.pieces.iter().any(|p| {
+            if !self.selected.contains(&p.id) {
+                return false;
+            }
+            let old_lh = self.layer_height_for_id(p.layer_id.as_deref());
+            let has_elev = p
+                .elevation
+                .is_some_and(|e| e.start.abs() > 0.05 || e.end.abs() > 0.05);
+            (old_lh - target_lh).abs() > 0.05 || has_elev
+        }) || self.layout.models.as_ref().is_some_and(|ms| {
+            ms.iter().any(|m| {
+                if !self.selected.contains(&m.id) {
+                    return false;
+                }
+                let old_lh = self.layer_height_for_id(m.layer_id.as_deref());
+                let has_elev = m.elevation.unwrap_or(0.0).abs() > 0.05;
+                (old_lh - target_lh).abs() > 0.05 || has_elev
+            })
+        });
+
+        if needs_prompt {
+            self.pending_move_layer_id = Some(target_layer_id.to_string());
+        } else {
+            self.move_selected_to_layer_with_mode(target_layer_id, false);
+        }
+    }
+
+    pub fn move_selected_to_layer(&mut self, target_layer_id: &str) {
+        self.move_selected_to_layer_with_mode(target_layer_id, false);
+    }
+
+    pub fn move_selected_to_layer_with_mode(&mut self, target_layer_id: &str, flatten_to_layer: bool) {
+        if self.selected.is_empty() {
+            return;
+        }
+        let target_lh = self.layer_height_for_id(Some(target_layer_id));
+        let layer_heights: HashMap<String, f64> = self
+            .layout
+            .layers
+            .as_ref()
+            .map(|ls| {
+                ls.iter()
+                    .map(|l| (l.id.clone(), l.height_mm.unwrap_or(0.0)))
+                    .collect()
+            })
+            .unwrap_or_default();
+
         self.push_undo();
         let mut moved = 0usize;
         for p in &mut self.layout.pieces {
             if self.selected.contains(&p.id) {
+                if flatten_to_layer {
+                    p.elevation = None;
+                } else {
+                    let old_lh = layer_heights
+                        .get(p.layer_id.as_deref().unwrap_or("layer-1"))
+                        .copied()
+                        .unwrap_or(0.0);
+                    let cur_s = p.elevation.map_or(0.0, |e| e.start);
+                    let cur_e = p.elevation.map_or(0.0, |e| e.end);
+                    let new_s = (((old_lh + cur_s) - target_lh) * 100.0).round() / 100.0;
+                    let new_e = (((old_lh + cur_e) - target_lh) * 100.0).round() / 100.0;
+                    p.elevation = if new_s.abs() < 0.01 && new_e.abs() < 0.01 {
+                        None
+                    } else {
+                        Some(Elevation {
+                            start: new_s,
+                            end: new_e,
+                        })
+                    };
+                }
                 p.layer_id = Some(target_layer_id.to_string());
                 moved += 1;
             }
@@ -105,6 +186,17 @@ impl RailbenchApp {
         if let Some(models) = &mut self.layout.models {
             for m in models {
                 if self.selected.contains(&m.id) {
+                    if flatten_to_layer {
+                        m.elevation = None;
+                    } else {
+                        let old_lh = layer_heights
+                            .get(m.layer_id.as_deref().unwrap_or("layer-1"))
+                            .copied()
+                            .unwrap_or(0.0);
+                        let cur_h = m.elevation.unwrap_or(0.0);
+                        let new_h = (((old_lh + cur_h) - target_lh) * 100.0).round() / 100.0;
+                        m.elevation = if new_h.abs() < 0.01 { None } else { Some(new_h) };
+                    }
                     m.layer_id = Some(target_layer_id.to_string());
                     moved += 1;
                 }
@@ -122,9 +214,15 @@ impl RailbenchApp {
             .map(|l| l.name.clone())
             .unwrap_or_else(|| target_layer_id.to_string());
         self.status_message = Some(if self.lang == Lang::De {
-            format!("{moved} Element(e) auf \"{layer_name}\" verschoben")
+            if flatten_to_layer {
+                format!("{moved} Element(e) auf \"{layer_name}\" abgeflacht")
+            } else {
+                format!("{moved} Element(e) auf \"{layer_name}\" verschoben (Position beibehalten)")
+            }
+        } else if flatten_to_layer {
+            format!("Moved & flattened {moved} item(s) onto \"{layer_name}\"")
         } else {
-            format!("Moved {moved} item(s) to \"{layer_name}\"")
+            format!("Moved {moved} item(s) to \"{layer_name}\" (position kept)")
         });
     }
 
@@ -245,7 +343,7 @@ impl RailbenchApp {
                     if let Some(prev_idx) = prev_piece.connectors.iter().position(|c| {
                         c.connected_to
                             .as_ref()
-                            .map_or(false, |r| r.piece_id == anchor.id)
+                            .is_some_and(|r| r.piece_id == anchor.id)
                     }) {
                         return self.detect_track_turn(prev_piece, prev_idx, visited);
                     }
@@ -490,6 +588,7 @@ impl RailbenchApp {
         second.has_catenary = first.has_catenary;
         second.has_bridge = first.has_bridge;
         second.has_tunnel = first.has_tunnel;
+        second.has_sidewalk = first.has_sidewalk;
 
         self.layout.pieces[idx] = first;
         self.layout.pieces.push(second);
@@ -521,6 +620,7 @@ impl RailbenchApp {
         replacement.has_catenary = old.has_catenary;
         replacement.has_bridge = old.has_bridge;
         replacement.has_tunnel = old.has_tunnel;
+        replacement.has_sidewalk = old.has_sidewalk;
         replacement.has_signal = old.has_signal;
         replacement.signal_side = old.signal_side;
         replacement.signal_direction = old.signal_direction;

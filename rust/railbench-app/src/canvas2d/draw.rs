@@ -44,6 +44,7 @@ pub fn draw_canvas_2d(
     ramp_overlay: Option<HeightPanelOverlay<'_>>,
     vehicle_sim: &crate::vehicle_sim::VehicleSimState,
     cad_tools: &mut crate::cad_tools::CadToolsState,
+    bg_runtime: &mut crate::canvas2d::bg_image::BackgroundImageRuntime,
 ) -> CanvasInteraction {
     let mut interaction = CanvasInteraction::default();
 
@@ -94,10 +95,20 @@ pub fn draw_canvas_2d(
     let view_min_y = view_tl.y.min(view_br.y) - view_pad_world;
     let view_max_y = view_tl.y.max(view_br.y) + view_pad_world;
 
+    // 0. 2D Background Image Underlay
+    bg_image::draw_background_image_2d(
+        ui.ctx(),
+        &painter,
+        rect,
+        camera,
+        layout.background_image.as_ref(),
+        bg_runtime,
+    );
+
     // 1. Millimeter Grid
     draw_grid(&painter, rect, camera, dark_mode);
 
-    // 2. Baseboards & multi-table snap guides
+    // 2. Baseboards, multi-table snap guides & module end-profile/seam overlays
     let board_header_rects = draw_baseboards(
         &painter,
         rect,
@@ -108,6 +119,7 @@ pub fn draw_canvas_2d(
         dark_mode,
         board_edit_enabled,
     );
+    draw_module_overlays_2d(&painter, rect, camera, layout, catalogs);
 
     // 2B. Arm-Reachability Heatmap Overlay (under tracks so track geometry stays sharp)
     if cad_tools.reachability_enabled {
@@ -222,9 +234,12 @@ pub fn draw_canvas_2d(
                     piece.layer_id.as_deref(),
                     layer_protection,
                 );
-                let entry = find_entry(catalogs, &piece.catalog_id);
+                let entry = pg
+                    .catalog_idx
+                    .and_then(|(ci, ei)| catalogs.get(ci)?.entries.get(ei))
+                    .or_else(|| find_entry(catalogs, &piece.catalog_id));
                 let piece_power = power_sim.and_then(|sim| sim.results.get(&piece.id));
-                let special_top_mesh = if entry.map_or(false, |e| {
+                let special_top_mesh = if entry.is_some_and(|e| {
                     matches!(e.kind.as_str(), "turntable" | "transfer-table")
                 }) {
                     cache
@@ -259,6 +274,7 @@ pub fn draw_canvas_2d(
                         vehicle_sim.is_uncoupler_raised(&piece.id),
                         vehicle_sim.armed_uncouplers.contains(&piece.id),
                     )),
+                    vehicle_sim.signal_aspect(&piece.id),
                     &mut accessory_buttons,
                 );
             }
@@ -294,7 +310,13 @@ pub fn draw_canvas_2d(
         }
     }
 
-    // 3.8. Live vehicles (locomotives, coupled wagons, cars, trucks, buses)
+    // 3.8. Automatic level crossings & live vehicles
+    crate::vehicle_sim::level_crossings::draw_level_crossings_2d(
+        &painter,
+        rect,
+        camera,
+        vehicle_sim,
+    );
     render_vehicles::draw_vehicles_2d(&painter, rect, camera, vehicle_sim, &layout.scale);
 
     // Short-circuit warning markers & banner: ALWAYS visible on 2-wire short circuits (even when Power Overlay is off)
@@ -466,7 +488,7 @@ pub fn draw_canvas_2d(
                 let piece_in_scope = selection_scope.allows_piece(catalogs, piece);
                 let is_hovered_conn = hovered_open_conn
                     .as_ref()
-                    .map_or(false, |(pid, ci)| pid == &piece.id && *ci == cidx);
+                    .is_some_and(|(pid, ci)| pid == &piece.id && *ci == cidx);
                 let may_draw_plus = piece_in_scope
                     && editable
                     && conn.connected_to.is_none()
@@ -512,7 +534,7 @@ pub fn draw_canvas_2d(
                         conn.x + 28.0 * rad.cos(),
                         conn.y + 28.0 * rad.sin(),
                     );
-                    let badge_hov = hover_pos.map_or(false, |hp| hp.distance(plus_sp) <= 13.0);
+                    let badge_hov = hover_pos.is_some_and(|hp| hp.distance(plus_sp) <= 13.0);
                     plus_buttons.push((piece.id.clone(), cidx, plus_sp, badge_hov));
                     if rect.expand(24.0).contains(plus_sp) {
                         let dir_scr = plus_sp - sp;
@@ -818,6 +840,18 @@ pub fn draw_canvas_2d(
                     (TrackAccessoryButtonKind::Uncoupler, false, false) => {
                         "Uncoupler track — Click: Uncouple · Shift+Click: Auto mode"
                     }
+                    (TrackAccessoryButtonKind::Signal, true, true) => {
+                        "Signal (Fahrt / Langsamfahrt) — Klicken zum Umschalten (Hp1 / Hp2 / Hp0)"
+                    }
+                    (TrackAccessoryButtonKind::Signal, true, false) => {
+                        "Signal (Proceed / Caution) — Click to cycle (Hp1 / Hp2 / Hp0)"
+                    }
+                    (TrackAccessoryButtonKind::Signal, false, true) => {
+                        "Signal (Halt Hp0) — Klicken fuer Fahrt (Hp1)"
+                    }
+                    (TrackAccessoryButtonKind::Signal, false, false) => {
+                        "Signal (Stop Hp0) — Click to clear (Hp1)"
+                    }
                 };
                 let galley = painter.layout_no_wrap(
                     tip_txt.to_string(),
@@ -859,50 +893,62 @@ pub fn draw_canvas_2d(
         }
     }
 
-    let sidebar_drag_active = dragging_catalog.is_some() || dragging_model_template.is_some();
-    interaction::handle_canvas_interaction(
+    let calibration_consumed = bg_image::handle_and_draw_calibration_2d(
         ui,
         rect,
         &response,
         &painter,
         hover_pos,
-        layout,
-        cache,
-        catalogs,
         camera,
-        selected,
-        dragging_active,
-        drag_last_world,
-        dragging_flex_handle,
-        marquee_start,
-        measure_points,
-        measure_locked,
-        snapping_enabled,
-        layer_protection,
-        board_edit_enabled,
-        selection_scope,
-        sidebar_drag_active,
-        measure_mode,
-        terrain_brush,
         is_de,
-        next_piece_seq,
-        active_board_id,
-        dragging_board,
-        board_snap_guides,
-        sketcher,
-        dragging_model_rot,
-        dragging_track_rot,
-        ramp_overlay,
-        &active_layer_id,
-        &board_header_rects,
-        &plus_buttons,
-        &accessory_buttons,
-        selected_flex_handles,
-        selected_model_rot_handle,
-        selected_track_rot_handle,
-        rotation_step,
-        &mut interaction,
+        bg_runtime,
     );
+    let sidebar_drag_active = dragging_catalog.is_some() || dragging_model_template.is_some();
+    if !calibration_consumed {
+        interaction::handle_canvas_interaction(
+            ui,
+            rect,
+            &response,
+            &painter,
+            hover_pos,
+            layout,
+            cache,
+            catalogs,
+            camera,
+            selected,
+            dragging_active,
+            drag_last_world,
+            dragging_flex_handle,
+            marquee_start,
+            measure_points,
+            measure_locked,
+            snapping_enabled,
+            layer_protection,
+            board_edit_enabled,
+            selection_scope,
+            sidebar_drag_active,
+            measure_mode,
+            terrain_brush,
+            is_de,
+            next_piece_seq,
+            active_board_id,
+            dragging_board,
+            board_snap_guides,
+            sketcher,
+            dragging_model_rot,
+            dragging_track_rot,
+            ramp_overlay,
+            &active_layer_id,
+            &board_header_rects,
+            &plus_buttons,
+            &accessory_buttons,
+            selected_flex_handles,
+            selected_model_rot_handle,
+            selected_track_rot_handle,
+            rotation_step,
+            &mut interaction,
+        );
+    }
 
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("railbench_is_de"), is_de));
     overlays_and_menu::draw_overlays_and_context_menu(

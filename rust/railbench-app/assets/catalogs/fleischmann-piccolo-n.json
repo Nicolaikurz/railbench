@@ -346,7 +346,7 @@
     {
       "id": "9168",
       "name": "Bogenweiche links R1/R2",
-      "nameEn": "Curveweiche left R1/R2",
+      "nameEn": "Curved Turnout left R1/R2",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Stamm R1 = 192 mm / 45°, Abzweig R2 = 225,6 mm / 37,5°",
@@ -360,7 +360,7 @@
     {
       "id": "9169",
       "name": "Bogenweiche rechts R1/R2",
-      "nameEn": "Curveweiche right R1/R2",
+      "nameEn": "Curved Turnout right R1/R2",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Stamm R1 = 192 mm / 45°, Abzweig R2 = 225,6 mm / 37,5°",

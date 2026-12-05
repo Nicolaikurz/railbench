@@ -134,6 +134,34 @@ fn contains_ascii_ignore_case(haystack: &str, needle: &str) -> bool {
     hb.windows(nb.len()).any(|w| w.eq_ignore_ascii_case(nb))
 }
 
+pub fn is_road_t_junction(entry: &CatalogEntry) -> bool {
+    if entry.is_road != Some(true) {
+        return false;
+    }
+    entry.branch_angle.is_some_and(|a| (a.abs() - 90.0).abs() <= 5.0)
+        || contains_ascii_ignore_case(&entry.id, "-TJ-")
+}
+
+pub fn is_road_turnaround(entry: &CatalogEntry) -> bool {
+    if entry.is_road != Some(true) {
+        return false;
+    }
+    contains_ascii_ignore_case(&entry.id, "-LOOP")
+        || entry.local_connectors.as_ref().is_some_and(|cs| cs.len() == 1)
+}
+
+pub fn is_road_bus_stop(entry: &CatalogEntry) -> bool {
+    entry.is_road == Some(true) && contains_ascii_ignore_case(&entry.id, "-BUS")
+}
+
+pub fn is_road_level_crossing(entry: &CatalogEntry) -> bool {
+    entry.is_road == Some(true) && contains_ascii_ignore_case(&entry.id, "-CROSS")
+}
+
+pub fn is_road_roundabout(entry: &CatalogEntry) -> bool {
+    entry.is_road == Some(true) && contains_ascii_ignore_case(&entry.id, "-RND")
+}
+
 pub fn is_buffer_stop_entry(entry: &CatalogEntry) -> bool {
     if entry.is_road == Some(true) {
         return false;
@@ -141,7 +169,7 @@ pub fn is_buffer_stop_entry(entry: &CatalogEntry) -> bool {
     if matches!(entry.kind.as_str(), "buffer" | "buffer-stop" | "accessory") {
         return true;
     }
-    if entry.local_connectors.as_ref().map_or(false, |lc| lc.len() == 1) {
+    if entry.local_connectors.as_ref().is_some_and(|lc| lc.len() == 1) {
         return true;
     }
     let contains_kw = |s: &str| -> bool {
@@ -150,7 +178,7 @@ pub fn is_buffer_stop_entry(entry: &CatalogEntry) -> bool {
             || contains_ascii_ignore_case(s, "buffer-stop")
     };
     contains_kw(&entry.name)
-        || entry.name_en.as_deref().map_or(false, contains_kw)
+        || entry.name_en.as_deref().is_some_and(contains_kw)
         || contains_kw(&entry.description)
 }
 
@@ -159,7 +187,7 @@ pub fn is_illuminated_buffer_entry(entry: &CatalogEntry) -> bool {
         contains_ascii_ignore_case(s, "beleuchtet") || contains_ascii_ignore_case(s, "illuminat")
     };
     contains_lit(&entry.name)
-        || entry.name_en.as_deref().map_or(false, contains_lit)
+        || entry.name_en.as_deref().is_some_and(contains_lit)
         || contains_lit(&entry.description)
 }
 
@@ -385,6 +413,7 @@ pub fn create_piece(id: String, entry: &CatalogEntry, tr: Transform, layer_id: O
         signal_direction: None,
         has_bridge: None,
         has_tunnel: None,
+        has_sidewalk: None,
         custom_name: None,
         custom_length: None,
         custom_radius: None,
@@ -609,146 +638,6 @@ pub fn compare_catalog_entries_by_number(a: &CatalogEntry, b: &CatalogEntry) -> 
 }
 
 
-/// Translates a catalog category name while preserving custom user categories.
-pub fn translate_catalog_category(category: &str, is_de: bool) -> String {
-    let trimmed = category.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "geraden" => {
-            if is_de { "Geraden" } else { "Straights" }.into()
-        }
-        "bögen" | "boegen" | "bogen" | "kurven" => {
-            if is_de { "Bögen" } else { "Curves" }.into()
-        }
-        "weichen" => {
-            if is_de { "Weichen" } else { "Turnouts" }.into()
-        }
-        "kreuzungen" => {
-            if is_de { "Kreuzungen" } else { "Crossings" }.into()
-        }
-        "anschluss" => {
-            if is_de { "Anschluss" } else { "Power & Feeders" }.into()
-        }
-        "funktionsgleise" => {
-            if is_de { "Funktionsgleise" } else { "Functional Tracks" }.into()
-        }
-        "zubehör" | "zubehoer" => {
-            if is_de { "Zubehör" } else { "Accessories" }.into()
-        }
-        _ => trimmed.to_string(),
-    }
-}
-
-fn translate_catalog_title_str(raw: &str, is_de: bool) -> String {
-    let mut s = raw.trim().to_string();
-    if s.contains("Straßensystem / Streets") {
-        if is_de {
-            s = s.replace("Straßensystem / Streets", "Straßensystem");
-        } else {
-            s = s.replace("Straßensystem / Streets", "Streets").replace("1:22,5", "1:22.5");
-        }
-    } else if s.contains("Straßen / Roads") {
-        s = s.replace("Straßen / Roads", if is_de { "Straßen" } else { "Roads" });
-    }
-    if !is_de {
-        for (src, dst) in [
-            ("Gleissystem", "Track System"),
-            ("TT-Bettungsgleis", "TT Roadbed Track"),
-            ("Bettungsgleis", "Roadbed Track"),
-            ("Modellgleis", "Model Track"),
-            ("Messinggleis", "Brass Track"),
-            ("Elite-Gleis", "Elite Track"),
-            ("C-Gleis", "C-Track"),
-            ("K-Gleis", "K-Track"),
-            ("M-Gleis", "M-Track"),
-            ("A-Gleis", "A-Track"),
-            ("Kühn-Gleis", "Kühn Track"),
-            ("Spur ", "Scale "),
-        ] {
-            if s.contains(src) {
-                s = s.replace(src, dst);
-            }
-        }
-    }
-    s
-}
-
-/// Returns the localized display name for a track or road catalog while keeping user-defined names intact.
-pub fn localized_catalog_name(cat: &Catalog, is_de: bool) -> String {
-    translate_catalog_title_str(&cat.name, is_de)
-}
-
-/// Returns the localized system name for a track or road catalog, falling back to `localized_catalog_name`.
-pub fn localized_catalog_system(cat: &Catalog, is_de: bool) -> String {
-    if let Some(sys) = cat.system.as_deref().filter(|s| !s.trim().is_empty()) {
-        translate_catalog_title_str(sys, is_de)
-    } else {
-        localized_catalog_name(cat, is_de)
-    }
-}
-
-/// Returns the localized name for a catalog entry.
-pub fn localized_entry_name<'a>(entry: &'a CatalogEntry, is_de: bool) -> &'a str {
-    if is_de {
-        entry.name.as_str()
-    } else {
-        entry
-            .name_en
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(&entry.name)
-    }
-}
-
-/// Returns the localized description for a catalog entry.
-pub fn localized_entry_description<'a>(entry: &'a CatalogEntry, is_de: bool) -> &'a str {
-    if is_de {
-        entry.description.as_str()
-    } else {
-        entry
-            .description_en
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(&entry.description)
-    }
-}
-
-/// Returns a human-readable localized label for a track `kind`.
-pub fn localized_track_kind(kind: &str, is_de: bool) -> &'static str {
-    match kind.trim().to_ascii_lowercase().as_str() {
-        "straight" => if is_de { "Gerade" } else { "Straight" },
-        "curve" => if is_de { "Bogen" } else { "Curve" },
-        "flex" => if is_de { "Flexgleis" } else { "Flex Track" },
-        "turnout-left" => if is_de { "Weiche links" } else { "Left Turnout" },
-        "turnout-right" => if is_de { "Weiche rechts" } else { "Right Turnout" },
-        "curved-turnout-left" => if is_de { "Bogenweiche links" } else { "Curved Left Turnout" },
-        "curved-turnout-right" => if is_de { "Bogenweiche rechts" } else { "Curved Right Turnout" },
-        "three-way" => if is_de { "Dreiwegweiche" } else { "Three-Way Turnout" },
-        "double-slip" => if is_de { "Doppelkreuzungsweiche (DKW)" } else { "Double Slip Switch (DKW)" },
-        "crossing" => if is_de { "Kreuzung" } else { "Crossing" },
-        "buffer" | "buffer-stop" => if is_de { "Prellbock" } else { "Buffer Stop" },
-        "feeder" => if is_de { "Anschlussgleis" } else { "Feeder Track" },
-        "uncoupler" => if is_de { "Entkupplungsgleis" } else { "Uncoupler Track" },
-        "isolating" | "isolator" => if is_de { "Trenngleis" } else { "Isolating Track" },
-        "turntable" => if is_de { "Drehscheibe" } else { "Turntable" },
-        "transfer-table" => if is_de { "Schiebebühne" } else { "Transfer Table" },
-        "accessory" => if is_de { "Zubehör" } else { "Accessory" },
-        _ => "-",
-    }
-}
-
-/// Returns a localized display label for a 3D model category while preserving custom category strings.
-pub fn localized_model_category(category: &str, is_de: bool) -> String {
-    let trimmed = category.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "buildings" => if is_de { "Gebäude" } else { "Buildings" }.into(),
-        "railway" => if is_de { "Bahn" } else { "Railway" }.into(),
-        "nature" => if is_de { "Natur" } else { "Nature" }.into(),
-        "custom" => if is_de { "Eigene" } else { "Custom" }.into(),
-        "terrain" => if is_de { "Gelände" } else { "Terrain" }.into(),
-        _ => trimmed.to_string(),
-    }
-}
-
 /// Disconnects any `connected_to` links between tracks and roads so they never snap/join together.
 pub fn disconnect_cross_type_connections(layout: &mut railbench_core::types::Layout, catalogs: &[Catalog]) {
     let road_flags: std::collections::HashMap<String, bool> = layout
@@ -769,278 +658,12 @@ pub fn disconnect_cross_type_connections(layout: &mut railbench_core::types::Lay
     }
 }
 
+
+mod localization;
+pub use localization::*;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_embedded_catalogs_parse() {
-        let cats = builtin_catalogs();
-        assert_eq!(cats.len(), TRACK_CATALOG_JSONS.len() + ROAD_CATALOG_JSONS.len());
-        assert!(cats.iter().all(|c| !c.entries.is_empty()));
-    }
-
-    #[test]
-    fn indexed_catalog_lookup_matches_linear_scan() {
-        let cats = builtin_catalogs();
-        for cat in &cats {
-            for entry in &cat.entries {
-                let linear = cats.iter().find_map(|c| c.entries.iter().find(|e| e.id == entry.id));
-                let indexed = find_entry(&cats, &entry.id);
-                assert_eq!(
-                    indexed.map(|e| (&e.id, &e.kind)),
-                    linear.map(|e| (&e.id, &e.kind)),
-                    "mismatch for catalog_id {}",
-                    entry.id
-                );
-            }
-        }
-        assert!(find_entry(&cats, "__missing_id__").is_none());
-        // Subset slice fallback
-        let single = &cats[0..1];
-        let first_id = &cats[0].entries[0].id;
-        assert_eq!(find_entry(single, first_id).map(|e| e.id.as_str()), Some(first_id.as_str()));
-        // Three-rail detection: Maerklin C H0 (24188) vs Piko A H0 (55200)
-        assert!(has_three_rail_catalog(&cats, "24188"));
-        assert!(!has_three_rail_catalog(&cats, "55200"));
-        assert!(!has_three_rail_catalog(&cats, "__missing__"));
-        // Case-insensitive flex id fallback without allocation
-        assert!(is_flex_id(&cats, "CUSTOM-FLEX-01"));
-        assert!(!is_flex_id(&cats, "abc"));
-    }
-
-    #[test]
-    fn flex_snap_endpoint_aligns_tangent_bends_and_shortens() {
-        let cats = builtin_catalogs();
-        let entry = find_entry(&cats, "24900")
-            .or_else(|| cats.iter().flat_map(|c| c.entries.iter()).find(|e| e.kind == "flex"))
-            .expect("flex entry");
-        let mut piece = create_piece(
-            "flex-1".into(),
-            entry,
-            Transform { x: 0.0, y: 0.0, rotation: 0.0 },
-            Some("layer-1".into()),
-        );
-        let orig_len = entry.length.unwrap_or(900.0);
-
-        // Snap connector 1 to a track 450 mm ahead, 80 mm lateral offset, facing 150° (so flex exits at 330° / -30°)
-        let ok = snap_flex_endpoint(&mut piece, &cats, 1, Vec2 { x: 450.0, y: 80.0 }, 150.0);
-        assert!(ok, "flex endpoint should snap within range");
-        assert!((piece.connectors[0].x - 0.0).abs() < 1e-6);
-        assert!((piece.connectors[0].y - 0.0).abs() < 1e-6);
-        assert!((piece.connectors[1].x - 450.0).abs() < 1e-6);
-        assert!((piece.connectors[1].y - 80.0).abs() < 1e-6);
-        // Exact 180° opposite of target connector angle (150° + 180° = 330°)
-        assert!((piece.connectors[1].angle - 330.0).abs() < 1e-6);
-        // Auto-shortened from ~900 mm down to curved arc length (~460-490 mm)
-        let new_len = piece.custom_length.expect("custom_length set");
-        assert!(new_len < orig_len && new_len > 450.0 && new_len < 520.0, "unexpected len {new_len}");
-        assert!(piece.custom_offsets.is_none());
-
-        // Now snap connector 0 while keeping connector 1 locked
-        let ok0 = snap_flex_endpoint(&mut piece, &cats, 0, Vec2 { x: 50.0, y: -20.0 }, 10.0);
-        assert!(ok0, "connector 0 should also snap while connector 1 stays anchored");
-        assert!((piece.connectors[1].x - 450.0).abs() < 1e-6);
-        assert!((piece.connectors[1].y - 80.0).abs() < 1e-6);
-        assert!((piece.connectors[0].x - 50.0).abs() < 1e-6);
-        assert!((piece.connectors[0].y - (-20.0)).abs() < 1e-6);
-        assert!((piece.connectors[0].angle - 190.0).abs() < 1e-6);
-
-        // Should expose all 5 handles (3 interior + c[1] + c[0])
-        let handles = flex_bend_handles_world(&piece).expect("5 flex handles");
-        assert!((handles[3].x - piece.connectors[1].x).abs() < 1e-6);
-        assert!((handles[4].x - piece.connectors[0].x).abs() < 1e-6);
-
-        // Over-length target beyond max flex length should be rejected
-        assert!(!snap_flex_endpoint(&mut piece, &cats, 1, Vec2 { x: 5000.0, y: 0.0 }, 180.0));
-    }
-
-    #[test]
-    fn flex_endpoint_drag_both_ends_and_spline_preserves_locked_angles() {
-        let cats = builtin_catalogs();
-        let entry = cats
-            .iter()
-            .flat_map(|c| c.entries.iter())
-            .find(|e| e.kind == "flex")
-            .expect("flex entry");
-        let mut piece = create_piece(
-            "flex-2".into(),
-            entry,
-            Transform { x: 0.0, y: 0.0, rotation: 0.0 },
-            Some("layer-1".into()),
-        );
-
-        // Free-drag c[1] to shorten to ~300 mm and bend
-        apply_flex_endpoint_drag(&mut piece, &cats, 1, Vec2 { x: 280.0, y: 60.0 });
-        let len1 = piece.custom_length.unwrap();
-        assert!(len1 > 270.0 && len1 < 330.0, "expected shortened len, got {len1}");
-        assert!((piece.connectors[0].x - 0.0).abs() < 1e-6);
-
-        // Mark c[0] as connected and drag an interior bend handle -> c[0].angle must stay locked!
-        let locked_a0 = piece.connectors[0].angle;
-        piece.connectors[0].connected_to = Some(railbench_core::types::ConnectorRef {
-            piece_id: "track-a".into(),
-            connector_index: 1,
-        });
-        apply_flex_spline_offset(&mut piece, &cats, 1, Vec2 { x: 140.0, y: -40.0 });
-        assert!((piece.connectors[0].angle - locked_a0).abs() < 1e-6);
-        assert!(piece.custom_length.unwrap() > 250.0);
-    }
-
-    #[test]
-    fn flex_bend_cut_flip_reset_and_ramp_info() {
-        let cats = builtin_catalogs();
-        let entry = find_entry(&cats, "24094").expect("24094 flex");
-        let mut flex = create_piece(
-            "flx-a".into(),
-            entry,
-            Transform { x: 0.0, y: 0.0, rotation: 0.0 },
-            None,
-        );
-        flex.elevation = Some(railbench_core::types::Elevation { start: 0.0, end: 18.0 });
-        bend_flex_track(&mut flex, &cats, 600.0, Some(30.0));
-        assert_eq!(flex.custom_radius, Some(600.0));
-        let ri = get_flex_track_ramp_info(&flex, &cats);
-        assert!(ri.is_ramp);
-        assert!((ri.rise_mm - 18.0).abs() < 1e-6);
-
-        let (first, second) = cut_flex_track(&flex, &cats, "flx-b".into()).expect("cut halves");
-        assert_eq!(first.id, "flx-a");
-        assert_eq!(second.id, "flx-b");
-        assert!((first.elevation.unwrap().end - 9.0).abs() < 0.1);
-        assert!((second.elevation.unwrap().start - 9.0).abs() < 0.1);
-
-        let orig_end = (flex.connectors[1].x, flex.connectors[1].y);
-        flip_flex_track_piece(&mut flex, &cats);
-        assert!((flex.transform.x - orig_end.0).abs() < 0.2);
-        assert!((flex.elevation.unwrap().start - 18.0).abs() < 0.1);
-
-        reset_flex_track_to_original(&mut flex, &cats);
-        assert!(flex.custom_radius.is_none());
-        assert!(flex.custom_angle.is_none());
-    }
-
-    #[test]
-    fn all_builtin_catalog_entries_have_clean_english_translations() {
-        let cats = builtin_catalogs();
-        assert!(!cats.is_empty());
-
-        let forbidden_words = [
-            "Gleis",
-            "Weiche",
-            "Bogen",
-            "Kreuzung",
-            "Prellbock",
-            "Anschluss",
-            "Gerade",
-            "Straße",
-            "Strasse",
-            "Schwellen",
-            "Bettung",
-            "Spur ",
-        ];
-        let forbidden_cats = [
-            "Geraden",
-            "Bögen",
-            "Weichen",
-            "Kreuzungen",
-            "Anschluss",
-            "Funktionsgleise",
-            "Zubehör",
-        ];
-
-        let mut total_entries = 0usize;
-        for cat in &cats {
-            let cat_name_en = localized_catalog_name(cat, false);
-            let cat_sys_en = localized_catalog_system(cat, false);
-            for pat in [
-                "Straßensystem",
-                "Gleissystem",
-                "Spur ",
-                "Messinggleis",
-                "Bettungsgleis",
-                "Modellgleis",
-                "-Gleis",
-            ] {
-                assert!(
-                    !cat_name_en.contains(pat),
-                    "catalog {} name_en still has {pat}: {cat_name_en}",
-                    cat.id
-                );
-                assert!(
-                    !cat_sys_en.contains(pat),
-                    "catalog {} sys_en still has {pat}: {cat_sys_en}",
-                    cat.id
-                );
-            }
-
-            for entry in &cat.entries {
-                total_entries += 1;
-                let ne = entry
-                    .name_en
-                    .as_deref()
-                    .unwrap_or_else(|| panic!("missing name_en for {}/{}", cat.id, entry.id));
-                assert!(
-                    !ne.trim().is_empty(),
-                    "empty name_en for {}/{}",
-                    cat.id,
-                    entry.id
-                );
-                let de = entry
-                    .description_en
-                    .as_deref()
-                    .unwrap_or_else(|| panic!("missing description_en for {}/{}", cat.id, entry.id));
-                assert!(
-                    !de.trim().is_empty(),
-                    "empty description_en for {}/{}",
-                    cat.id,
-                    entry.id
-                );
-
-                for (field, val) in [("name_en", ne), ("description_en", de)] {
-                    assert!(
-                        !val.chars().any(|c| "äöüÄÖÜß".contains(c)),
-                        "German umlaut/eszett in {field} for {}/{}: {val}",
-                        cat.id,
-                        entry.id
-                    );
-                    for fw in forbidden_words {
-                        assert!(
-                            !val.contains(fw),
-                            "German word {fw} in {field} for {}/{}: {val}",
-                            cat.id,
-                            entry.id
-                        );
-                    }
-                }
-
-                let tr_cat = translate_catalog_category(&entry.category, false);
-                for fc in forbidden_cats {
-                    assert_ne!(
-                        tr_cat, fc,
-                        "untranslated category for {}/{}: {tr_cat}",
-                        cat.id, entry.id
-                    );
-                }
-            }
-        }
-        assert!(total_entries >= 800, "unexpected catalog count {total_entries}");
-    }
-
-    #[test]
-    fn all_builtin_models_and_key_actions_have_english_labels() {
-        for m in crate::model_tools::BUILTIN_MODELS {
-            assert!(!m.name_en.trim().is_empty(), "empty name_en for model {}", m.id);
-            assert!(!m.desc_en.trim().is_empty(), "empty desc_en for model {}", m.id);
-            let cat_en = localized_model_category(m.category, false);
-            assert!(!cat_en.trim().is_empty());
-        }
-        for k in crate::settings::KEY_ACTION_DEFS {
-            assert!(!k.label_en.trim().is_empty(), "empty label_en for key {}", k.id);
-            assert!(!k.desc_en.trim().is_empty(), "empty desc_en for key {}", k.id);
-        }
-    }
-}
+mod tests;
 
 mod flex;
 pub use flex::*;

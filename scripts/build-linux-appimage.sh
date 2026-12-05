@@ -203,12 +203,13 @@ Icon=railbench
 Type=Application
 Terminal=false
 Categories=Graphics;2DGraphics;Engineering;
-StartupWMClass=railbench-app
+StartupWMClass=io.github.Nicolaikurz.railbench
 EOF
     cp "$APPDIR/railbench.desktop" "$APPDIR/usr/share/applications/railbench.desktop"
 
     if [ -f "$PROJECT_ROOT/build/icon.png" ]; then
         cp "$PROJECT_ROOT/build/icon.png" "$APPDIR/railbench.png"
+        ln -sf railbench.png "$APPDIR/.DirIcon"
         cp "$PROJECT_ROOT/build/icon.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/railbench.png"
     fi
 

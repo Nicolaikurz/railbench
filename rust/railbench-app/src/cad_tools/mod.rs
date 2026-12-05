@@ -215,10 +215,10 @@ pub fn close_gap_between_selected(
             if !(18.0..=950.0).contains(&dist) {
                 continue;
             }
-            if (a.4 - b.4).abs() > 80.0 {
+            if (a.4 - b.4).abs() > 250.0 {
                 continue;
             }
-            if best_pair.map_or(true, |(bd, _, _)| dist < bd) {
+            if best_pair.is_none_or(|(bd, _, _)| dist < bd) {
                 best_pair = Some((dist, i, j));
             }
         }
@@ -258,7 +258,7 @@ pub fn close_gap_between_selected(
     let desired_end_ang = norm_angle_deg(ang_b + 180.0);
 
     // Tier 1: Exact 1-piece match from catalog
-    let mut best_1: Option<(f64, &CatalogEntry, Transform)> = None;
+    let mut best_1: Option<(f64, &CatalogEntry, Transform, usize)> = None;
     for &e in &candidates {
         for start_ci in [0usize, 1usize] {
             let end_ci = 1 - start_ci;
@@ -268,8 +268,8 @@ pub fn close_gap_between_selected(
                     let ang_err = signed_angle_diff(eang, desired_end_ang).abs();
                     if pos_err <= 3.2 && ang_err <= 4.5 {
                         let score = pos_err + ang_err * 0.6;
-                        if best_1.map_or(true, |(bs, _, _)| score < bs) {
-                            best_1 = Some((score, e, tr));
+                        if best_1.is_none_or(|(bs, _, _, _)| score < bs) {
+                            best_1 = Some((score, e, tr, start_ci));
                         }
                     }
                 }
@@ -277,29 +277,25 @@ pub fn close_gap_between_selected(
         }
     }
 
-    if let Some((_, entry, tr)) = best_1 {
+    if let Some((_, entry, tr, start_ci)) = best_1 {
         let id = format!("piece-{}", *next_seq);
         *next_seq += 1;
-        let mut piece = create_piece(id.clone(), entry, tr, target_layer_id);
-        let rel_a = elev_a - target_lh;
-        let rel_b = elev_b - target_lh;
-        if rel_a.abs() > 0.2 || rel_b.abs() > 0.2 {
-            piece.elevation = Some(Elevation {
-                start: rel_a,
-                end: rel_b,
-            });
-        }
+        let piece = create_piece(id.clone(), entry, tr, target_layer_id);
         layout.pieces.push(piece);
-        update_layout_connections(layout, 4.0, 35.0, 1.0);
-        disconnect_cross_type_connections(layout, catalogs);
-        return Ok((
-            vec![id],
+        let chain = vec![(id, start_ci == 1)];
+        return Ok(finalize_gap_bridge(
+            layout,
+            catalogs,
+            &chain,
+            elev_a,
+            elev_b,
+            target_lh,
             format!("Gap closed with 1x {} ({:.1} mm)", entry.id, gap_dist),
         ));
     }
 
     // Tier 2: Exact 2-piece match from catalog (straight+curve, curve+curve, or 2 straights)
-    let mut best_2: Option<(f64, &CatalogEntry, Transform, &CatalogEntry, Transform)> = None;
+    let mut best_2: Option<(f64, &CatalogEntry, Transform, usize, &CatalogEntry, Transform, usize)> = None;
     for &e1 in &candidates {
         for c1_start in [0usize, 1usize] {
             let c1_end = 1 - c1_start;
@@ -320,8 +316,8 @@ pub fn close_gap_between_selected(
                         let ang_err = signed_angle_diff(eang, desired_end_ang).abs();
                         if pos_err <= 3.5 && ang_err <= 5.5 {
                             let score = pos_err + ang_err * 0.6;
-                            if best_2.map_or(true, |(bs, _, _, _, _)| score < bs) {
-                                best_2 = Some((score, e1, tr1, e2, tr2));
+                            if best_2.is_none_or(|(bs, _, _, _, _, _, _)| score < bs) {
+                                best_2 = Some((score, e1, tr1, c1_start, e2, tr2, c2_start));
                             }
                         }
                     }
@@ -330,32 +326,23 @@ pub fn close_gap_between_selected(
         }
     }
 
-    if let Some((_, e1, tr1, e2, tr2)) = best_2 {
+    if let Some((_, e1, tr1, c1_start, e2, tr2, c2_start)) = best_2 {
         let id1 = format!("piece-{}", *next_seq);
         *next_seq += 1;
         let id2 = format!("piece-{}", *next_seq);
         *next_seq += 1;
-        let mut p1 = create_piece(id1.clone(), e1, tr1, target_layer_id.clone());
-        let mut p2 = create_piece(id2.clone(), e2, tr2, target_layer_id);
-        let rel_a = elev_a - target_lh;
-        let rel_b = elev_b - target_lh;
-        let rel_m = (rel_a + rel_b) * 0.5;
-        if rel_a.abs() > 0.2 || rel_b.abs() > 0.2 {
-            p1.elevation = Some(Elevation {
-                start: rel_a,
-                end: rel_m,
-            });
-            p2.elevation = Some(Elevation {
-                start: rel_m,
-                end: rel_b,
-            });
-        }
+        let p1 = create_piece(id1.clone(), e1, tr1, target_layer_id.clone());
+        let p2 = create_piece(id2.clone(), e2, tr2, target_layer_id);
         layout.pieces.push(p1);
         layout.pieces.push(p2);
-        update_layout_connections(layout, 4.0, 35.0, 1.0);
-        disconnect_cross_type_connections(layout, catalogs);
-        return Ok((
-            vec![id1, id2],
+        let chain = vec![(id1, c1_start == 1), (id2, c2_start == 1)];
+        return Ok(finalize_gap_bridge(
+            layout,
+            catalogs,
+            &chain,
+            elev_a,
+            elev_b,
+            target_lh,
             format!("Gap closed with {} + {}", e1.id, e2.id),
         ));
     }
@@ -388,25 +375,76 @@ pub fn close_gap_between_selected(
             gap_dist
         ));
     }
-    let rel_a = elev_a - target_lh;
-    let rel_b = elev_b - target_lh;
-    if rel_a.abs() > 0.2 || rel_b.abs() > 0.2 {
-        flex_piece.elevation = Some(Elevation {
-            start: rel_a,
-            end: rel_b,
-        });
-    }
     let len_str = flex_piece
         .custom_length
         .map(|l| format!("{l:.0} mm"))
         .unwrap_or_else(|| format!("{gap_dist:.0} mm"));
     layout.pieces.push(flex_piece);
-    update_layout_connections(layout, 4.0, 35.0, 1.0);
-    disconnect_cross_type_connections(layout, catalogs);
-    Ok((
-        vec![id],
+    let chain = vec![(id, false)];
+    Ok(finalize_gap_bridge(
+        layout,
+        catalogs,
+        &chain,
+        elev_a,
+        elev_b,
+        target_lh,
         format!("Gap bridged with Flex Track {} ({len_str})", flex_e.id),
     ))
+}
+
+fn finalize_gap_bridge(
+    layout: &mut Layout,
+    catalogs: &[Catalog],
+    chain: &[(String, bool)],
+    elev_a: f64,
+    elev_b: f64,
+    target_lh: f64,
+    base_msg: String,
+) -> (Vec<String>, String) {
+    let ids: Vec<String> = chain.iter().map(|(id, _)| id.clone()).collect();
+    if (elev_a - elev_b).abs() > 0.2 {
+        match crate::ramp_tools::apply_auto_ramp_for_chain(
+            layout,
+            catalogs,
+            chain,
+            elev_a,
+            elev_b,
+            crate::ramp_tools::RampProfile::Linear,
+        ) {
+            Ok(summary) => {
+                let steep = if summary.effective_max_pct > 4.0 {
+                    " (steep!)"
+                } else {
+                    ""
+                };
+                let msg = format!(
+                    "{base_msg} — Auto-Ramp Δ{:+.1} mm ({:.1}%){steep}",
+                    summary.total_rise_mm, summary.max_gradient_pct
+                );
+                return (ids, msg);
+            }
+            Err(_) => {
+                update_layout_connections(layout, 4.0, 35.0, 1.0);
+                disconnect_cross_type_connections(layout, catalogs);
+                return (ids, base_msg);
+            }
+        }
+    }
+
+    let rel_a = elev_a - target_lh;
+    if rel_a.abs() > 0.2 {
+        for (pid, _) in chain {
+            if let Some(pc) = layout.pieces.iter_mut().find(|p| &p.id == pid) {
+                pc.elevation = Some(Elevation {
+                    start: rel_a,
+                    end: rel_a,
+                });
+            }
+        }
+    }
+    update_layout_connections(layout, 4.0, 35.0, 1.0);
+    disconnect_cross_type_connections(layout, catalogs);
+    (ids, base_msg)
 }
 
 pub(super) trait SubExt {
@@ -634,6 +672,76 @@ mod tests {
         assert_eq!(added.len(), 1);
         let bridge = layout.pieces.iter().find(|p| p.id == added[0]).unwrap();
         assert!(bridge.connectors.iter().all(|c| c.connected_to.is_some()));
+    }
+
+    #[test]
+    fn gap_closer_applies_auto_ramp_when_heights_differ() {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        // Add a second layer at +90 mm (> old 80 mm cap) to test cross-layer auto-ramp gap closing
+        layout.layers = Some(vec![
+            railbench_core::types::Layer {
+                id: "layer-1".into(),
+                name: "Ground".into(),
+                height_mm: Some(0.0),
+                visible: true,
+                locked: false,
+                color: None,
+                wood_plate_mode: None,
+                wood_plate_thickness_mm: None,
+                wood_plate_style: None,
+                plates: None,
+                terrain_field: None,
+            },
+            railbench_core::types::Layer {
+                id: "layer-2".into(),
+                name: "Upper".into(),
+                height_mm: Some(90.0),
+                visible: true,
+                locked: false,
+                color: None,
+                wood_plate_mode: None,
+                wood_plate_thickness_mm: None,
+                wood_plate_style: None,
+                plates: None,
+                terrain_field: None,
+            },
+        ]);
+        // Leave exact 24188 (188.3) + 24077 (77.5) = 265.8 mm gap between p0 (0 mm) and p1 (90 mm)
+        let p0 = create_piece(
+            "p0".into(),
+            e24188,
+            Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+            Some("layer-1".into()),
+        );
+        let p1 = create_piece(
+            "p1".into(),
+            e24188,
+            Transform { x: 188.3 + 265.8, y: 0.0, rotation: 0.0 },
+            Some("layer-2".into()),
+        );
+        layout.pieces = vec![p0, p1];
+        let sel = HashSet::from(["p0".into(), "p1".into()]);
+        let mut seq = 10u64;
+
+        let (added, msg) = close_gap_between_selected(&mut layout, &catalogs, &sel, &mut seq, 0).unwrap();
+        assert_eq!(added.len(), 2, "expected 2-piece unequal gap bridge, got {added:?}");
+        assert!(msg.contains("Auto-Ramp"), "expected Auto-Ramp summary in message, got: {msg}");
+
+        let b1 = layout.pieces.iter().find(|p| p.id == added[0]).unwrap();
+        let b2 = layout.pieces.iter().find(|p| p.id == added[1]).unwrap();
+        // Both bridge pieces must be fully connected at both ends in 3D
+        assert!(b1.connectors.iter().all(|c| c.connected_to.is_some()), "b1 unconnected: {:?}", b1.connectors);
+        assert!(b2.connectors.iter().all(|c| c.connected_to.is_some()), "b2 unconnected: {:?}", b2.connectors);
+
+        // Elevations must be distributed proportionally to piece lengths (not naive 50/50 split)
+        let e1 = b1.elevation.as_ref().expect("b1 has ramp elevation");
+        let e2 = b2.elevation.as_ref().expect("b2 has ramp elevation");
+        let mid_h = if (e1.start - 0.0).abs() < 0.1 { e1.end } else { e1.start };
+        assert!((mid_h - 45.0).abs() > 10.0, "expected length-weighted mid height (not 50/50 45mm), got {mid_h}");
+        let end_h = if (e2.start - mid_h).abs() < 0.1 { e2.end } else { e2.start };
+        assert!((end_h - 90.0).abs() < 0.1, "expected end height 90.0 mm, got {end_h}");
     }
 
     #[test]

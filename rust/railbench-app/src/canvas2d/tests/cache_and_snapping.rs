@@ -516,3 +516,93 @@ fn feathered_mitered_ribbon_emits_transparent_aa_fringes() {
     }
 }
 
+#[test]
+fn lokhall_top_view_2d_mesh_renders_see_through_roof() {
+    let mk = |bid: &str, w: f64, d: f64, h: f64| Model3D {
+        id: format!("m-{bid}"),
+        name: bid.into(),
+        category: "railway".into(),
+        transform: Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        elevation: None,
+        scale: Some(1.0),
+        layer_id: None,
+        width: w,
+        depth: d,
+        height: h,
+        model_type: "builtin".into(),
+        builtin_id: Some(bid.into()),
+        mountain_style: None,
+        mountain_path: None,
+        ground_terrain_type: None,
+        file_data: None,
+        file_name: None,
+    };
+
+    for (bid, w, d, h) in [
+        ("engine-shed", 240.0, 72.0, 105.0),
+        ("turntable-trainhall", 320.0, 310.0, 115.0),
+    ] {
+        let top = crate::canvas2d::build_model_top_view_mesh_2d(&mk(bid, w, d, h));
+        assert!(!top.tris.is_empty(), "{bid} 2D top mesh should not be empty");
+        assert!(
+            top.tris.iter().any(|(_, cols)| cols[0].a() < 128),
+            "{bid} 2D top view should render see-through translucent roof triangles"
+        );
+        assert!(
+            top.tris.iter().any(|(_, cols)| cols[0].a() == 255),
+            "{bid} 2D top view should keep structural walls/rails opaque"
+        );
+    }
+
+    let station_top = crate::canvas2d::build_model_top_view_mesh_2d(&mk("station", 220.0, 90.0, 95.0));
+    assert!(!station_top.tris.is_empty());
+    assert!(
+        station_top.tris.iter().all(|(_, cols)| cols.iter().all(|c| c.a() == 255)),
+        "regular station building 2D top view should remain fully opaque"
+    );
+}
+
+#[test]
+fn road_t_junction_and_round_turnaround_geometry() {
+    let catalogs = builtin_catalogs();
+    let tj = find_entry(&catalogs, "ST-TJ-90").expect("ST-TJ-90 exists");
+    assert!(crate::catalog::is_road_t_junction(tj));
+    let tj_piece = create_piece(
+        "tj1".into(),
+        tj,
+        Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        None,
+    );
+    let branches = piece_branches_world(&tj_piece, Some(tj));
+    assert_eq!(branches.len(), 2);
+    // Main road: straight (0,0) -> (200,0)
+    assert_eq!(branches[0].len(), 2);
+    assert!((branches[0][0].x - 0.0).abs() < 0.01 && (branches[0][1].x - 200.0).abs() < 0.01);
+    // Perpendicular T-stem from center (100,0) -> (100,100)
+    assert_eq!(branches[1].len(), 2);
+    assert!((branches[1][0].x - 100.0).abs() < 0.01 && (branches[1][0].y - 0.0).abs() < 0.01);
+    assert!((branches[1][1].x - 100.0).abs() < 0.01 && (branches[1][1].y - 100.0).abs() < 0.01);
+
+    // Verify all 7 street catalogs have recognized T-junction and round turnaround entries
+    for id in ["ST-TJ-90", "ST-N-TJ-90", "ST-TT-TJ-90", "ST-Z-TJ-90", "ST-0-TJ-90", "ST-1-TJ-90", "ST-G-TJ-90"] {
+        let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
+        assert!(crate::catalog::is_road_t_junction(e), "{id} should be recognized as T-junction");
+    }
+    for id in ["ST-LOOP", "ST-N-LOOP", "ST-TT-LOOP", "ST-Z-LOOP", "ST-0-LOOP", "ST-1-LOOP", "ST-G-LOOP"] {
+        let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
+        assert!(crate::catalog::is_road_turnaround(e), "{id} should be recognized as round turnaround");
+    }
+    for id in ["ST-BUS", "ST-N-BUS", "ST-TT-BUS", "ST-Z-BUS", "ST-0-BUS", "ST-1-BUS", "ST-G-BUS"] {
+        let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
+        assert!(crate::catalog::is_road_bus_stop(e), "{id} should be recognized as bus stop");
+    }
+    for id in ["ST-CROSS", "ST-N-CROSS", "ST-TT-CROSS", "ST-Z-CROSS", "ST-0-CROSS", "ST-1-CROSS", "ST-G-CROSS"] {
+        let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
+        assert!(crate::catalog::is_road_level_crossing(e), "{id} should be recognized as road level crossing");
+    }
+    for id in ["ST-RND", "ST-N-RND", "ST-TT-RND", "ST-Z-RND", "ST-0-RND", "ST-1-RND", "ST-G-RND"] {
+        let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
+        assert!(crate::catalog::is_road_roundabout(e), "{id} should be recognized as roundabout");
+    }
+}
+

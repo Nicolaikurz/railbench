@@ -384,7 +384,7 @@
     {
       "id": "24671",
       "name": "Bogenweiche links R1",
-      "nameEn": "Curveweiche left R1",
+      "nameEn": "Curved Turnout left R1",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innenbogen R1 = 360 mm / 30°, Außenbogen 30° im Parallelkreisabstand 77,5 mm",
@@ -399,7 +399,7 @@
     {
       "id": "24672",
       "name": "Bogenweiche rechts R1",
-      "nameEn": "Curveweiche right R1",
+      "nameEn": "Curved Turnout right R1",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innenbogen R1 = 360 mm / 30°, Außenbogen 30° im Parallelkreisabstand 77,5 mm",
@@ -466,7 +466,7 @@
     {
       "id": "24771",
       "name": "Schlanke Bogenweiche links R3",
-      "nameEn": "Schlanke Curveweiche left R3",
+      "nameEn": "Slender Curved Turnout left R3",
       "kind": "curved-turnout-left",
       "category": "Weichen",
       "description": "Innenbogen R3 = 515 mm / 30°, Außenbogen 30° im Parallelabstand 64,3 mm",
@@ -481,7 +481,7 @@
     {
       "id": "24772",
       "name": "Schlanke Bogenweiche rechts R3",
-      "nameEn": "Schlanke Curveweiche right R3",
+      "nameEn": "Slender Curved Turnout right R3",
       "kind": "curved-turnout-right",
       "category": "Weichen",
       "description": "Innenbogen R3 = 515 mm / 30°, Außenbogen 30° im Parallelabstand 64,3 mm",

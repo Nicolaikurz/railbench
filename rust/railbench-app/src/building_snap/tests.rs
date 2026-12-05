@@ -94,6 +94,8 @@ fn track_piece_snaps_to_engine_shed_door() {
         baseboard: None,
         baseboards: None,
         terrain_field: None,
+        simulation: None,
+        background_image: None,
     };
     assert!(snap_selected_pieces_to_buildings(&mut layout, &catalogs, &selected, 45.0));
     let door_c = &layout.pieces[0].connectors[1];
@@ -186,7 +188,7 @@ fn station_platform_coal_water_and_diesel_snap_parallel_to_track() {
             file_name: None,
         };
         let (snapped_tr, foot) =
-            snap_trackside_model_to_track(&m, &[track.clone()], &[], &catalogs, 65.0)
+            snap_trackside_model_to_track(&m, std::slice::from_ref(&track), &[], &catalogs, 65.0)
                 .unwrap_or_else(|| panic!("{bid} should snap alongside track"));
         assert!(
             (snapped_tr.y - (-exp_y)).abs() < 0.2,
@@ -342,6 +344,8 @@ fn building_and_track_snapping_requires_same_world_height() {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
         let sel: HashSet<String> = ["m1".to_string()].into_iter().collect();
 
@@ -419,6 +423,8 @@ fn building_and_track_snapping_requires_same_world_height() {
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
         let mut doors = Vec::new();
         collect_model_door_positions(&layout, &model, &mut doors);

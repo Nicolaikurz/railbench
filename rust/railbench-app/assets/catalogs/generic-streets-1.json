@@ -338,6 +338,43 @@
       "gauge": 45
     },
     {
+      "id": "ST-1-RND",
+      "name": "Kreisverkehr 700 mm (1)",
+      "nameEn": "Roundabout 700 mm (Scale 1)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 700 mm × 700 mm mit begrünter Mittelinsel (Ø 511 mm, Fahrbahnbreite 160 mm)",
+      "descriptionEn": "4-way roundabout 700 mm × 700 mm with landscaped central island (Ø 511 mm, road width 160 mm)",
+      "length": 700,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 160,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 700,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 350.0,
+          "y": 350.0,
+          "angle": 90
+        },
+        {
+          "x": 350.0,
+          "y": -350.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 45.0
+    },
+    {
       "id": "ST-1-Y-45",
       "name": "Y-Einmündung / Abzweig 45° (1)",
       "nameEn": "Y-Junction 45° (Scale 1)",

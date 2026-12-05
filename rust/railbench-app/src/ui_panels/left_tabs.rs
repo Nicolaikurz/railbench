@@ -134,9 +134,9 @@ pub(crate) fn format_catalog_trigger_title(
 ) -> String {
     if !roads_only && show_favorites {
         return if is_de {
-            "★ Meine Favoriten".into()
+            "Meine Favoriten".into()
         } else {
-            "★ My Favorites".into()
+            "My Favorites".into()
         };
     }
     if roads_only {
@@ -353,7 +353,7 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                 .add_sized(
                     [ui.available_width(), 26.0],
                     egui::Button::new(
-                        RichText::new(if is_de { "Import .glb / .gltf" } else { "Import .glb / .gltf" })
+                        RichText::new("Import .glb / .gltf")
                             .strong()
                             .size(11.5)
                             .color(Color32::WHITE),
@@ -377,7 +377,7 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
             );
             ui.add_space(5.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(if is_de { "Massstab:" } else { "Scale:" }).size(11.0).color(p.text_sub));
+                ui.label(RichText::new(if is_de { "Maßstab:" } else { "Scale:" }).size(11.0).color(p.text_sub));
                 let cur_label = model_tools::AVAILABLE_SCALES
                     .iter()
                     .find(|(c, _, _, _)| *c == app.model_scale.as_str())
@@ -398,17 +398,34 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
         });
 
     ui.add_space(6.0);
-    ui.add(
-        egui::TextEdit::singleline(&mut app.models_search)
-            .desired_width(ui.available_width())
-            .hint_text(if is_de { "3D-Modelle suchen..." } else { "Search 3D models..." }),
-    );
+    let has_model_search = !app.models_search.is_empty();
+    ui.horizontal(|ui| {
+        let sw = (ui.available_width() - if has_model_search { 26.0 } else { 0.0 }).max(80.0);
+        ui.add(
+            egui::TextEdit::singleline(&mut app.models_search)
+                .desired_width(sw)
+                .hint_text(if is_de { "3D-Modelle suchen..." } else { "Search 3D models..." }),
+        );
+        if has_model_search
+            && ui
+                .add(
+                    egui::Button::new(RichText::new("×").strong().size(11.5).color(p.text_sub))
+                        .fill(p.bg_input)
+                        .min_size(egui::vec2(20.0, 20.0))
+                        .corner_radius(CornerRadius::same(5)),
+                )
+                .on_hover_text(if is_de { "Suche leeren" } else { "Clear search" })
+                .clicked()
+        {
+            app.models_search.clear();
+        }
+    });
     ui.add_space(4.0);
 
     ui.horizontal_wrapped(|ui| {
         for (cat, de_lbl, en_lbl) in [
             ("all", "Alle", "All"),
-            ("buildings", "Gebaeude", "Buildings"),
+            ("buildings", "Gebäude", "Buildings"),
             ("railway", "Bahn", "Railway"),
             ("nature", "Natur", "Nature"),
             ("custom", "Eigene", "Custom"),
@@ -455,24 +472,41 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                 let card_resp = Frame::new()
                     .fill(p.bg_card)
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::symmetric(10, 7))
+                    .inner_margin(Margin::symmetric(8, 7))
                     .stroke(Stroke::new(1.0_f32, p.border_main))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(name).strong().size(12.0).color(p.text_main));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button(if is_de { "+ Hinzuf." } else { "+ Add" }).clicked() {
-                                    add_clicked = true;
-                                }
+                            let (thumb_rect, _) =
+                                ui.allocate_exact_size(egui::vec2(38.0, 38.0), Sense::hover());
+                            super::model_preview::draw_model_preview_icon(
+                                ui.painter(),
+                                thumb_rect,
+                                Some(def.id),
+                                app.dark_mode,
+                                p.bg_input,
+                                p.border_main,
+                            );
+                            ui.add_space(2.0);
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                ui.spacing_mut().item_spacing.y = 1.5;
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(name).strong().size(12.0).color(p.text_main));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.small_button(if is_de { "+ Hinzuf." } else { "+ Add" }).clicked() {
+                                            add_clicked = true;
+                                        }
+                                    });
+                                });
+                                ui.label(
+                                    RichText::new(format!("{w:.0} x {d:.0} x {h:.0} mm ({})", app.model_scale))
+                                        .size(10.5)
+                                        .color(p.primary),
+                                );
+                                ui.label(RichText::new(desc).size(10.0).color(p.text_muted));
                             });
                         });
-                        ui.label(
-                            RichText::new(format!("{w:.0} x {d:.0} x {h:.0} mm ({})", app.model_scale))
-                                .size(10.5)
-                                .color(p.primary),
-                        );
-                        ui.label(RichText::new(desc).size(10.0).color(p.text_muted));
                     })
                     .response
                     .interact(egui::Sense::click_and_drag());
@@ -504,27 +538,44 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
                 let card_resp = Frame::new()
                     .fill(p.bg_card)
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::symmetric(10, 7))
+                    .inner_margin(Margin::symmetric(8, 7))
                     .stroke(Stroke::new(1.0_f32, Color32::from_rgb(99, 102, 241)))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&cm.name).strong().size(12.0).color(p.text_main));
-                            ui.label(RichText::new(format!(".{}", cm.model_type)).size(10.0).color(p.text_indigo));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button(if is_de { "Entf." } else { "Del" }).clicked() {
-                                    del_clicked = true;
-                                }
-                                if ui.small_button(if is_de { "+ Hinzuf." } else { "+ Add" }).clicked() {
-                                    add_clicked = true;
-                                }
+                            let (thumb_rect, _) =
+                                ui.allocate_exact_size(egui::vec2(38.0, 38.0), Sense::hover());
+                            super::model_preview::draw_model_preview_icon(
+                                ui.painter(),
+                                thumb_rect,
+                                None,
+                                app.dark_mode,
+                                p.bg_input,
+                                Color32::from_rgba_unmultiplied(99, 102, 241, 140),
+                            );
+                            ui.add_space(2.0);
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                ui.spacing_mut().item_spacing.y = 1.5;
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(&cm.name).strong().size(12.0).color(p.text_main));
+                                    ui.label(RichText::new(format!(".{}", cm.model_type)).size(10.0).color(p.text_indigo));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.small_button(if is_de { "Entf." } else { "Del" }).clicked() {
+                                            del_clicked = true;
+                                        }
+                                        if ui.small_button(if is_de { "+ Hinzuf." } else { "+ Add" }).clicked() {
+                                            add_clicked = true;
+                                        }
+                                    });
+                                });
+                                ui.label(
+                                    RichText::new(format!("{:.0} x {:.0} x {:.0} mm", cm.width, cm.depth, cm.height))
+                                        .size(10.5)
+                                        .color(p.text_muted),
+                                );
                             });
                         });
-                        ui.label(
-                            RichText::new(format!("{:.0} x {:.0} x {:.0} mm", cm.width, cm.depth, cm.height))
-                                .size(10.5)
-                                .color(p.text_muted),
-                        );
                     })
                     .response
                     .interact(egui::Sense::click_and_drag());

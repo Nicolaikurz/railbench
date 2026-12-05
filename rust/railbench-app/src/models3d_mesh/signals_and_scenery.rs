@@ -4,6 +4,24 @@ use super::*;
 // 9. LIGHT SIGNAL (DB Lichthauptsignal — plinth, cabinet, tapered mast, ladder, hooded optics)
 // ----------------------------------------------------------------------------
 pub(crate) fn build_light_signal(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, origin: [f32; 3], rot: f32, size: [f32; 3]) {
+    build_light_signal_with_aspect(
+        verts,
+        idxs,
+        origin,
+        rot,
+        size,
+        railbench_core::types::SignalAspect::Hp1,
+    );
+}
+
+pub(crate) fn build_light_signal_with_aspect(
+    verts: &mut Vec<Vertex3D>,
+    idxs: &mut Vec<u32>,
+    origin: [f32; 3],
+    rot: f32,
+    size: [f32; 3],
+    aspect: railbench_core::types::SignalAspect,
+) {
     let mut b = ModelBuilder::new(verts, idxs, origin, rot, size, [25.0, 85.0, 25.0]);
     let concrete = Mat::matte(0x64748b, 0.90);
     let mast_m = Mat::metal(0x334155, 0.42, 0.72);
@@ -11,9 +29,20 @@ pub(crate) fn build_light_signal(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>,
     let shield_m = Mat::matte(0x0f172a, 0.65);
     let white_m = Mat::matte(0xf8fafc, 0.50);
     let red_m = Mat::matte(0xdc2626, 0.50);
-    let green_glow = Mat::emissive(0x22c55e, 1.15);
-    let red_glow = Mat::emissive(0xef4444, 0.95);
-    let yellow_glow = Mat::emissive(0xf59e0b, 0.65);
+    let unlit = Mat::matte(0x1e293b, 0.35);
+    let (green_glow, red_glow, yellow_glow) = match aspect {
+        railbench_core::types::SignalAspect::Hp0 => {
+            (unlit, Mat::emissive(0xef4444, 1.25), unlit)
+        }
+        railbench_core::types::SignalAspect::Hp1 => {
+            (Mat::emissive(0x22c55e, 1.25), unlit, unlit)
+        }
+        railbench_core::types::SignalAspect::Hp2 => (
+            Mat::emissive(0x22c55e, 1.20),
+            unlit,
+            Mat::emissive(0xf59e0b, 1.15),
+        ),
+    };
 
     // 1. Stepped concrete foundation & steel base flange
     b.rbox([0.0, 2.2, 0.0], [18.0, 4.4, 18.0], concrete);
@@ -128,7 +157,7 @@ pub(crate) fn build_turnout_accessories_3d(
         //    0 = Wn 1 vertical bar (Geradeaus), 1 = Wn 2b round disc (Fersenansicht),
         //    2 = Wn 2a diagonal bar sloping left (\), 3 = Wn 2a diagonal bar sloping right (/)
         let (sym_pos_x, sym_neg_x, sym_pos_z, sym_neg_z, dir_yaw) = if kind_str == "double-slip" {
-            if active_branch % 2 == 0 {
+            if active_branch.is_multiple_of(2) {
                 (0u8, 0u8, 3u8, 2u8, 0.0_f32)
             } else {
                 (1u8, 3u8, 0u8, 0u8, -std::f32::consts::FRAC_PI_4)
@@ -521,93 +550,230 @@ pub(super) fn build_platform(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, ori
 }
 
 // ----------------------------------------------------------------------------
-// 15. SKYSCRAPER (Wolkenkratzer — colonnade lobby, glazed curtain wall + mullions, 4-sided terrace, spire)
+// 15. SKYSCRAPER (Wolkenkratzer — tall 27-storey high-rise with 2 setbacks, terraces & spire)
 // ----------------------------------------------------------------------------
 pub(super) fn build_skyscraper(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, origin: [f32; 3], rot: f32, size: [f32; 3]) {
-    let mut b = ModelBuilder::new(verts, idxs, origin, rot, size, [130.0, 280.0, 110.0]);
+    let mut b = ModelBuilder::new(verts, idxs, origin, rot, size, [140.0, 520.0, 120.0]);
     let plaza = Mat::matte(0x334155, 0.82);
     let curb = Mat::matte(0x64748b, 0.74);
     let bush = Mat::matte(0x15803d, 0.90);
-    let steel = Mat::metal(0x1e293b, 0.38, 0.72);
-    let alum = Mat::metal(0x94a3b8, 0.32, 0.70);
-    let glass = Mat::warm_window(0xfde68a, 0.42);
+    let steel = Mat::metal(0x1e293b, 0.36, 0.74);
+    let alum = Mat::metal(0x94a3b8, 0.30, 0.72);
+    let glass = Mat::warm_window(0xbae6fd, 0.42);
     let warm_office = Mat::warm_window(0xfde68a, 0.95);
-    let dark_glass = Mat::warm_window(0xbae6fd, 0.36);
+    let dark_glass = Mat::warm_window(0x7dd3fc, 0.36);
     let roof = Mat::matte(0x1e293b, 0.75);
-    let beacon = Mat::emissive(0xef4444, 1.30);
-    let sign_glow = Mat::emissive(0xfef08a, 1.00);
+    let beacon = Mat::emissive(0xef4444, 1.35);
+    let sign_glow = Mat::emissive(0xfef08a, 1.05);
 
-    // 1. Plaza, non-coplanar stepped entrance & ornamental planter bushes
-    b.rbox([0.0, 1.8, 0.0], [130.0, 3.6, 110.0], plaza);
-    b.rbox([0.0, 3.9, 50.0], [60.0, 0.6, 10.0], curb);
-    b.rbox([0.0, 4.1, 44.5], [54.0, 1.0, 7.0], curb);
-    for px in [-42.0_f32, 42.0] {
-        b.rbox([px, 5.0, 45.0], [14.0, 5.5, 14.0], curb);
-        b.organic_foliage_cluster([px, 11.5, 45.0], 6.4, 5.8, 6.4, (px as i32 + 99) as u32, bush);
+    // 1. Plaza, stepped entrance & ornamental corner planters
+    b.rbox([0.0, 2.0, 0.0], [140.0, 4.0, 120.0], plaza);
+    b.rbox([0.0, 4.4, 54.0], [64.0, 0.8, 12.0], curb);
+    b.rbox([0.0, 4.9, 48.0], [56.0, 1.2, 8.0], curb);
+    for px in [-48.0_f32, 48.0] {
+        b.rbox([px, 5.5, 49.0], [15.0, 6.0, 15.0], curb);
+        b.organic_foliage_cluster([px, 12.5, 49.0], 6.8, 6.2, 6.8, (px as i32 + 99) as u32, bush);
     }
 
-    // 2. Lobby podium with open central portal colonnade & lit entrance awning
-    let lobby_h = 24.4_f32;
-    b.rbox([0.0, 3.6 + lobby_h * 0.5, 0.0], [102.0, lobby_h, 82.0], warm_office);
-    b.rbox([0.0, 22.0, 47.0], [50.0, 2.4, 18.0], steel);
-    b.rbox([0.0, 24.8, 48.0], [36.0, 3.6, 1.5], sign_glow);
-    for cx in [-49.0_f32, -30.0, -14.0, 14.0, 30.0, 49.0] {
-        b.rbox([cx, 3.6 + lobby_h * 0.5, 41.0], [3.6, lobby_h, 3.6], steel);
+    // 2. Grand double-height lobby podium with colonnade & lit entrance canopy
+    let lobby_h = 32.0_f32;
+    b.rbox([0.0, 4.0 + lobby_h * 0.5, 0.0], [112.0, lobby_h, 92.0], warm_office);
+    b.rbox([0.0, 28.0, 51.0], [56.0, 2.8, 20.0], steel);
+    b.rbox([0.0, 31.2, 52.0], [40.0, 4.0, 1.6], sign_glow);
+    for cx in [-54.0_f32, -34.0, -16.0, 16.0, 34.0, 54.0] {
+        b.rbox([cx, 4.0 + lobby_h * 0.5, 46.0], [4.0, lobby_h, 4.0], steel);
+        b.rbox([cx, 4.0 + lobby_h * 0.5, -46.0], [4.0, lobby_h, 4.0], steel);
     }
-    b.rbox([0.0, 3.6 + lobby_h + 1.5, 0.0], [106.0, 3.0, 86.0], steel);
+    b.rbox([0.0, 4.0 + lobby_h + 1.8, 0.0], [116.0, 3.6, 96.0], steel);
 
-    // 3. Main curtain-wall shaft + 10 spandrel bands + perimeter mullions + lit office window accents
-    let t1_h = 136.0_f32;
-    let t1_base = 31.0_f32;
+    // 3. Lower curtain-wall tower shaft (14 floors, y = 39.6 .. 263.6)
+    let t1_base = 39.6_f32;
+    let t1_h = 224.0_f32;
     let t1_y = t1_base + t1_h * 0.5;
-    b.rbox([0.0, t1_y, 0.0], [98.0, t1_h, 78.0], glass);
-    for f in 1..=10 {
-        let fy = t1_base + (t1_h * f as f32) / 11.0;
-        b.rbox([0.0, fy, 0.0], [99.4, 2.1, 79.4], alum);
+    b.rbox([0.0, t1_y, 0.0], [108.0, t1_h, 88.0], glass);
+    for f in 1..=14 {
+        let fy = t1_base + (t1_h * f as f32) / 15.0;
+        b.rbox([0.0, fy, 0.0], [109.6, 2.2, 89.6], alum);
         if f % 2 == 1 {
-            b.rbox([((f as f32 - 5.5) * 6.0).clamp(-32.0, 32.0), fy - 5.5, 39.4], [24.0, 7.2, 0.8], warm_office);
-            b.rbox([((5.5 - f as f32) * 5.0).clamp(-30.0, 30.0), fy - 5.5, -39.4], [22.0, 7.2, 0.8], warm_office);
+            let ox = ((f as f32 - 7.5) * 5.2).clamp(-34.0, 34.0);
+            b.rbox([ox, fy - 7.0, 44.5], [26.0, 8.2, 0.9], warm_office);
+            b.rbox([-ox * 0.85, fy - 7.0, -44.5], [24.0, 8.2, 0.9], warm_office);
         }
     }
-    for mx in (-44..=44).step_by(14) {
-        b.rbox([mx as f32, t1_y, 39.4], [1.5, t1_h, 1.8], steel);
-        b.rbox([mx as f32, t1_y, -39.4], [1.5, t1_h, 1.8], steel);
+    for mx in (-48..=48).step_by(16) {
+        b.rbox([mx as f32, t1_y, 44.6], [1.6, t1_h, 1.8], steel);
+        b.rbox([mx as f32, t1_y, -44.6], [1.6, t1_h, 1.8], steel);
     }
-    for mz in (-32..=32).step_by(16) {
-        b.rbox([-49.4, t1_y, mz as f32], [1.8, t1_h, 1.5], steel);
-        b.rbox([49.4, t1_y, mz as f32], [1.8, t1_h, 1.5], steel);
+    for mz in (-36..=36).step_by(18) {
+        b.rbox([-54.6, t1_y, mz as f32], [1.8, t1_h, 1.6], steel);
+        b.rbox([54.6, t1_y, mz as f32], [1.8, t1_h, 1.6], steel);
     }
 
-    // 4. Setback upper tower with observation terrace & 4-sided perimeter safety rail
-    let setback_y = t1_base + t1_h;
-    b.rbox([0.0, setback_y + 1.5, 0.0], [102.0, 3.0, 82.0], steel);
-    for sx in [-49.0_f32, 49.0] {
-        b.rbox([sx, setback_y + 5.0, 0.0], [1.6, 5.2, 80.0], alum);
+    // 4. First setback sky-deck & mid tower (8 floors, y = 267.0 .. 387.0)
+    let s1_y = t1_base + t1_h;
+    b.rbox([0.0, s1_y + 1.7, 0.0], [112.0, 3.4, 92.0], steel);
+    for sx in [-54.0_f32, 54.0] {
+        b.rbox([sx, s1_y + 5.6, 0.0], [1.6, 5.2, 90.0], alum);
     }
-    for sz in [-39.5_f32, 39.5] {
-        b.rbox([0.0, setback_y + 5.0, sz], [99.6, 5.2, 1.6], alum);
+    for sz in [-44.5_f32, 44.5] {
+        b.rbox([0.0, s1_y + 5.6, sz], [109.6, 5.2, 1.6], alum);
     }
-    let t2_h = 62.0_f32;
-    let t2_y = setback_y + 3.0 + t2_h * 0.5;
-    b.rbox([0.0, t2_y, 0.0], [76.0, t2_h, 60.0], dark_glass);
+    let t2_base = s1_y + 3.4;
+    let t2_h = 120.0_f32;
+    let t2_y = t2_base + t2_h * 0.5;
+    b.rbox([0.0, t2_y, 0.0], [86.0, t2_h, 70.0], dark_glass);
+    for f in 1..=8 {
+        let fy = t2_base + (t2_h * f as f32) / 9.0;
+        b.rbox([0.0, fy, 0.0], [87.4, 2.0, 71.4], alum);
+        if f % 3 == 1 {
+            b.rbox([((f as f32 - 4.0) * 6.0).clamp(-24.0, 24.0), fy - 6.2, 35.4], [22.0, 7.2, 0.8], warm_office);
+        }
+    }
+    for mx in [-36.0_f32, -18.0, 0.0, 18.0, 36.0] {
+        b.rbox([mx, t2_y, 35.5], [1.5, t2_h, 1.6], steel);
+        b.rbox([mx, t2_y, -35.5], [1.5, t2_h, 1.6], steel);
+    }
+
+    // 5. Second setback crown tower (5 floors, y = 390.0 .. 455.0) + illuminated crown band
+    let s2_y = t2_base + t2_h;
+    b.rbox([0.0, s2_y + 1.5, 0.0], [90.0, 3.0, 74.0], steel);
+    let t3_base = s2_y + 3.0;
+    let t3_h = 65.0_f32;
+    let t3_y = t3_base + t3_h * 0.5;
+    b.rbox([0.0, t3_y, 0.0], [64.0, t3_h, 52.0], glass);
     for f in 1..=5 {
-        b.rbox([0.0, setback_y + 3.0 + (t2_h * f as f32) / 6.0, 0.0], [77.2, 1.9, 61.2], alum);
+        b.rbox([0.0, t3_base + (t3_h * f as f32) / 6.0, 0.0], [65.2, 1.8, 53.2], alum);
     }
-    for mx in [-30.0_f32, -10.0, 10.0, 30.0] {
-        b.rbox([mx, t2_y, 30.3], [1.4, t2_h, 1.5], steel);
-        b.rbox([mx, t2_y, -30.3], [1.4, t2_h, 1.5], steel);
+    for mx in [-24.0_f32, 0.0, 24.0] {
+        b.rbox([mx, t3_y, 26.4], [1.4, t3_h, 1.5], steel);
+        b.rbox([mx, t3_y, -26.4], [1.4, t3_h, 1.5], steel);
+    }
+    let roof_y = t3_base + t3_h;
+    b.rbox([0.0, roof_y + 1.6, 0.0], [68.0, 3.2, 56.0], steel);
+    b.rbox([0.0, roof_y + 3.8, 0.0], [66.0, 1.4, 54.0], sign_glow);
+
+    // 6. Mechanical penthouse, HVAC units, tall tapered spire & red aviation beacon (to y = 520)
+    b.rbox([-6.0, roof_y + 11.5, 0.0], [32.0, 15.0, 26.0], roof);
+    for acz in [-8.0_f32, 8.0] {
+        b.rbox([18.0, roof_y + 7.5, acz], [14.0, 7.5, 9.0], curb);
+    }
+    b.cyl_y([-6.0, roof_y + 35.0, 0.0], 1.3, 2.8, 34.0, 10, steel);
+    b.cyl_y([-6.0, roof_y + 56.0, 0.0], 0.45, 1.2, 14.0, 8, alum);
+    b.sphere([-6.0, roof_y + 64.0, 0.0], 2.2, 8, 10, beacon);
+}
+
+// ----------------------------------------------------------------------------
+// 16. APARTMENT HOUSE — 5 UNITS (Mehrfamilienhaus mit 5 Wohnungen)
+//     Ground floor: 2 units | 1st floor: 2 units w/ balconies | Attic: 1 penthouse unit
+// ----------------------------------------------------------------------------
+pub(super) fn build_apartment_house(
+    verts: &mut Vec<Vertex3D>,
+    idxs: &mut Vec<u32>,
+    origin: [f32; 3],
+    rot: f32,
+    size: [f32; 3],
+) {
+    let mut b = ModelBuilder::new(verts, idxs, origin, rot, size, [170.0, 185.0, 105.0]);
+    let plinth = Mat::matte(0x64748b, 0.85);
+    let plaster = Mat::matte(0xf1ece1, 0.86);
+    let accent_wall = Mat::matte(0xdcd3c1, 0.84);
+    let roof_tile = Mat::matte(0xb8442a, 0.80);
+    let fascia = Mat::matte(0x475569, 0.72);
+    let steel = Mat::metal(0x334155, 0.42, 0.65);
+    let wood_door = Mat::matte(0x6b3e26, 0.78);
+    let win_warm = Mat::warm_window(0xfde68a, 0.92);
+    let win_day = Mat::warm_window(0xbae6fd, 0.44);
+    let stair_glass = Mat::warm_window(0xe0f2fe, 0.62);
+    let lamp_glow = Mat::emissive(0xfef08a, 1.10);
+
+    // 1. Concrete foundation plinth & entrance steps
+    let plinth_h = 8.0_f32;
+    b.rbox([0.0, plinth_h * 0.5, 0.0], [164.0, plinth_h, 96.0], plinth);
+    b.rbox([0.0, 2.2, 51.5], [26.0, 4.4, 8.0], plinth);
+    b.rbox([0.0, 4.4, 49.5], [22.0, 4.4, 4.0], plinth);
+
+    // 2. Main 3-storey residential body (Ground + 1st + Upper/Attic wall base)
+    let body_h = 112.0_f32;
+    let body_y = plinth_h + body_h * 0.5;
+    b.rbox([0.0, body_y, 0.0], [160.0, body_h, 92.0], plaster);
+
+    // Horizontal floor cornice bands marking the residential levels
+    for fy in [plinth_h + 38.0, plinth_h + 76.0, plinth_h + body_h - 1.5] {
+        b.rbox([0.0, fy, 0.0], [162.5, 2.6, 94.5], accent_wall);
     }
 
-    // 5. Roof mechanical penthouse, HVAC units, tapered cylindrical antenna spire & aviation beacon
-    let roof_y = setback_y + 3.0 + t2_h;
-    b.rbox([0.0, roof_y + 1.5, 0.0], [78.0, 3.0, 62.0], steel);
-    b.rbox([-7.0, roof_y + 9.5, 0.0], [34.0, 14.0, 28.0], roof);
-    for acz in [-9.0_f32, 9.0] {
-        b.rbox([20.0, roof_y + 5.8, acz], [14.0, 7.2, 10.0], curb);
+    // 3. Central glazed stairwell column (Treppenhaus) + entrance door + canopy
+    b.rbox([0.0, body_y, 46.2], [24.0, body_h, 2.0], accent_wall);
+    b.rbox([0.0, plinth_h + 13.0, 47.2], [14.0, 26.0, 1.2], wood_door);
+    b.rbox([0.0, plinth_h + 29.0, 50.5], [24.0, 2.0, 9.0], steel);
+    b.rbox([0.0, plinth_h + 27.6, 50.0], [10.0, 1.0, 2.0], lamp_glow);
+    // Vertical stairwell glazing spanning upper floors
+    b.rbox([0.0, plinth_h + 68.0, 47.4], [12.0, 68.0, 1.0], stair_glass);
+    for sy in [plinth_h + 50.0, plinth_h + 70.0, plinth_h + 90.0] {
+        b.rbox([0.0, sy, 47.8], [13.0, 1.4, 1.2], steel);
     }
-    b.cyl_y([-7.0, roof_y + 31.0, 0.0], 1.1, 2.3, 30.0, 10, steel);
-    b.cyl_y([-7.0, roof_y + 52.0, 0.0], 0.4, 1.0, 13.0, 8, alum);
-    b.sphere([-7.0, roof_y + 59.0, 0.0], 2.0, 8, 10, beacon);
+
+    // 4. Units 1 & 2 (Ground floor) + Units 3 & 4 (1st floor) + Unit 5 (2nd/Penthouse floor)
+    // Front & back apartment windows with sills
+    let floor_ys = [plinth_h + 20.0, plinth_h + 58.0, plinth_h + 95.0];
+    let front_xs = [-58.0_f32, -32.0, 32.0, 58.0];
+    for (fi, &wy) in floor_ys.iter().enumerate() {
+        for (wi, &wx) in front_xs.iter().enumerate() {
+            let lit = (fi + wi) % 2 == 0;
+            let wmat = if lit { win_warm } else { win_day };
+            // Front facade window + sill + frame
+            b.rbox([wx, wy, 46.3], [16.0, 18.0, 1.2], steel);
+            b.rbox([wx, wy, 46.6], [13.5, 15.5, 1.0], wmat);
+            b.rbox([wx, wy - 9.6, 47.2], [18.0, 1.8, 2.4], plinth);
+            // Back facade window
+            b.rbox([wx, wy, -46.3], [16.0, 18.0, 1.2], steel);
+            b.rbox([wx, wy, -46.6], [13.5, 15.5, 1.0], if !lit { win_warm } else { win_day });
+            b.rbox([wx, wy - 9.6, -47.2], [18.0, 1.8, 2.4], plinth);
+        }
+        // Side gable windows (2 per side per floor)
+        for &wz in &[-20.0_f32, 20.0] {
+            let wmat = if fi == 1 { win_warm } else { win_day };
+            b.rbox([-80.3, wy, wz], [1.2, 17.0, 14.0], steel);
+            b.rbox([-80.6, wy, wz], [1.0, 14.5, 11.5], wmat);
+            b.rbox([80.3, wy, wz], [1.2, 17.0, 14.0], steel);
+            b.rbox([80.6, wy, wz], [1.0, 14.5, 11.5], wmat);
+        }
+    }
+
+    // 5. Projecting Balconies for Units 3 & 4 (1st floor) and Unit 5 (2nd floor)
+    for &(by, b_xs) in &[
+        (plinth_h + 39.0_f32, [-45.0_f32, 45.0]),
+        (plinth_h + 77.0_f32, [-45.0_f32, 45.0]),
+    ] {
+        for &bx in &b_xs {
+            // Balcony slab
+            b.rbox([bx, by, 52.0], [42.0, 2.6, 12.0], plinth);
+            // Front & side steel balcony railings
+            b.rbox([bx, by + 6.5, 57.4], [42.0, 10.5, 1.2], steel);
+            b.rbox([bx - 20.4, by + 6.5, 52.0], [1.2, 10.5, 11.0], steel);
+            b.rbox([bx + 20.4, by + 6.5, 52.0], [1.2, 10.5, 11.0], steel);
+            // Handrail cap
+            b.rbox([bx, by + 12.0, 57.4], [43.0, 1.4, 2.0], fascia);
+        }
+    }
+
+    // 6. Pitched terracotta roof + wide penthouse dormer for Unit 5 + chimneys
+    let eave_y = plinth_h + body_h;
+    let roof_h = 56.0_f32;
+    b.gable_roof_x([0.0, eave_y, 0.0], 160.0, 92.0, roof_h, 6.0, 2.8, roof_tile, plaster, fascia);
+    // Wide front penthouse dormer (Unit 5)
+    let dorm_y = eave_y + 18.0;
+    b.rbox([0.0, dorm_y, 26.0], [66.0, 26.0, 32.0], plaster);
+    b.rbox([0.0, dorm_y + 14.0, 27.0], [70.0, 3.0, 35.0], fascia);
+    for &dx in &[-20.0_f32, 0.0, 20.0] {
+        b.rbox([dx, dorm_y - 1.0, 42.2], [15.0, 15.0, 1.2], steel);
+        b.rbox([dx, dorm_y - 1.0, 42.6], [12.5, 12.5, 1.0], win_warm);
+    }
+    // Twin brick/slate chimneys
+    for &cx in &[-48.0_f32, 48.0] {
+        b.rbox([cx, eave_y + roof_h - 4.0, -10.0], [10.0, 24.0, 10.0], fascia);
+        b.rbox([cx, eave_y + roof_h + 8.5, -10.0], [12.0, 2.2, 12.0], plinth);
+    }
 }
 
 // ----------------------------------------------------------------------------

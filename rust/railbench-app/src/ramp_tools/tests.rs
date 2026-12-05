@@ -36,6 +36,8 @@ use crate::catalog::builtin_catalogs;
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
         update_layout_connections(&mut layout, 4.0, 35.0, 2.0);
         (layout, catalogs, sel)
@@ -177,6 +179,8 @@ use crate::catalog::builtin_catalogs;
             baseboard: None,
             baseboards: None,
             terrain_field: None,
+            simulation: None,
+            background_image: None,
         };
         let mut sel = HashSet::new();
         sel.insert("c1".into());

@@ -472,7 +472,7 @@ fn translate_selection_xz(
                 || layout
                     .models
                     .as_ref()
-                    .map_or(false, |ms| ms.iter().any(|m| &m.id == *id && can_edit(m.layer_id.as_deref())))
+                    .is_some_and(|ms| ms.iter().any(|m| &m.id == *id && can_edit(m.layer_id.as_deref())))
         })
         .cloned()
         .collect();
@@ -519,7 +519,7 @@ pub(crate) fn nudge_selection_elevation(
                 || layout
                     .models
                     .as_ref()
-                    .map_or(false, |ms| ms.iter().any(|m| &m.id == *id && can_edit(m.layer_id.as_deref())))
+                    .is_some_and(|ms| ms.iter().any(|m| &m.id == *id && can_edit(m.layer_id.as_deref())))
         })
         .cloned()
         .collect();

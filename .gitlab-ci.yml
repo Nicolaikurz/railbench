@@ -1,49 +1,62 @@
-# This file is a template, and might need editing before it works on your project.
-# This is a sample GitLab CI/CD configuration file that should run without any modifications.
-# It demonstrates a basic 3 stage CI/CD pipeline. Instead of real tests or scripts,
-# it uses echo commands to simulate the pipeline execution.
-#
-# A pipeline is composed of independent jobs that run scripts, grouped into stages.
-# Stages run in sequential order, but jobs within stages run in parallel.
-#
-# For more information, see: https://docs.gitlab.com/ee/ci/yaml/#stages
-#
-# You can copy and paste this template into a new `.gitlab-ci.yml` file.
-# You should not add this template to an existing `.gitlab-ci.yml` file by using the `include:` keyword.
-#
-# To contribute improvements to CI/CD templates, please follow the Development guide at:
-# https://docs.gitlab.com/development/cicd/templates/
-# This specific template is located at:
-# https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/Getting-Started.gitlab-ci.yml
-
-stages:          # List of stages for jobs, and their order of execution
-  - build
+stages:
+  - lint
   - test
-  - deploy
+  - build
 
-build-job:       # This job runs in the build stage, which runs first.
+default:
+  image: rust:1-bookworm
+  cache:
+    key:
+      files:
+        - rust/Cargo.lock
+    paths:
+      - .cargo/bin
+      - .cargo/registry/index
+      - .cargo/registry/cache
+      - .cargo/git/db
+      - rust/target
+
+variables:
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+  CARGO_TERM_COLOR: always
+
+.linux_deps: &linux_deps
+  - apt-get update -qq
+  - apt-get install -y --no-install-recommends libgtk-3-dev libxkbcommon-dev libwayland-dev pkg-config
+
+clippy-check:
+  stage: lint
+  before_script:
+    - *linux_deps
+    - rustup component add clippy
+  script:
+    - cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+
+shell-check:
+  stage: lint
+  script:
+    - bash -n scripts/*.sh
+
+unit-tests:
+  stage: test
+  before_script:
+    - *linux_deps
+  script:
+    - cargo test --manifest-path rust/Cargo.toml --workspace
+    - rustc --edition 2021 --test rust/railbench-app/build.rs -o /tmp/test_build_rs
+    - /tmp/test_build_rs
+    - rm -f /tmp/test_build_rs
+
+release-build:
   stage: build
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG'
+  before_script:
+    - *linux_deps
   script:
-    - echo "Compiling the code..."
-    - echo "Compile complete."
-
-unit-test-job:   # This job runs in the test stage.
-  stage: test    # It only starts when the job in the build stage completes successfully.
-  script:
-    - echo "Running unit tests... This will take about 60 seconds."
-    - sleep 60
-    - echo "Code coverage is 90%"
-
-lint-test-job:   # This job also runs in the test stage.
-  stage: test    # It can run at the same time as unit-test-job (in parallel).
-  script:
-    - echo "Linting code... This will take about 10 seconds."
-    - sleep 10
-    - echo "No lint issues found."
-
-deploy-job:      # This job runs in the deploy stage.
-  stage: deploy  # It only runs when *both* jobs in the test stage complete successfully.
-  environment: production
-  script:
-    - echo "Deploying application..."
-    - echo "Application successfully deployed."
+    - cargo build --release --manifest-path rust/Cargo.toml -p railbench-app
+  artifacts:
+    paths:
+      - rust/target/release/railbench-app
+    expire_in: 1 week

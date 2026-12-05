@@ -1,4 +1,21 @@
+use std::sync::atomic::AtomicUsize;
+use std::sync::MutexGuard;
+
 use super::*;
+
+const MAX_SERVER_CLIENTS: usize = 64;
+
+struct ClientSlotGuard(Arc<AtomicUsize>);
+
+impl Drop for ClientSlotGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn lock_rooms(state: &Mutex<ServerRoomsState>) -> MutexGuard<'_, ServerRoomsState> {
+    state.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 // ---------------------------------------------------------------------------
 // Embedded multi-user WebSocket server (wire-compatible with server.mjs & TS)
@@ -43,16 +60,11 @@ fn load_room_layout_from_disk(persist_dir: Option<&Path>, room_name: &str) -> Op
     }
 }
 
-fn save_room_layout_to_disk(persist_dir: Option<&Path>, room_name: &str, layout_val: &Value) {
+fn save_room_layout_json_to_disk(persist_dir: Option<&Path>, room_name: &str, json: &str) {
     let Some(path) = room_plan_path(persist_dir, room_name) else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string(layout_val) {
-        let _ = std::fs::write(path, json);
-    }
+    let _ = railbench_core::io::write_atomic(&path, json.as_bytes());
 }
 
 impl ServerRoom {
@@ -185,14 +197,28 @@ impl EmbeddedCollabServer {
 
         let flag_clone = Arc::clone(&stop_flag);
         let state_clone = Arc::clone(&state);
+        let active_clients = Arc::new(AtomicUsize::new(0));
 
         let handle = thread::spawn(move || {
             while !flag_clone.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((stream, _addr)) => {
+                        if active_clients
+                            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |c| {
+                                (c < MAX_SERVER_CLIENTS).then_some(c + 1)
+                            })
+                            .is_err()
+                        {
+                            drop(stream);
+                            continue;
+                        }
+                        let slot = ClientSlotGuard(Arc::clone(&active_clients));
                         let c_flag = Arc::clone(&flag_clone);
                         let c_state = Arc::clone(&state_clone);
-                        thread::spawn(move || handle_server_client(stream, c_flag, c_state));
+                        thread::spawn(move || {
+                            let _slot = slot;
+                            handle_server_client(stream, c_flag, c_state);
+                        });
                     }
                     Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(25));
@@ -214,7 +240,8 @@ impl EmbeddedCollabServer {
 
     pub fn stop(&mut self) {
         self.stop_flag.store(true, Ordering::Relaxed);
-        if let Ok(mut guard) = self.state.lock() {
+        {
+            let mut guard = lock_rooms(&self.state);
             guard.rooms.clear();
         }
         if let Some(handle) = self.accept_thread.take() {
@@ -237,8 +264,13 @@ fn handle_server_client(
     state: Arc<Mutex<ServerRoomsState>>,
 ) {
     let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_nodelay(true);
-    let Ok(mut ws) = tungstenite::accept(stream) else {
+    let ws_cfg = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(32 * 1024 * 1024))
+        .max_frame_size(Some(16 * 1024 * 1024));
+    let Ok(mut ws) = tungstenite::accept_with_config(stream, Some(ws_cfg)) else {
         return;
     };
     configure_tcp_stream(ws.get_ref());
@@ -247,11 +279,11 @@ fn handle_server_client(
     let (out_tx, out_rx) = mpsc::channel::<String>();
     let mut joined_room: Option<String> = None;
 
-    while !stop_flag.load(Ordering::Relaxed) {
+    'client_loop: while !stop_flag.load(Ordering::Relaxed) {
         // 1. Flush outgoing messages queued by room broadcasts
         while let Ok(payload) = out_rx.try_recv() {
             if ws.send(Message::Text(payload.into())).is_err() {
-                break;
+                break 'client_loop;
             }
         }
 
@@ -268,7 +300,7 @@ fn handle_server_client(
                                 .map(|s| s.trim().to_string())
                                 .filter(|s| !s.is_empty());
 
-                            let mut guard = state.lock().unwrap();
+                            let mut guard = lock_rooms(&state);
                             let room_name = sanitize_room_name(
                                 msg.get("room")
                                     .and_then(|s| s.as_str())
@@ -299,9 +331,6 @@ fn handle_server_client(
                                     clients: HashMap::new(),
                                 }
                             });
-                            if room.password.is_none() && req_pass.is_some() {
-                                room.password = req_pass.clone();
-                            }
 
                             if let Some(ref expected) = room.password {
                                 if req_pass.as_ref() != Some(expected) {
@@ -403,25 +432,31 @@ fn handle_server_client(
                             let Some(layout_val) = msg.get("layout") else {
                                 continue;
                             };
-                            let mut guard = state.lock().unwrap();
-                            let persist_dir = guard.persist_dir.clone();
-                            if let Some(room) = guard.rooms.get_mut(rname) {
-                                let (uid, uname) = room
-                                    .clients
-                                    .get(&conn_id)
-                                    .map(|c| (c.user.id.clone(), c.user.name.clone()))
-                                    .unwrap_or_default();
-                                room.layout = Some(layout_val.clone());
-                                save_room_layout_to_disk(persist_dir.as_deref(), rname, layout_val);
-                                room.broadcast(
-                                    &serde_json::json!({
-                                        "type": "layout_update",
-                                        "layout": layout_val,
-                                        "fromUserId": uid,
-                                        "fromUserName": uname,
-                                    }),
-                                    Some(conn_id),
-                                );
+                            let serialized = serde_json::to_string(layout_val).ok();
+                            let persist_dir = {
+                                let mut guard = lock_rooms(&state);
+                                let dir = guard.persist_dir.clone();
+                                if let Some(room) = guard.rooms.get_mut(rname) {
+                                    let (uid, uname) = room
+                                        .clients
+                                        .get(&conn_id)
+                                        .map(|c| (c.user.id.clone(), c.user.name.clone()))
+                                        .unwrap_or_default();
+                                    room.layout = Some(layout_val.clone());
+                                    room.broadcast(
+                                        &serde_json::json!({
+                                            "type": "layout_update",
+                                            "layout": layout_val,
+                                            "fromUserId": uid,
+                                            "fromUserName": uname,
+                                        }),
+                                        Some(conn_id),
+                                    );
+                                }
+                                dir
+                            };
+                            if let Some(json) = serialized {
+                                save_room_layout_json_to_disk(persist_dir.as_deref(), rname, &json);
                             }
                         }
                         "cursor" => {
@@ -434,7 +469,7 @@ fn handle_server_client(
                             ) else {
                                 continue;
                             };
-                            let mut guard = state.lock().unwrap();
+                            let mut guard = lock_rooms(&state);
                             if let Some(room) = guard.rooms.get_mut(rname) {
                                 if let Some(client) = room.clients.get_mut(&conn_id) {
                                     client.user.cursor = Some([x, y]);
@@ -464,7 +499,7 @@ fn handle_server_client(
                                         .collect()
                                 })
                                 .unwrap_or_default();
-                            let mut guard = state.lock().unwrap();
+                            let mut guard = lock_rooms(&state);
                             if let Some(room) = guard.rooms.get_mut(rname) {
                                 if let Some(client) = room.clients.get_mut(&conn_id) {
                                     client.user.selected_ids = ids.clone();
@@ -494,7 +529,7 @@ fn handle_server_client(
                                 .and_then(|s| s.as_str())
                                 .map(|s| s.trim().to_string())
                                 .filter(|s| !s.is_empty());
-                            let mut guard = state.lock().unwrap();
+                            let mut guard = lock_rooms(&state);
                             if let Some(room) = guard.rooms.get_mut(rname) {
                                 if let Some(client) = room.clients.get_mut(&conn_id) {
                                     if let Some(n) = new_name {
@@ -533,7 +568,7 @@ fn handle_server_client(
                             if text.is_empty() {
                                 continue;
                             }
-                            let guard = state.lock().unwrap();
+                            let guard = lock_rooms(&state);
                             if let Some(room) = guard.rooms.get(rname) {
                                 if let Some(client) = room.clients.get(&conn_id) {
                                     let ts = epoch_millis();
@@ -557,7 +592,9 @@ fn handle_server_client(
                 }
             }
             Ok(Message::Ping(data)) => {
-                let _ = ws.send(Message::Pong(data));
+                if ws.send(Message::Pong(data)).is_err() {
+                    break;
+                }
             }
             Ok(Message::Close(_)) => break,
             Err(ref e) if is_transient_io_err(e) => {}
@@ -567,7 +604,7 @@ fn handle_server_client(
     }
 
     if let Some(rname) = joined_room {
-        let mut guard = state.lock().unwrap();
+        let mut guard = lock_rooms(&state);
         remove_client_from_room(&mut guard, &rname, conn_id);
     }
     let _ = ws.close(None);

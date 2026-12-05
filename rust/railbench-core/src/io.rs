@@ -1,4 +1,43 @@
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::types::{Catalog, Layout};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Atomically writes `data` to `path` via a sibling temporary file and rename,
+/// preventing half-written files on crash or disk-full errors.
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let pid = std::process::id();
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let base = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("railbench");
+    let tmp_path = path.with_file_name(format!(".{base}.tmp.{pid}.{seq}"));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp_path)?;
+        f.write_all(data)?;
+        f.flush()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::rename(&tmp_path, path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
+}
 
 /// Parses a RAILbench `.railbench` / `.gleisplan` JSON string into a `Layout`.
 pub fn load_layout_json(json: &str) -> Result<Layout, serde_json::Error> {
@@ -63,5 +102,34 @@ mod tests {
         assert!(compact.len() < saved.len());
         let reparsed_compact = load_layout_json(&compact).expect("reparse compact layout");
         assert_eq!(layout, reparsed_compact);
+    }
+
+    #[test]
+    fn write_atomic_creates_and_overwrites_without_leaving_temp_files() {
+        let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "railbench-atomic-test-{}-{}",
+            std::process::id(),
+            seq
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let target = dir.join("nested").join("layout.railbench");
+
+        write_atomic(&target, b"first-payload").expect("initial atomic write");
+        assert_eq!(std::fs::read(&target).unwrap(), b"first-payload");
+
+        write_atomic(&target, b"second-payload-longer").expect("overwrite atomic write");
+        assert_eq!(std::fs::read(&target).unwrap(), b"second-payload-longer");
+
+        let leftovers: Vec<_> = std::fs::read_dir(target.parent().unwrap())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "unexpected temp files left behind: {leftovers:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

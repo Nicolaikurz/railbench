@@ -338,6 +338,43 @@
       "gauge": 16.5
     },
     {
+      "id": "ST-RND",
+      "name": "Kreisverkehr 260 mm (4-armig)",
+      "nameEn": "Roundabout 260 mm (4-Way)",
+      "kind": "crossing",
+      "category": "Kreuzungen",
+      "description": "4-armiger Kreisverkehr 260 mm × 260 mm mit begrünter Mittelinsel (Ø 190 mm, Fahrbahnbreite 60 mm)",
+      "descriptionEn": "4-way roundabout 260 mm × 260 mm with landscaped central island (Ø 190 mm, road width 60 mm)",
+      "length": 260,
+      "angle": 90,
+      "isRoad": true,
+      "roadWidth": 60,
+      "hasRoadbed": false,
+      "localConnectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "angle": 180
+        },
+        {
+          "x": 260,
+          "y": 0,
+          "angle": 0
+        },
+        {
+          "x": 130.0,
+          "y": 130.0,
+          "angle": 90
+        },
+        {
+          "x": 130.0,
+          "y": -130.0,
+          "angle": 270
+        }
+      ],
+      "gauge": 16.5
+    },
+    {
       "id": "ST-Y-45",
       "name": "Y-Einmündung / Abzweig 45°",
       "nameEn": "Y-Junction / Branch 45°",
