@@ -376,3 +376,77 @@ use railbench_core::types::Transform;
         drop(stalled);
         host.stop_host_and_disconnect();
     }
+
+    #[test]
+    fn default_room_password_cannot_be_hijacked_before_host_joins() {
+        let mut server = EmbeddedCollabServer::default();
+        server.persist_dir = None;
+        let port = server
+            .start(0, Some("host-secret".into()), "guarded-room")
+            .expect("start server");
+
+        let mut attacker = CollabClient::default();
+        attacker.server_url = format!("ws://127.0.0.1:{port}/collab");
+        attacker.room_id = "guarded-room".into();
+        attacker.password = "attacker-pass".into();
+        attacker.user_name = "Attacker".into();
+        attacker.connect();
+        assert!(
+            wait_until(3000, || {
+                attacker.poll();
+                !attacker.connecting && attacker.error_message.is_some()
+            }),
+            "attacker with wrong password must be rejected even if connecting first"
+        );
+        assert!(!attacker.connected);
+
+        let mut host = CollabClient::default();
+        host.server_url = format!("ws://127.0.0.1:{port}/collab");
+        host.room_id = "guarded-room".into();
+        host.password = "host-secret".into();
+        host.user_name = "Host".into();
+        host.connect();
+        assert!(
+            wait_until(3000, || {
+                host.poll();
+                host.connected
+            }),
+            "legitimate host must still be able to connect with host-secret"
+        );
+
+        host.disconnect();
+        server.stop();
+    }
+
+    #[test]
+    fn unauthenticated_client_cannot_access_other_rooms_on_disk() {
+        let dir = std::env::temp_dir().join(format!("railbench-collab-iso-{}", epoch_millis()));
+        let _ = std::fs::create_dir_all(&dir);
+        let secret_plan = dir.join("secret-plan.railbench");
+        std::fs::write(&secret_plan, r#"{"name":"Confidential","scale":"H0","pieces":[]}"#)
+            .unwrap();
+
+        let mut server = EmbeddedCollabServer::default();
+        server.persist_dir = Some(dir.clone());
+        let port = server
+            .start(0, None, "public-room")
+            .expect("start server");
+
+        let mut client = CollabClient::default();
+        client.server_url = format!("ws://127.0.0.1:{port}/collab");
+        client.room_id = "secret-plan".into();
+        client.user_name = "Prober".into();
+        client.connect();
+
+        assert!(
+            wait_until(3000, || {
+                client.poll();
+                !client.connecting && client.error_message.is_some()
+            }),
+            "client must not be allowed to join unhosted room 'secret-plan'"
+        );
+        assert!(!client.connected);
+
+        server.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }

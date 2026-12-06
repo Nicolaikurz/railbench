@@ -426,6 +426,33 @@ pub fn compute_bom_inventory_totals(
     compute_bom_inventory_totals_from_summary(&sum, owned_inventory)
 }
 
+fn csv_escape_cell(raw: &str) -> String {
+    let normalized: String = raw
+        .chars()
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+        .collect();
+    let trimmed_start = normalized.trim_start();
+    let needs_formula_guard = normalized.starts_with('\t')
+        || trimmed_start
+            .chars()
+            .next()
+            .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@' | '\t'));
+    let mut out = String::with_capacity(normalized.len() + 4);
+    out.push('"');
+    if needs_formula_guard {
+        out.push('\'');
+    }
+    for ch in normalized.chars() {
+        if ch == '"' {
+            out.push_str("\"\"");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn write_csv_piece_section(
     csv: &mut String,
     section_title: &str,
@@ -443,12 +470,12 @@ fn write_csv_piece_section(
         let missing = it.count.saturating_sub(owned);
         let _ = write!(
             csv,
-            "\"{}\";\"{}\";\"{}\";\"{}\";\"{}\";{};{};{};{:.2}{}",
-            it.catalog_id,
-            it.name,
-            it.category,
-            it.kind,
-            it.specification,
+            "{};{};{};{};{};{};{};{};{:.2}{}",
+            csv_escape_cell(&it.catalog_id),
+            csv_escape_cell(&it.name),
+            csv_escape_cell(&it.category),
+            csv_escape_cell(&it.kind),
+            csv_escape_cell(&it.specification),
             it.count,
             owned,
             missing,
@@ -475,10 +502,10 @@ pub fn export_bom_csv_with_inventory(
         csv,
         "{};{}{}{};{}{}{};{} ({:.2} m){}{};{} ({:.2} m){}{};{}{}",
         if is_de { "Stueckliste fuer Gleisplan:" } else { "Part List for Layout:" },
-        layout.name,
+        csv_escape_cell(&layout.name),
         crlf,
         if is_de { "Massstab:" } else { "Scale:" },
-        layout.scale,
+        csv_escape_cell(&layout.scale),
         crlf,
         if is_de { "Gleise gesamt:" } else { "Total tracks:" },
         sum.tracks.total_pieces,
@@ -543,8 +570,15 @@ pub fn export_bom_csv_with_inventory(
             let missing = it.count.saturating_sub(owned);
             let _ = write!(
                 csv,
-                "\"{}\";\"{}\";\"{}\";\"{}\";{};{};{}{}",
-                it.name, it.category, it.model_type, it.dimensions, it.count, owned, missing, crlf
+                "{};{};{};{};{};{};{}{}",
+                csv_escape_cell(&it.name),
+                csv_escape_cell(&it.category),
+                csv_escape_cell(&it.model_type),
+                csv_escape_cell(&it.dimensions),
+                it.count,
+                owned,
+                missing,
+                crlf
             );
         }
         let _ = write!(csv, "{crlf}");

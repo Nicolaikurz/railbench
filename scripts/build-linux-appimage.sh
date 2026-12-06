@@ -65,6 +65,27 @@ find_appimagetool() {
     fi
 }
 
+verify_download_sha256() {
+    local FILE="$1"
+    local EXPECTED="$2"
+    local ACTUAL=""
+    if command -v sha256sum &> /dev/null; then
+        ACTUAL="$(sha256sum "$FILE" | awk '{print $1}')"
+    elif command -v shasum &> /dev/null; then
+        ACTUAL="$(shasum -a 256 "$FILE" | awk '{print $1}')"
+    else
+        echo "⚠️  Cannot verify SHA-256 checksum (no sha256sum or shasum found)." >&2
+        return 1
+    fi
+    if [ "$(printf '%s' "$ACTUAL" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$EXPECTED" | tr '[:upper:]' '[:lower:]')" ]; then
+        echo "❌ SHA-256 checksum mismatch for $FILE!" >&2
+        echo "   Expected: $EXPECTED" >&2
+        echo "   Actual:   $ACTUAL" >&2
+        return 1
+    fi
+    return 0
+}
+
 resolve_appimage_runtime() {
     local APPIMAGE_ARCH="$1" # x86_64 | aarch64
     if [ -n "${APPIMAGE_RUNTIME_FILE:-}" ] && [ -f "$APPIMAGE_RUNTIME_FILE" ]; then
@@ -88,6 +109,20 @@ resolve_appimage_runtime() {
     fi
 
     local RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${APPIMAGE_ARCH}"
+    local EXPECTED_SHA="${APPIMAGE_RUNTIME_SHA256:-}"
+    if [ -z "$EXPECTED_SHA" ] && [ "${APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD:-0}" != "1" ]; then
+        echo "⚠️  Refusing to auto-download unverified AppImage runtime-${APPIMAGE_ARCH} from mutable 'continuous' release." >&2
+        echo "   Provide APPIMAGE_RUNTIME_SHA256=<sha256> or install a verified runtime manually:" >&2
+        echo "     mkdir -p ~/.local/share/appimage" >&2
+        echo "     curl -fsSL -o ~/.local/share/appimage/runtime-${APPIMAGE_ARCH} $RUNTIME_URL" >&2
+        echo "     # Verify checksum, then: chmod +x ~/.local/share/appimage/runtime-${APPIMAGE_ARCH}" >&2
+        echo "   (Or set APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD=1 to bypass checksum verification.)" >&2
+        return 1
+    fi
+    if [ -z "$EXPECTED_SHA" ]; then
+        echo "⚠️  Warning: downloading runtime-${APPIMAGE_ARCH} without SHA-256 verification (APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD=1)." >&2
+    fi
+
     local RUNTIME_TMP="${CACHE_RUNTIME}.tmp.$$"
     echo "• Downloading AppImage ${APPIMAGE_ARCH} runtime to $CACHE_RUNTIME..." >&2
     mkdir -p "$(dirname "$CACHE_RUNTIME")"
@@ -102,6 +137,10 @@ resolve_appimage_runtime() {
         fi
     fi
     if [ "$DL_OK" -eq 1 ] && [ -s "$RUNTIME_TMP" ]; then
+        if [ -n "$EXPECTED_SHA" ] && ! verify_download_sha256 "$RUNTIME_TMP" "$EXPECTED_SHA"; then
+            rm -f "$RUNTIME_TMP"
+            return 1
+        fi
         chmod +x "$RUNTIME_TMP"
         mv "$RUNTIME_TMP" "$CACHE_RUNTIME"
         echo "✓ Downloaded runtime-${APPIMAGE_ARCH} -> $CACHE_RUNTIME" >&2
@@ -122,6 +161,18 @@ APPIMAGETOOL_BIN="$(find_appimagetool)"
 if [ -z "$APPIMAGETOOL_BIN" ]; then
     APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${HOST_ARCH}.AppImage"
     APPIMAGETOOL_DEST="$HOME/.local/bin/appimagetool"
+    EXPECTED_TOOL_SHA="${APPIMAGETOOL_SHA256:-}"
+    if [ -z "$EXPECTED_TOOL_SHA" ] && [ "${APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD:-0}" != "1" ]; then
+        echo "⚠️  appimagetool not found, and refusing to auto-download an unverified binary from mutable 'continuous' release."
+        echo "   Provide APPIMAGETOOL_SHA256=<sha256> or install appimagetool manually:"
+        echo "     curl -fsSL -o ~/.local/bin/appimagetool $APPIMAGETOOL_URL"
+        echo "     # Verify checksum, then: chmod +x ~/.local/bin/appimagetool"
+        echo "   (Or set APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD=1 to bypass checksum verification.)"
+        exit 1
+    fi
+    if [ -z "$EXPECTED_TOOL_SHA" ]; then
+        echo "⚠️  Warning: downloading appimagetool without SHA-256 verification (APPIMAGE_ALLOW_UNVERIFIED_DOWNLOAD=1)."
+    fi
     APPIMAGETOOL_TMP="${APPIMAGETOOL_DEST}.tmp.$$"
     echo "• appimagetool not found — downloading to $APPIMAGETOOL_DEST..."
     mkdir -p "$HOME/.local/bin"
@@ -136,6 +187,10 @@ if [ -z "$APPIMAGETOOL_BIN" ]; then
         fi
     fi
     if [ "$DL_OK" -eq 1 ] && [ -s "$APPIMAGETOOL_TMP" ]; then
+        if [ -n "$EXPECTED_TOOL_SHA" ] && ! verify_download_sha256 "$APPIMAGETOOL_TMP" "$EXPECTED_TOOL_SHA"; then
+            rm -f "$APPIMAGETOOL_TMP"
+            exit 1
+        fi
         chmod +x "$APPIMAGETOOL_TMP"
         mv "$APPIMAGETOOL_TMP" "$APPIMAGETOOL_DEST"
         APPIMAGETOOL_BIN="$APPIMAGETOOL_DEST"

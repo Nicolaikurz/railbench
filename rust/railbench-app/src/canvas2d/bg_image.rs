@@ -103,9 +103,40 @@ fn hash_b64_sample(bytes: &[u8]) -> u64 {
     h.finish()
 }
 
+const MAX_BG_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_BG_IMAGE_DIM: u32 = 8192;
+const MAX_BG_IMAGE_ALLOC: u64 = 128 * 1024 * 1024;
+
+fn decode_bg_image_bounded(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    if bytes.len() > MAX_BG_IMAGE_BYTES {
+        return Err(format!(
+            "Background image exceeds {} MB limit",
+            MAX_BG_IMAGE_BYTES / (1024 * 1024)
+        ));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_BG_IMAGE_DIM);
+    limits.max_image_height = Some(MAX_BG_IMAGE_DIM);
+    limits.max_alloc = Some(MAX_BG_IMAGE_ALLOC);
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| format!("Decode failed: {e}"))?;
+    reader.limits(limits);
+    reader
+        .decode()
+        .map_err(|e| format!("Unsupported or corrupt image: {e}"))
+}
+
 fn decode_color_image_from_base64(b64: &str) -> Result<(egui::ColorImage, [usize; 2]), String> {
+    let max_b64_len = (MAX_BG_IMAGE_BYTES * 4) / 3 + 1024;
+    if b64.len() > max_b64_len {
+        return Err(format!(
+            "Background image exceeds {} MB limit",
+            MAX_BG_IMAGE_BYTES / (1024 * 1024)
+        ));
+    }
     let raw = crate::model_tools::base64_decode(b64)?;
-    let dyn_img = image::load_from_memory(&raw).map_err(|e| format!("Decode failed: {e}"))?;
+    let dyn_img = decode_bg_image_bounded(&raw)?;
     let rgba = dyn_img.to_rgba8();
     let w = rgba.width() as usize;
     let h = rgba.height() as usize;
@@ -123,8 +154,7 @@ pub fn load_background_image_from_bytes(
     file_name: Option<String>,
     baseboards: &[BaseboardConfig],
 ) -> Result<(BackgroundImageConfig, [usize; 2]), String> {
-    let dyn_img =
-        image::load_from_memory(bytes).map_err(|e| format!("Unsupported or corrupt image: {e}"))?;
+    let dyn_img = decode_bg_image_bounded(bytes)?;
     let w = dyn_img.width() as usize;
     let h = dyn_img.height() as usize;
     if w == 0 || h == 0 {

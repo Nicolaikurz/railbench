@@ -101,6 +101,79 @@ fn glb_minimal_triangle_parse_and_bounds() {
 }
 
 #[test]
+fn gltf_external_uri_blocks_absolute_traversal_and_symlink_escape() {
+    let base = std::env::temp_dir().join(format!("railbench-gltf-uri-{}", std::process::id()));
+    let sub = base.join("model_dir");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&sub).unwrap();
+
+    let outside_secret = base.join("secret.txt");
+    std::fs::write(&outside_secret, b"TOP_SECRET_DATA").unwrap();
+    let inside_bin = sub.join("mesh.bin");
+    std::fs::write(&inside_bin, b"VALID_BIN").unwrap();
+
+    // Valid relative resource resolves inside model_dir
+    assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "mesh.bin").is_ok());
+    assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "./mesh.bin").is_ok());
+
+    // Parent traversal, absolute path, URL scheme, encoded traversal must be blocked
+    assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "../secret.txt").is_err());
+    assert!(
+        super::gltf::resolve_safe_gltf_uri_path(&sub, outside_secret.to_str().unwrap()).is_err()
+    );
+    assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "file:///etc/passwd").is_err());
+    assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "%2e%2e/secret.txt").is_err());
+
+    // Symlink pointing outside model_dir must be blocked
+    #[cfg(unix)]
+    {
+        let link_path = sub.join("escape.bin");
+        std::os::unix::fs::symlink(&outside_secret, &link_path).unwrap();
+        assert!(super::gltf::resolve_safe_gltf_uri_path(&sub, "escape.bin").is_err());
+    }
+
+    // inline_external_gltf_buffers must NOT embed the outside secret file
+    let gltf_doc = serde_json::json!({
+        "asset": { "version": "2.0" },
+        "buffers": [{ "uri": "../secret.txt", "byteLength": 15 }]
+    })
+    .to_string();
+    let inlined = super::gltf::inline_external_gltf_buffers(&gltf_doc, &sub);
+    assert!(!inlined.contains("data:application/octet-stream;base64,"));
+    assert!(super::gltf::parse_gltf_json(&gltf_doc, None, Some(&sub)).is_err());
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn gltf_malformed_cyclic_nodes_and_huge_accessor_count_do_not_hang_or_oom() {
+    // Cyclic node graph + huge bogus accessor count
+    let bin = vec![0u8; 36];
+    let json = serde_json::json!({
+        "asset": { "version": "2.0" },
+        "buffers": [{ "byteLength": bin.len() }],
+        "bufferViews": [{ "buffer": 0, "byteOffset": 0, "byteLength": bin.len() }],
+        "accessors": [{
+            "bufferView": 0,
+            "componentType": 5126,
+            "count": 4_000_000_000u64,
+            "type": "VEC3"
+        }],
+        "meshes": [{
+            "primitives": [{ "attributes": { "POSITION": 0 } }]
+        }],
+        "nodes": [{ "mesh": 0, "children": [0] }],
+        "scenes": [{ "nodes": [0] }],
+        "scene": 0
+    })
+    .to_string();
+
+    let parsed = super::gltf::parse_gltf_json(&json, Some(&bin), None)
+        .expect("cyclic / invalid count glTF should return cleanly without panic or hang");
+    assert!(parsed.triangles.is_empty());
+}
+
+#[test]
 fn glb_textured_triangle_decodes_uvs_and_embedded_png_texture() {
     let img = image::RgbaImage::from_fn(2, 2, |x, y| {
         image::Rgba([(x * 200) as u8, (y * 200) as u8, 64, 255])

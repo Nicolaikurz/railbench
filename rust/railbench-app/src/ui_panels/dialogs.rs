@@ -489,6 +489,19 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                                     app.collab.host_port = port_u32 as u16;
                                 }
                                 ui.end_row();
+                                ui.label("");
+                                ui.add_enabled(
+                                    !app.collab.is_server_running(),
+                                    egui::Checkbox::new(
+                                        &mut app.collab.allow_lan,
+                                        if is_de {
+                                            "LAN-Zugriff erlauben (0.0.0.0)"
+                                        } else {
+                                            "Allow LAN connections (0.0.0.0)"
+                                        },
+                                    ),
+                                );
+                                ui.end_row();
                             }
                             crate::collab::CollabDialogTab::Join => {
                                 ui.label(if is_de { "Server-URL:" } else { "Server URL:" });
@@ -559,6 +572,23 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
                         }
                     }
                 });
+
+                if (app.collab.dialog_tab == crate::collab::CollabDialogTab::Host
+                    && app.collab.allow_lan)
+                    || (app.collab.dialog_tab == crate::collab::CollabDialogTab::Join
+                        && app.collab.server_url.trim().starts_with("ws://")
+                        && !app.collab.server_url.contains("localhost")
+                        && !app.collab.server_url.contains("127.0.0.1"))
+                {
+                    ui.small(
+                        egui::RichText::new(if is_de {
+                            "⚠ Hinweis: ws:// überträgt Raum-Passwort & Plan unverschlüsselt — nur im vertrauenswürdigen LAN/VPN nutzen."
+                        } else {
+                            "⚠ Note: ws:// sends room password & layout unencrypted — use only on trusted LAN/VPN."
+                        })
+                        .color(Color32::from_rgb(245, 158, 11)),
+                    );
+                }
 
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {

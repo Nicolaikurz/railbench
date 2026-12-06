@@ -9,6 +9,17 @@ static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 /// Atomically writes `data` to `path` via a sibling temporary file and rename,
 /// preventing half-written files on crash or disk-full errors.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    write_atomic_inner(path, data, false)
+}
+
+/// Atomically writes `data` to `path` using a strictly exclusive (`create_new`) temp file
+/// created with owner-only (`0600` on Unix) permissions so sensitive data is never readable
+/// by other local users.
+pub fn write_atomic_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    write_atomic_inner(path, data, true)
+}
+
+fn write_atomic_inner(path: &Path, data: &[u8], private: bool) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
@@ -23,7 +34,18 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp_path = path.with_file_name(format!(".{base}.tmp.{pid}.{seq}"));
 
     let write_res = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp_path)?;
+        let mut f = if private {
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            opts.open(&tmp_path)?
+        } else {
+            std::fs::File::create(&tmp_path)?
+        };
         f.write_all(data)?;
         f.flush()?;
         Ok(())
@@ -130,6 +152,33 @@ mod tests {
             leftovers.is_empty(),
             "unexpected temp files left behind: {leftovers:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_private_writes_and_sets_owner_only_permissions() {
+        let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "railbench-private-test-{}-{}",
+            std::process::id(),
+            seq
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let target = dir.join("settings.json");
+
+        write_atomic_private(&target, b"secret-config").expect("private atomic write");
+        assert_eq!(std::fs::read(&target).unwrap(), b"secret-config");
+
+        write_atomic_private(&target, b"updated-config").expect("private atomic overwrite");
+        assert_eq!(std::fs::read(&target).unwrap(), b"updated-config");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "expected 0600 permissions, got {:o}", mode);
+        }
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

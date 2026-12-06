@@ -44,6 +44,7 @@ impl ThemeMode {
 pub struct CliLaunchOptions {
     pub file_path: Option<String>,
     pub server: bool,
+    pub lan: bool,
     pub port: Option<u16>,
     pub password: Option<String>,
     pub room: Option<String>,
@@ -58,6 +59,9 @@ pub fn parse_cli_args(args: &[String]) -> CliLaunchOptions {
         match args[i].as_str() {
             "--server" | "--collab-server" | "--start-server" | "--autostart-server" | "--serve" => {
                 out.server = true;
+            }
+            "--lan" | "--allow-lan" => {
+                out.lan = true;
             }
             "--port" | "--server-port" | "--collab-port" if i + 1 < args.len() => {
                 out.port = args[i + 1].parse::<u16>().ok();
@@ -169,7 +173,6 @@ pub struct AppSettings {
     pub right_sidebar_width: Option<f32>,
     pub collab_user_name: Option<String>,
     pub collab_user_color: Option<String>,
-    pub collab_password: Option<String>,
     pub viewer3d_env: String,
     pub startup_action: StartupAction,
     pub last_opened_path: Option<String>,
@@ -213,7 +216,6 @@ impl Default for AppSettings {
             right_sidebar_width: None,
             collab_user_name: None,
             collab_user_color: None,
-            collab_password: None,
             viewer3d_env: "hall-landscape".into(),
             startup_action: StartupAction::Ask,
             last_opened_path: None,
@@ -627,9 +629,6 @@ impl AppSettings {
         if let Some(ref c) = self.collab_user_color {
             root.insert("collab_user_color".into(), Value::String(c.clone()));
         }
-        if let Some(ref pw) = self.collab_password {
-            root.insert("collab_password".into(), Value::String(pw.clone()));
-        }
         root.insert("viewer3d_env".into(), Value::String(self.viewer3d_env.clone()));
         root.insert("startup_action".into(), Value::String(self.startup_action.as_str().into()));
         root.insert("perf_monitor_visible".into(), Value::Bool(self.perf_monitor_visible));
@@ -818,9 +817,6 @@ impl AppSettings {
         if let Some(v) = map.get("collab_user_color").and_then(|v| v.as_str()) {
             s.collab_user_color = Some(v.into());
         }
-        if let Some(v) = map.get("collab_password").and_then(|v| v.as_str()) {
-            s.collab_password = Some(v.into());
-        }
         if let Some(Value::Object(km)) = map.get("custom_keymap") {
             for (k, v) in km {
                 if let Some(bind) = v.as_str() {
@@ -862,7 +858,7 @@ impl AppSettings {
         let Some(path) = Self::config_path() else {
             return;
         };
-        let _ = railbench_core::io::write_atomic(&path, self.to_json_string().as_bytes());
+        let _ = railbench_core::io::write_atomic_private(&path, self.to_json_string().as_bytes());
     }
 }
 
@@ -976,5 +972,6 @@ mod tests {
         let conflict = de.find_conflicting_action(KeyAction::Undo, "S").unwrap();
         assert_eq!(conflict.action, KeyAction::ToggleSnapping);
         assert!(de.find_conflicting_action(KeyAction::Undo, "Ctrl+Z").is_none());
+        assert!(!json.contains("collab_password"));
     }
 }

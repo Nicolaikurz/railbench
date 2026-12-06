@@ -16,6 +16,7 @@ pub struct CollabClient {
     pub user_color: String,
     pub dialog_tab: CollabDialogTab,
     pub host_port: u16,
+    pub allow_lan: bool,
     pub show_password: bool,
     pub is_host: bool,
     pub users: Vec<CollabUser>,
@@ -45,6 +46,7 @@ impl Default for CollabClient {
             user_color: color,
             dialog_tab: CollabDialogTab::Host,
             host_port: 3000,
+            allow_lan: false,
             show_password: false,
             is_host: false,
             users: Vec::new(),
@@ -88,7 +90,10 @@ impl CollabClient {
         let room = sanitize_room_name(&self.room_id);
         self.room_id = room.clone();
 
-        match self.server.start(self.host_port, pwd, &room) {
+        match self
+            .server
+            .start_with_bind(self.host_port, pwd, &room, self.allow_lan)
+        {
             Ok(actual_port) => {
                 self.server_url = format!("ws://localhost:{actual_port}/collab");
                 self.connect_with_layout(initial_layout);
@@ -142,7 +147,14 @@ impl CollabClient {
             let (mut socket, _) = match conn {
                 Ok(pair) => pair,
                 Err(e) => {
-                    let _ = in_tx.send(CollabEvent::Disconnected(format!("Connect error: {e}")));
+                    let msg = if url.starts_with("wss://") {
+                        format!(
+                            "Connect error (wss:// TLS is not enabled in native client — use a VPN/SSH tunnel to localhost or ws:// on trusted LAN): {e}"
+                        )
+                    } else {
+                        format!("Connect error: {e}")
+                    };
+                    let _ = in_tx.send(CollabEvent::Error(msg));
                     return;
                 }
             };

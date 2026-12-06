@@ -1,5 +1,13 @@
 use crate::*;
 
+fn display_file_name(path: &str) -> &str {
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(path)
+}
+
 impl RailbenchApp {
     pub fn release_3d_cpu_memory(&mut self) {
         self.scene_3d_bundle = None;
@@ -100,7 +108,7 @@ impl RailbenchApp {
         if let Some(path) = Self::autosave_path() {
             self.layout.simulation = self.vehicle_sim.export_saved_state();
             if let Ok(json) = save_layout_json(&self.layout) {
-                if railbench_core::io::write_atomic(&path, json.as_bytes()).is_ok() {
+                if railbench_core::io::write_atomic_private(&path, json.as_bytes()).is_ok() {
                     self.last_autosave_version = self.layout_version;
                 }
             }
@@ -197,9 +205,6 @@ impl RailbenchApp {
             if !c.trim().is_empty() {
                 app.collab.user_color = c.clone();
             }
-        }
-        if let Some(ref pw) = s.collab_password {
-            app.collab.password = pw.clone();
         }
         app.viewer3d_env = match s.viewer3d_env.as_str() {
             "minimal" => Viewer3DEnv::Minimal,
@@ -304,11 +309,6 @@ impl RailbenchApp {
         if !self.collab.user_color.trim().is_empty() {
             self.app_settings.collab_user_color = Some(self.collab.user_color.clone());
         }
-        self.app_settings.collab_password = if self.collab.password.is_empty() {
-            None
-        } else {
-            Some(self.collab.password.clone())
-        };
         self.app_settings.viewer3d_env = match self.viewer3d_env {
             Viewer3DEnv::HallLandscape => "hall-landscape",
             Viewer3DEnv::Minimal => "minimal",
@@ -387,7 +387,10 @@ impl RailbenchApp {
                 self.lang == Lang::De,
             );
             match railbench_core::io::write_atomic(&path, csv.as_bytes()) {
-                Ok(_) => self.status_message = Some(format!("Exported CSV: {}", path.display())),
+                Ok(_) => {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("part-list.csv");
+                    self.status_message = Some(format!("Exported CSV: {name}"));
+                }
                 Err(e) => self.status_message = Some(format!("CSV export error: {e}")),
             }
         }
@@ -401,7 +404,10 @@ impl RailbenchApp {
         {
             let xml = export_layout_xml(&self.layout);
             match std::fs::write(&path, xml) {
-                Ok(_) => self.status_message = Some(format!("Exported XML: {}", path.display())),
+                Ok(_) => {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("layout.xml");
+                    self.status_message = Some(format!("Exported XML: {name}"));
+                }
                 Err(e) => self.status_message = Some(format!("XML export error: {e}")),
             }
         }
@@ -415,7 +421,10 @@ impl RailbenchApp {
         {
             let svg = export_layout_svg_with_options(&self.layout, &self.catalogs, &self.export_opts);
             match std::fs::write(&path, svg) {
-                Ok(_) => self.status_message = Some(format!("Exported SVG: {}", path.display())),
+                Ok(_) => {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("layout.svg");
+                    self.status_message = Some(format!("Exported SVG: {name}"));
+                }
                 Err(e) => self.status_message = Some(format!("SVG export error: {e}")),
             }
         }
@@ -434,14 +443,21 @@ impl RailbenchApp {
                 self.lang == Lang::De,
             );
             match std::fs::write(&path, pdf) {
-                Ok(_) => self.status_message = Some(format!("Exported PDF: {}", path.display())),
+                Ok(_) => {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("layout.pdf");
+                    self.status_message = Some(format!("Exported PDF: {name}"));
+                }
                 Err(e) => self.status_message = Some(format!("PDF export error: {e}")),
             }
         }
     }
 
-    /// Generates the blueprint PDF into a temporary file and opens it in the OS viewer/printer dialog.
+    /// Generates the blueprint PDF into a private temporary file and opens it in the OS viewer/printer dialog.
     pub fn print_or_open_pdf(&mut self) {
+        use std::io::Write as _;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static PRINT_SEQ: AtomicU64 = AtomicU64::new(1);
+
         let pdf = export_layout_pdf_with_options(
             &self.layout,
             &self.catalogs,
@@ -455,20 +471,62 @@ impl RailbenchApp {
             .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
             .collect();
         let stem = if safe_name.is_empty() { "layout" } else { safe_name.as_str() };
-        let path = std::env::temp_dir().join(format!("railbench-print-{stem}.pdf"));
-        if let Err(e) = std::fs::write(&path, pdf) {
+        let cache_dir = AppSettings::config_dir()
+            .map(|d| d.join("print-cache"))
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("railbench-print-{}", std::process::id())));
+        if let Err(e) = std::fs::create_dir_all(&cache_dir) {
+            self.status_message = Some(format!("PDF dir error: {e}"));
+            return;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o700));
+        }
+        // Sweep stale print PDFs older than 1 hour from our private cache directory
+        if let Ok(entries) = std::fs::read_dir(&cache_dir) {
+            for ent in entries.flatten() {
+                let ep = ent.path();
+                if ep
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("railbench-print-") && n.ends_with(".pdf"))
+                {
+                    if let Ok(meta) = ep.metadata() {
+                        if meta
+                            .modified()
+                            .ok()
+                            .and_then(|m| m.elapsed().ok())
+                            .is_some_and(|age| age > std::time::Duration::from_secs(3600))
+                        {
+                            let _ = std::fs::remove_file(ep);
+                        }
+                    }
+                }
+            }
+        }
+
+        let seq = PRINT_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = cache_dir.join(format!("railbench-print-{stem}-{}-{seq}.pdf", std::process::id()));
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let write_res = opts.open(&path).and_then(|mut f| f.write_all(&pdf));
+        if let Err(e) = write_res {
             self.status_message = Some(format!("PDF write error: {e}"));
             return;
         }
-        let path_str = path.to_string_lossy().into_owned();
+
         #[cfg(target_os = "linux")]
-        let res = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+        let res = std::process::Command::new("xdg-open").arg(&path).spawn();
         #[cfg(target_os = "macos")]
-        let res = std::process::Command::new("open").arg(&path_str).spawn();
+        let res = std::process::Command::new("open").arg(&path).spawn();
         #[cfg(target_os = "windows")]
-        let res = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path_str])
-            .spawn();
+        let res = std::process::Command::new("explorer.exe").arg(&path).spawn();
 
         match res {
             Ok(_) => {
@@ -886,7 +944,7 @@ impl RailbenchApp {
                 };
                 self.saved_layout_version = self.layout_version;
                 self.clear_autosave();
-                self.status_message = Some(format!("Loaded {source_label}"));
+                self.status_message = Some(format!("Loaded {}", display_file_name(source_label)));
                 if let Some(rp) = record_path {
                     self.app_settings.push_recent_file(rp);
                     self.save_current_settings();

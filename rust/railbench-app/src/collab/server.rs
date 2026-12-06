@@ -4,6 +4,19 @@ use std::sync::MutexGuard;
 use super::*;
 
 const MAX_SERVER_CLIENTS: usize = 64;
+const MAX_PERSISTED_LAYOUT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_WS_MESSAGE_BYTES: usize = 20 * 1024 * 1024;
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let max_len = a.len().max(b.len());
+    let mut diff = (a.len() ^ b.len()) as u8;
+    for i in 0..max_len {
+        let ba = a.get(i).copied().unwrap_or(0);
+        let bb = b.get(i).copied().unwrap_or(0);
+        diff |= ba ^ bb;
+    }
+    diff == 0
+}
 
 struct ClientSlotGuard(Arc<AtomicUsize>);
 
@@ -64,7 +77,7 @@ fn save_room_layout_json_to_disk(persist_dir: Option<&Path>, room_name: &str, js
     let Some(path) = room_plan_path(persist_dir, room_name) else {
         return;
     };
-    let _ = railbench_core::io::write_atomic(&path, json.as_bytes());
+    let _ = railbench_core::io::write_atomic_private(&path, json.as_bytes());
 }
 
 impl ServerRoom {
@@ -144,22 +157,34 @@ impl EmbeddedCollabServer {
         Some((local, lan))
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn start(
         &mut self,
         port: u16,
         password: Option<String>,
         default_room: &str,
     ) -> Result<u16, String> {
+        self.start_with_bind(port, password, default_room, false)
+    }
+
+    pub fn start_with_bind(
+        &mut self,
+        port: u16,
+        password: Option<String>,
+        default_room: &str,
+        allow_lan: bool,
+    ) -> Result<u16, String> {
         self.stop();
 
+        let bind_ip = if allow_lan { "0.0.0.0" } else { "127.0.0.1" };
         let listener = if port == 0 {
-            TcpListener::bind(("0.0.0.0", 0))
+            TcpListener::bind((bind_ip, 0))
                 .map_err(|e| format!("Failed to bind ephemeral port: {e}"))?
         } else {
             let mut bound = None;
             let mut last_err = None;
             for candidate in port..=port.saturating_add(20) {
-                match TcpListener::bind(("0.0.0.0", candidate)) {
+                match TcpListener::bind((bind_ip, candidate)) {
                     Ok(l) => {
                         bound = Some(l);
                         break;
@@ -187,12 +212,24 @@ impl EmbeddedCollabServer {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty());
 
+        let persisted_layout =
+            load_room_layout_from_disk(self.persist_dir.as_deref(), &clean_default_room);
+        let mut initial_rooms = HashMap::new();
+        initial_rooms.insert(
+            clean_default_room.clone(),
+            ServerRoom {
+                password: clean_pwd.clone(),
+                layout: persisted_layout,
+                clients: HashMap::new(),
+            },
+        );
+
         let stop_flag = Arc::new(AtomicBool::new(false));
         let state = Arc::new(Mutex::new(ServerRoomsState {
             default_room: clean_default_room,
             default_password: clean_pwd,
             persist_dir: self.persist_dir.clone(),
-            rooms: HashMap::new(),
+            rooms: initial_rooms,
         }));
 
         let flag_clone = Arc::clone(&stop_flag);
@@ -234,7 +271,7 @@ impl EmbeddedCollabServer {
         self.state = state;
         self.accept_thread = Some(handle);
         self.actual_port = bound_port;
-        self.lan_ip = detect_lan_ipv4();
+        self.lan_ip = if allow_lan { detect_lan_ipv4() } else { None };
         Ok(bound_port)
     }
 
@@ -268,8 +305,8 @@ fn handle_server_client(
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_nodelay(true);
     let ws_cfg = tungstenite::protocol::WebSocketConfig::default()
-        .max_message_size(Some(32 * 1024 * 1024))
-        .max_frame_size(Some(16 * 1024 * 1024));
+        .max_message_size(Some(MAX_WS_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_PERSISTED_LAYOUT_BYTES));
     let Ok(mut ws) = tungstenite::accept_with_config(stream, Some(ws_cfg)) else {
         return;
     };
@@ -307,41 +344,52 @@ fn handle_server_client(
                                     .unwrap_or(&guard.default_room),
                             );
 
+                            // Only the host-configured room may be joined; arbitrary room creation
+                            // or access to unrelated saved plans on disk is forbidden.
+                            if room_name != guard.default_room {
+                                drop(guard);
+                                let err_msg = serde_json::json!({
+                                    "type": "error",
+                                    "code": "ROOM_NOT_FOUND",
+                                    "message": "Unknown room.",
+                                })
+                                .to_string();
+                                let _ = ws.send(Message::Text(err_msg.into()));
+                                break 'client_loop;
+                            }
+
                             // Remove from previous room if switching
                             if let Some(prev) = joined_room.take() {
                                 remove_client_from_room(&mut guard, &prev, conn_id);
                             }
 
-                            let default_room_name = guard.default_room.clone();
                             let default_pwd = guard.default_password.clone();
                             let persist_dir = guard.persist_dir.clone();
                             let room = guard.rooms.entry(room_name.clone()).or_insert_with(|| {
-                                let initial_pass = req_pass.clone().or_else(|| {
-                                    if room_name == default_room_name {
-                                        default_pwd.clone()
-                                    } else {
-                                        None
-                                    }
-                                });
                                 let persisted_layout =
                                     load_room_layout_from_disk(persist_dir.as_deref(), &room_name);
                                 ServerRoom {
-                                    password: initial_pass,
+                                    password: default_pwd,
                                     layout: persisted_layout,
                                     clients: HashMap::new(),
                                 }
                             });
 
                             if let Some(ref expected) = room.password {
-                                if req_pass.as_ref() != Some(expected) {
+                                let valid = req_pass.as_deref().is_some_and(|provided| {
+                                    constant_time_eq(provided.as_bytes(), expected.as_bytes())
+                                });
+                                if !valid {
+                                    drop(guard);
                                     let err_msg = serde_json::json!({
                                         "type": "error",
                                         "code": "INVALID_PASSWORD",
                                         "message": "Invalid room password.",
                                     })
                                     .to_string();
-                                    let _ = out_tx.send(err_msg);
-                                    continue;
+                                    let _ = ws.send(Message::Text(err_msg.into()));
+                                    thread::sleep(Duration::from_millis(250));
+                                    break 'client_loop;
                                 }
                             }
 
@@ -350,7 +398,7 @@ fn handle_server_client(
                                 .and_then(|u| u.get("id"))
                                 .and_then(|s| s.as_str())
                                 .filter(|s| !s.is_empty())
-                                .map(ToString::to_string)
+                                .map(|s| s.chars().take(64).collect::<String>())
                                 .unwrap_or_else(|| format!("u-{conn_id}"));
                             let uname = user_val
                                 .and_then(|u| u.get("name"))
@@ -364,8 +412,9 @@ fn handle_server_client(
                             let ucolor = user_val
                                 .and_then(|u| u.get("color"))
                                 .and_then(|s| s.as_str())
-                                .unwrap_or("#3b82f6")
-                                .to_string();
+                                .map(|s| s.trim().chars().take(16).collect::<String>())
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or_else(|| "#3b82f6".to_string());
 
                             let user = CollabUser {
                                 id: uid,
@@ -429,10 +478,15 @@ fn handle_server_client(
                             let Some(ref rname) = joined_room else {
                                 continue;
                             };
-                            let Some(layout_val) = msg.get("layout") else {
+                            let Some(layout_val) = msg.get("layout").filter(|v| v.is_object()) else {
                                 continue;
                             };
-                            let serialized = serde_json::to_string(layout_val).ok();
+                            let Some(serialized) = serde_json::to_string(layout_val)
+                                .ok()
+                                .filter(|s| s.len() <= MAX_PERSISTED_LAYOUT_BYTES)
+                            else {
+                                continue;
+                            };
                             let persist_dir = {
                                 let mut guard = lock_rooms(&state);
                                 let dir = guard.persist_dir.clone();
@@ -455,9 +509,7 @@ fn handle_server_client(
                                 }
                                 dir
                             };
-                            if let Some(json) = serialized {
-                                save_room_layout_json_to_disk(persist_dir.as_deref(), rname, &json);
-                            }
+                            save_room_layout_json_to_disk(persist_dir.as_deref(), rname, &serialized);
                         }
                         "cursor" => {
                             let Some(ref rname) = joined_room else {
@@ -495,7 +547,10 @@ fn handle_server_client(
                                 .and_then(|a| a.as_array())
                                 .map(|a| {
                                     a.iter()
-                                        .filter_map(|s| s.as_str().map(ToString::to_string))
+                                        .take(4096)
+                                        .filter_map(|s| {
+                                            s.as_str().map(|id| id.chars().take(64).collect::<String>())
+                                        })
                                         .collect()
                                 })
                                 .unwrap_or_default();

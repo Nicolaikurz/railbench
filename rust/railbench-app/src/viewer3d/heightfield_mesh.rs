@@ -90,12 +90,17 @@ pub(super) fn push_heightfield_terrain_3d(
 ) {
     use railbench_core::terrain::{sample_heightfield_bilinear, BIOME_WATER};
 
+    const MAX_HEIGHTFIELD_CELLS: usize = 1_048_576;
     let cols = hf.cols;
     let rows = hf.rows;
+    let Some(total) = cols.checked_mul(rows) else {
+        return;
+    };
     if cols < 2
         || rows < 2
-        || hf.heights.len() != cols * rows
-        || hf.materials.len() != cols * rows
+        || total > MAX_HEIGHTFIELD_CELLS
+        || hf.heights.len() != total
+        || hf.materials.len() != total
     {
         return;
     }
@@ -108,7 +113,6 @@ pub(super) fn push_heightfield_terrain_3d(
     let clip_to_support = !support_polys.is_empty();
     let (poly_offsets, poly_coords) = crate::terrain_tools::pack_support_polygons(&support_polys);
 
-    let total = cols * rows;
     let mut raw_h = hf.heights.as_ref().clone();
     let mut mats = hf.materials.as_ref().clone();
     let mut eff_h = raw_h.clone();

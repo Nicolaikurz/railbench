@@ -500,6 +500,10 @@ fn main() -> eframe::Result<()> {
         || std::env::var("RAILBENCH_SERVER")
             .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(false);
+    let cli_lan = cli.lan
+        || std::env::var("RAILBENCH_LAN")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false);
     let cli_port = cli.port.or_else(|| {
         std::env::var("RAILBENCH_PORT")
             .ok()
@@ -598,6 +602,7 @@ fn main() -> eframe::Result<()> {
             if let Some(ref rm) = cli_room {
                 app.collab.room_id = rm.clone();
             }
+            app.collab.allow_lan = cli_lan;
             if cli_server {
                 let initial = app.layout.clone();
                 app.collab.start_host_and_connect(Some(&initial));

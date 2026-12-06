@@ -581,3 +581,15 @@ fn pdf_mountain_and_heightfield_render_2d_topographic_contours_and_peaks() {
         "when separate_terrain_page is enabled, terrain summit labels move onto the Terrain page"
     );
 }
+
+#[test]
+fn bom_csv_neutralizes_formula_injection_and_escapes_quotes() {
+    let (mut layout, catalogs) = sample_export_layout();
+    layout.name = "=SUM(A1;B1)\"injected".into();
+    if let Some(ref mut models) = layout.models {
+        models[0].name = "+cmd|' /C calc'!A0".into();
+    }
+    let csv = export_bom_csv(&layout, &catalogs, false);
+    assert!(csv.contains("\"'=SUM(A1;B1)\"\"injected\""));
+    assert!(csv.contains("\"'+cmd|' /C calc'!A0\""));
+}

@@ -1,4 +1,70 @@
+use std::path::PathBuf;
+
 use super::*;
+
+const MAX_GLTF_EXTERNAL_FILE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_GLTF_IMPORT_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_GLTF_ACCESSOR_COUNT: usize = 2_000_000;
+const MAX_GLTF_TRIANGLES: usize = 500_000;
+const MAX_GLTF_NODE_DEPTH: usize = 128;
+const MAX_GLTF_NODE_VISITS: usize = 16_384;
+const MAX_GLTF_TEXTURE_DIM: u32 = 4096;
+const MAX_GLTF_TEXTURE_ALLOC: u64 = 64 * 1024 * 1024;
+
+/// Resolves an external glTF buffer/image URI strictly within `base_dir`, blocking absolute paths,
+/// URL schemes, `..` traversal, symlink escapes, and oversized files.
+pub(super) fn resolve_safe_gltf_uri_path(base_dir: &Path, uri: &str) -> Result<PathBuf, String> {
+    let trimmed = uri.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('\0')
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains('\\')
+    {
+        return Err(format!("Blocked unsafe glTF URI '{uri}'"));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") || lower.contains("%00") {
+        return Err(format!("Blocked encoded traversal in glTF URI '{uri}'"));
+    }
+    // Block URI schemes (file:, http:, https:, etc.) and Windows drive prefixes (C:)
+    let scheme_prefix = trimmed.split('/').next().unwrap_or("");
+    if scheme_prefix.contains(':') || trimmed.contains(':') {
+        return Err(format!("Blocked URI scheme or drive prefix in glTF URI '{uri}'"));
+    }
+
+    let rel_path = Path::new(trimmed);
+    if !rel_path.is_relative() {
+        return Err(format!("Blocked non-relative glTF URI '{uri}'"));
+    }
+    for comp in rel_path.components() {
+        match comp {
+            std::path::Component::Normal(_) | std::path::Component::CurDir => {}
+            _ => return Err(format!("Blocked path traversal in glTF URI '{uri}'")),
+        }
+    }
+
+    let canon_base = std::fs::canonicalize(base_dir)
+        .map_err(|e| format!("Failed to resolve glTF base directory: {e}"))?;
+    let canon_target = std::fs::canonicalize(canon_base.join(rel_path))
+        .map_err(|e| format!("Failed to resolve glTF resource '{uri}': {e}"))?;
+    if !canon_target.starts_with(&canon_base) {
+        return Err(format!("Blocked glTF symlink/path escape for '{uri}'"));
+    }
+
+    let meta = std::fs::metadata(&canon_target)
+        .map_err(|e| format!("Failed to stat glTF resource '{uri}': {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("glTF resource '{uri}' is not a regular file"));
+    }
+    if meta.len() > MAX_GLTF_EXTERNAL_FILE_BYTES {
+        return Err(format!(
+            "glTF resource '{uri}' exceeds {} MB limit",
+            MAX_GLTF_EXTERNAL_FILE_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(canon_target)
+}
 
 pub fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -266,20 +332,33 @@ fn accessor_slice<'a>(
     let buf_idx = bv.get("buffer")?.as_u64()? as usize;
     let raw = buffers.get(buf_idx)?;
 
-    let count = acc.get("count")?.as_u64()? as usize;
+    let count = usize::try_from(acc.get("count")?.as_u64()?).ok()?;
+    if count > MAX_GLTF_ACCESSOR_COUNT {
+        return None;
+    }
     let comp_type = acc.get("componentType")?.as_u64()?;
     let norm = acc.get("normalized").and_then(|v| v.as_bool()).unwrap_or(false);
     let tcount = type_count(acc.get("type")?.as_str()?);
-    let acc_off = acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-    let bv_off = bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let acc_off = usize::try_from(acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0)).ok()?;
+    let bv_off = usize::try_from(bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0)).ok()?;
+    let base_off = bv_off.checked_add(acc_off)?;
     let comp_sz = component_size(comp_type);
+    let elem_bytes = comp_sz.checked_mul(tcount)?;
     let stride = bv
         .get("byteStride")
         .and_then(|v| v.as_u64())
-        .map(|v| v as usize)
-        .filter(|&s| s >= comp_sz * tcount)
-        .unwrap_or(comp_sz * tcount);
-    Some((raw, count, comp_type, norm, tcount, bv_off + acc_off, comp_sz, stride))
+        .and_then(|v| usize::try_from(v).ok())
+        .filter(|&s| s >= elem_bytes)
+        .unwrap_or(elem_bytes);
+
+    if count > 0 {
+        let last_off = base_off.checked_add(count.checked_sub(1)?.checked_mul(stride)?)?;
+        let end = last_off.checked_add(elem_bytes)?;
+        if end > raw.len() {
+            return None;
+        }
+    }
+    Some((raw, count, comp_type, norm, tcount, base_off, comp_sz, stride))
 }
 
 pub(super) fn read_accessor_vec3(doc: &Value, buffers: &[Vec<u8>], accessor_idx: usize) -> Option<Vec<[f32; 3]>> {
@@ -287,15 +366,16 @@ pub(super) fn read_accessor_vec3(doc: &Value, buffers: &[Vec<u8>], accessor_idx:
         accessor_slice(doc, buffers, accessor_idx)?;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let base = base_off + i * stride;
+        let base = base_off.checked_add(i.checked_mul(stride)?)?;
         let x = read_component_as_f32(raw, base, comp_type, norm)?;
         let y = if tcount >= 2 {
-            read_component_as_f32(raw, base + comp_sz, comp_type, norm).unwrap_or(0.0)
+            read_component_as_f32(raw, base.checked_add(comp_sz)?, comp_type, norm).unwrap_or(0.0)
         } else {
             0.0
         };
         let z = if tcount >= 3 {
-            read_component_as_f32(raw, base + comp_sz * 2, comp_type, norm).unwrap_or(0.0)
+            read_component_as_f32(raw, base.checked_add(comp_sz.checked_mul(2)?)?, comp_type, norm)
+                .unwrap_or(0.0)
         } else {
             0.0
         };
@@ -309,10 +389,10 @@ pub(super) fn read_accessor_vec2(doc: &Value, buffers: &[Vec<u8>], accessor_idx:
         accessor_slice(doc, buffers, accessor_idx)?;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let base = base_off + i * stride;
+        let base = base_off.checked_add(i.checked_mul(stride)?)?;
         let u = read_component_as_f32(raw, base, comp_type, norm)?;
         let v = if tcount >= 2 {
-            read_component_as_f32(raw, base + comp_sz, comp_type, norm).unwrap_or(0.0)
+            read_component_as_f32(raw, base.checked_add(comp_sz)?, comp_type, norm).unwrap_or(0.0)
         } else {
             0.0
         };
@@ -360,14 +440,23 @@ fn decode_gltf_images(
                     &owned
                 } else {
                     let dir = base_dir?;
-                    owned = std::fs::read(dir.join(uri)).ok()?;
+                    let safe_path = resolve_safe_gltf_uri_path(dir, uri).ok()?;
+                    owned = std::fs::read(safe_path).ok()?;
                     &owned
                 }
             } else {
                 return None;
             };
 
-            let mut rgba_img = image::load_from_memory(raw_bytes).ok()?.to_rgba8();
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(MAX_GLTF_TEXTURE_DIM);
+            limits.max_image_height = Some(MAX_GLTF_TEXTURE_DIM);
+            limits.max_alloc = Some(MAX_GLTF_TEXTURE_ALLOC);
+            let mut reader = image::ImageReader::new(std::io::Cursor::new(raw_bytes))
+                .with_guessed_format()
+                .ok()?;
+            reader.limits(limits);
+            let mut rgba_img = reader.decode().ok()?.to_rgba8();
             let (w, h) = rgba_img.dimensions();
             if w > 2048 || h > 2048 {
                 let scale = 2048.0_f64 / (w.max(h) as f64);
@@ -403,21 +492,33 @@ pub(super) fn read_accessor_indices(doc: &Value, buffers: &[Vec<u8>], accessor_i
     let buf_idx = bv.get("buffer")?.as_u64()? as usize;
     let raw = buffers.get(buf_idx)?;
 
-    let count = acc.get("count")?.as_u64()? as usize;
+    let count = usize::try_from(acc.get("count")?.as_u64()?).ok()?;
+    if count > MAX_GLTF_ACCESSOR_COUNT {
+        return None;
+    }
     let comp_type = acc.get("componentType")?.as_u64()?;
-    let acc_off = acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-    let bv_off = bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let acc_off = usize::try_from(acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0)).ok()?;
+    let bv_off = usize::try_from(bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0)).ok()?;
+    let base_off = bv_off.checked_add(acc_off)?;
     let comp_sz = component_size(comp_type);
     let stride = bv
         .get("byteStride")
         .and_then(|v| v.as_u64())
-        .map(|v| v as usize)
+        .and_then(|v| usize::try_from(v).ok())
         .filter(|&s| s >= comp_sz)
         .unwrap_or(comp_sz);
 
+    if count > 0 {
+        let last_off = base_off.checked_add(count.checked_sub(1)?.checked_mul(stride)?)?;
+        let end = last_off.checked_add(comp_sz)?;
+        if end > raw.len() {
+            return None;
+        }
+    }
+
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let base = bv_off + acc_off + i * stride;
+        let base = base_off.checked_add(i.checked_mul(stride)?)?;
         let idx = match comp_type {
             5121 => raw.get(base).copied().map(|v| v as usize)?,
             5123 => read_u16_le(raw, base).map(|v| v as usize)?,
@@ -479,7 +580,8 @@ pub fn parse_gltf_json(
                 if uri.starts_with("data:") {
                     buffers.push(base64_decode(uri)?);
                 } else if let Some(dir) = base_dir {
-                    let data = std::fs::read(dir.join(uri))
+                    let safe_path = resolve_safe_gltf_uri_path(dir, uri)?;
+                    let data = std::fs::read(safe_path)
                         .map_err(|e| format!("Failed to read glTF buffer '{uri}': {e}"))?;
                     buffers.push(data);
                 } else if bi == 0 {
@@ -602,6 +704,9 @@ pub fn parse_gltf_json(
                 .unwrap_or(0.08);
 
             for tri_idx in indices.chunks_exact(3) {
+                if tris.len() >= MAX_GLTF_TRIANGLES {
+                    break;
+                }
                 let (i0, i1, i2) = (tri_idx[0], tri_idx[1], tri_idx[2]);
                 if i0 >= positions.len() || i1 >= positions.len() || i2 >= positions.len() {
                     continue;
@@ -684,23 +789,71 @@ pub fn parse_gltf_json(
             .map(|arr| arr.iter().filter_map(|v| v.as_u64().map(|n| n as usize)).collect())
             .unwrap_or_else(|| if node_arr.is_empty() { vec![] } else { vec![0] });
 
-        let mut stack: Vec<(usize, [f32; 16])> = root_nodes
-            .into_iter()
-            .map(|ni| (ni, mat4_identity()))
-            .collect();
-        while let Some((ni, parent_m)) = stack.pop() {
-            let Some(node) = node_arr.get(ni) else { continue };
-            let world = mat4_mul_col(&parent_m, &node_local_matrix(node));
+        let mut visits = 0usize;
+        #[allow(clippy::too_many_arguments)]
+        fn visit_node(
+            ni: usize,
+            parent_m: &[f32; 16],
+            depth: usize,
+            visits: &mut usize,
+            ancestors: &mut Vec<usize>,
+            node_arr: &[Value],
+            append_mesh: &dyn Fn(usize, &[f32; 16], &mut Vec<CustomMeshTri>, &mut [f32; 3], &mut [f32; 3]),
+            triangles: &mut Vec<CustomMeshTri>,
+            min: &mut [f32; 3],
+            max: &mut [f32; 3],
+        ) {
+            if depth >= MAX_GLTF_NODE_DEPTH
+                || *visits >= MAX_GLTF_NODE_VISITS
+                || triangles.len() >= MAX_GLTF_TRIANGLES
+                || ancestors.contains(&ni)
+            {
+                return;
+            }
+            let Some(node) = node_arr.get(ni) else {
+                return;
+            };
+            *visits += 1;
+            ancestors.push(ni);
+            let world = mat4_mul_col(parent_m, &node_local_matrix(node));
             if let Some(mi) = node.get("mesh").and_then(|v| v.as_u64()) {
-                append_mesh(mi as usize, &world, &mut triangles, &mut min, &mut max);
+                append_mesh(mi as usize, &world, triangles, min, max);
             }
             if let Some(children) = node.get("children").and_then(|v| v.as_array()) {
                 for ch in children {
                     if let Some(ci) = ch.as_u64() {
-                        stack.push((ci as usize, world));
+                        visit_node(
+                            ci as usize,
+                            &world,
+                            depth + 1,
+                            visits,
+                            ancestors,
+                            node_arr,
+                            append_mesh,
+                            triangles,
+                            min,
+                            max,
+                        );
                     }
                 }
             }
+            ancestors.pop();
+        }
+        let ident = mat4_identity();
+        let mut ancestors = Vec::new();
+        for ni in root_nodes {
+            visit_node(
+                ni,
+                &ident,
+                0,
+                &mut visits,
+                &mut ancestors,
+                node_arr,
+                &append_mesh,
+                &mut triangles,
+                &mut min,
+                &mut max,
+            );
         }
     } else if let Some(ms) = meshes {
         let ident = mat4_identity();
@@ -736,7 +889,10 @@ pub(super) fn inline_external_gltf_buffers(json_str: &str, base_dir: &Path) -> S
                 if uri.starts_with("data:") {
                     continue;
                 }
-                if let Ok(bytes) = std::fs::read(base_dir.join(&uri)) {
+                let Ok(safe_path) = resolve_safe_gltf_uri_path(base_dir, &uri) else {
+                    continue;
+                };
+                if let Ok(bytes) = std::fs::read(safe_path) {
                     let mime = if !is_image {
                         "application/octet-stream"
                     } else if uri.to_ascii_lowercase().ends_with(".jpg")
@@ -779,6 +935,14 @@ pub fn import_model_from_path(path: &Path) -> Result<Model3D, String> {
         .and_then(|n| n.to_str())
         .unwrap_or("Custom Model")
         .to_string();
+
+    let meta = std::fs::metadata(path).map_err(|e| format!("Read error: {e}"))?;
+    if meta.len() > MAX_GLTF_IMPORT_FILE_BYTES {
+        return Err(format!(
+            "3D model exceeds {} MB import limit.",
+            MAX_GLTF_IMPORT_FILE_BYTES / (1024 * 1024)
+        ));
+    }
 
     let (parsed, model_type, file_data) = match ext.as_str() {
         "glb" => {

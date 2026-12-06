@@ -745,3 +745,46 @@ fn default_turnout_lantern_is_unlit_and_reflects_branch_position() {
     );
 }
 
+#[test]
+fn heightfield_with_overflowing_or_oversized_dimensions_is_safely_ignored() {
+    use railbench_core::types::TerrainHeightfield;
+    let catalogs = builtin_catalogs();
+    let layout = Layout {
+        name: "OverflowHeightfield".into(),
+        scale: "H0".into(),
+        pieces: Vec::new(),
+        models: None,
+        feed_voltage: None,
+        catenary_feed_voltage: None,
+        catenary_circuit_mode: None,
+        loco_current_ma: None,
+        loco_count: None,
+        train_current_amps: None,
+        turnout_lantern_current_ma: None,
+        turnout_decoder_current_ma: None,
+        layers: None,
+        active_layer_id: None,
+        baseboard: None,
+        baseboards: None,
+        terrain_field: Some(TerrainHeightfield {
+            cols: usize::MAX,
+            rows: 2,
+            min_x: -500.0,
+            min_z: -500.0,
+            max_x: 500.0,
+            max_z: 500.0,
+            heights: Arc::new(Vec::new()),
+            materials: Arc::new(Vec::new()),
+            revision: 1,
+        }),
+        simulation: None,
+        background_image: None,
+    };
+    let opts = Scene3DOptions {
+        env_mode: Viewer3DEnv::Minimal,
+        ..Default::default()
+    };
+    let mesh = build_scene_mesh_3d(&layout, &catalogs, &opts);
+    assert!(mesh.vertices.is_empty());
+}
+

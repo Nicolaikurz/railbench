@@ -287,7 +287,15 @@ sign_app_bundle() {
         echo "• Code signing with rcodesign: $APP_BUNDLE"
         if [ -n "${APPLE_CERT_P12:-}" ] && [ -f "$APPLE_CERT_P12" ]; then
             if [ -n "${APPLE_CERT_PASSWORD:-}" ]; then
-                "$RCODESIGN_BIN" sign --p12-file "$APPLE_CERT_P12" --p12-password "$APPLE_CERT_PASSWORD" "$APP_BUNDLE"
+                local PW_FILE
+                PW_FILE="$(umask 077 && mktemp)"
+                printf '%s' "$APPLE_CERT_PASSWORD" > "$PW_FILE"
+                local SIGN_RC=0
+                "$RCODESIGN_BIN" sign --p12-file "$APPLE_CERT_P12" --p12-password-file "$PW_FILE" "$APP_BUNDLE" || SIGN_RC=$?
+                rm -f "$PW_FILE"
+                if [ "$SIGN_RC" -ne 0 ]; then
+                    return "$SIGN_RC"
+                fi
             else
                 "$RCODESIGN_BIN" sign --p12-file "$APPLE_CERT_P12" "$APP_BUNDLE"
             fi
