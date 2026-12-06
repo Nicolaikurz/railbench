@@ -1,4 +1,4 @@
-# RAILbench – Native Rust Model Railway Track Planner (v26.11.1)
+# RAILbench – Native Rust Model Railway Track Planner (v26.12.1)
 
 An intuitive, fast, and precise native desktop model railway CAD track planning, 3D visualization, terrain sculpting, train cab simulation, and electrical simulation application built in **Rust (`egui` / `eframe` + `wgpu`)**.
 
