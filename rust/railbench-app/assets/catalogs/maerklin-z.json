@@ -409,28 +409,6 @@
       "descriptionEn": "15 mm component length, clips onto the rails; no separate track section",
       "length": 15,
       "gauge": 6.5
-    },
-    {
-      "id": "85051",
-      "name": "Gerades Gleis 220 mm, Betonschwellenoptik",
-      "nameEn": "Straight Track 220 mm, Concrete Tie Appearance",
-      "kind": "straight",
-      "category": "Geraden",
-      "description": "220 mm, Geometrie wie 8505, Betonschwellenoptik",
-      "descriptionEn": "220 mm, same geometry as 8505, concrete tie appearance",
-      "length": 220,
-      "gauge": 6.5
-    },
-    {
-      "id": "85941",
-      "name": "Flexgleis 660 mm, Betonschwellenoptik",
-      "nameEn": "Flex Track 660 mm, Concrete Tie Appearance",
-      "kind": "flex",
-      "category": "Geraden",
-      "description": "660 mm, Geometrie wie 8594, Betonschwellenoptik",
-      "descriptionEn": "660 mm, same geometry as 8594, concrete tie appearance",
-      "length": 660,
-      "gauge": 6.5
     }
   ]
 }
