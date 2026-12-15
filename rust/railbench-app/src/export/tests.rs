@@ -593,3 +593,125 @@ fn bom_csv_neutralizes_formula_injection_and_escapes_quotes() {
     assert!(csv.contains("\"'=SUM(A1;B1)\"\"injected\""));
     assert!(csv.contains("\"'+cmd|' /C calc'!A0\""));
 }
+
+#[test]
+fn svg_and_pdf_export_generic_z_turntable_and_transfer_table() {
+    use railbench_core::types::{Catalog, CatalogEntry, LocalConnector};
+
+    let mut catalogs = builtin_catalogs();
+    let entry_tt = CatalogEntry {
+        id: "8998-exp".into(),
+        name: "Turntable 8998".into(),
+        name_en: None,
+        kind: "turntable".into(),
+        category: "Zubehör".into(),
+        description: String::new(),
+        description_en: None,
+        length: Some(170.0),
+        width: None,
+        radius: Some(85.0),
+        angle: Some(15.0),
+        branch_radius: None,
+        branch_angle: None,
+        branch_length: None,
+        gauge: Some(6.5),
+        has_roadbed: Some(false),
+        is_road: None,
+        road_width: None,
+        local_connectors: None,
+    };
+    let entry_tf = CatalogEntry {
+        id: "8994-exp".into(),
+        name: "Transfer Table 8994".into(),
+        name_en: None,
+        kind: "transfer-table".into(),
+        category: "Zubehör".into(),
+        description: String::new(),
+        description_en: None,
+        length: Some(180.0),
+        width: Some(250.0),
+        radius: None,
+        angle: None,
+        branch_radius: None,
+        branch_angle: None,
+        branch_length: None,
+        gauge: Some(6.5),
+        has_roadbed: Some(false),
+        is_road: None,
+        road_width: None,
+        local_connectors: Some(vec![
+            LocalConnector { x: 0.0, y: 0.0, angle: 180.0 },
+            LocalConnector { x: 180.0, y: 0.0, angle: 0.0 },
+            LocalConnector { x: 0.0, y: 200.0, angle: 180.0 },
+            LocalConnector { x: 180.0, y: 200.0, angle: 0.0 },
+        ]),
+    };
+    catalogs.push(Catalog {
+        id: "z-export-test".into(),
+        name: "Z Export Test".into(),
+        scale: "Z".into(),
+        manufacturer: None,
+        system: None,
+        gauge: Some(6.5),
+        is_road: None,
+        has_roadbed: Some(false),
+        conductors: Some(2),
+        entries: vec![entry_tt.clone(), entry_tf.clone()],
+    });
+
+    let tt_piece = create_piece(
+        "tt-exp".into(),
+        &entry_tt,
+        Transform { x: 200.0, y: 200.0, rotation: 0.0 },
+        Some("layer-1".into()),
+    );
+    let tf_piece = create_piece(
+        "tf-exp".into(),
+        &entry_tf,
+        Transform { x: 500.0, y: 100.0, rotation: 15.0 },
+        Some("layer-1".into()),
+    );
+
+    let layout = Layout {
+        name: "Z Generic Export".into(),
+        scale: "Z".into(),
+        pieces: vec![tt_piece, tf_piece],
+        models: None,
+        feed_voltage: None,
+        catenary_feed_voltage: None,
+        catenary_circuit_mode: None,
+        loco_current_ma: None,
+        loco_count: None,
+        train_current_amps: None,
+        turnout_lantern_current_ma: None,
+        turnout_decoder_current_ma: None,
+        layers: None,
+        active_layer_id: None,
+        baseboard: None,
+        baseboards: None,
+        terrain_field: None,
+        simulation: None,
+        background_image: None,
+    };
+
+    let opts = BlueprintExportOptions {
+        include_overview: true,
+        include_layer_pages: false,
+        include_bom_page: false,
+        show_labels: true,
+        ..Default::default()
+    };
+
+    let svg = export_layout_svg_with_options(&layout, &catalogs, &opts);
+    assert!(svg.contains("<circle cx=\"200.0\" cy=\"200.0\" r=\"85.0\""));
+    assert!(svg.contains("<polygon points="));
+    assert!(svg.contains("8998-exp"));
+    assert!(svg.contains("8994-exp"));
+
+    let pdf = export_layout_pdf_with_options(&layout, &catalogs, &opts, false);
+    let pdf_txt = String::from_utf8_lossy(&pdf);
+    assert!(pdf_txt.starts_with("%PDF-1.4"));
+    assert!(pdf_txt.contains("8998-exp"));
+    assert!(pdf_txt.contains("8994-exp"));
+    assert!(pdf_txt.contains("%%EOF"));
+}

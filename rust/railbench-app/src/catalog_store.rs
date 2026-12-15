@@ -147,6 +147,7 @@ fn normalize_entry_json(val: &mut serde_json::Value) {
         ("description_en", "descriptionEn"),
         ("beschreibungEn", "descriptionEn"),
         ("laenge", "length"),
+        ("breite", "width"),
         ("winkel", "angle"),
         ("abzweigRadius", "branchRadius"),
         ("abzweigWinkel", "branchAngle"),
@@ -524,5 +525,24 @@ mod tests {
 
         let layout_like = r#"{ "name": "My Plan", "pieces": [{ "id": "p1" }] }"#;
         assert!(parse_catalog_json(layout_like).is_err());
+    }
+
+    #[test]
+    fn parse_transfer_table_optional_width_and_breite_alias() {
+        let json = r#"{
+            "id": "z-custom",
+            "name": "Z Custom",
+            "scale": "Z",
+            "gauge": 6.5,
+            "entries": [
+                { "id": "8994", "name": "Transfer Table", "kind": "transfer-table", "length": 180, "width": 250 },
+                { "id": "8994-de", "name": "Schiebebuehne", "kind": "transfer-table", "laenge": 180, "breite": 250 },
+                { "id": "8994-no-w", "name": "No Width", "kind": "transfer-table", "length": 180 }
+            ]
+        }"#;
+        let parsed = parse_catalog_json(json).expect("catalog with optional width parses");
+        assert_eq!(parsed.entries[0].width, Some(250.0));
+        assert_eq!(parsed.entries[1].width, Some(250.0));
+        assert_eq!(parsed.entries[2].width, None);
     }
 }

@@ -242,9 +242,15 @@ fn render_plan_viewport_inner(
 
             if kind == "turntable" {
                 let outer_r = crate::turntables_3d::turntable_outer_radius(p, entry);
-                let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
-                let pit_r = 139.0 * scale_f;
-                let ring_rail_r = 124.0 * scale_f;
+                let is_detailed = crate::turntables_3d::is_detailed_turntable_entry(entry);
+                let pit_r = if is_detailed {
+                    let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                    139.0 * scale_f
+                } else {
+                    let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5);
+                    let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+                    (outer_r - stub_len).max(outer_r * 0.45)
+                };
                 let (cx, cy) = (p.transform.x, p.transform.y);
                 let stroke_circle = |st: &mut String, rad: f64, op: &str| {
                     let steps = 36usize;
@@ -272,8 +278,12 @@ fn render_plan_viewport_inner(
                         let _ = writeln!(stream, "0.12 0.16 0.23 rg 0.38 0.45 0.54 RG 0.8 w");
                     }
                     stroke_circle(stream, pit_r, "B");
-                    let _ = writeln!(stream, "0.58 0.64 0.72 RG 0.7 w");
-                    stroke_circle(stream, ring_rail_r, "S");
+                    if is_detailed {
+                        let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                        let ring_rail_r = 124.0 * scale_f;
+                        let _ = writeln!(stream, "0.58 0.64 0.72 RG 0.7 w");
+                        stroke_circle(stream, ring_rail_r, "S");
+                    }
                     let (tr, tg, tb) = pdf_track_color(kind, false, false, false, opts.monochrome);
                     let _ = writeln!(stream, "{tr:.3} {tg:.3} {tb:.3} RG 0.9 w");
                     for br in sample_track_branches_world(p, entry) {
@@ -305,6 +315,7 @@ fn render_plan_viewport_inner(
             }
 
             if kind == "transfer-table" {
+                let is_detailed = crate::turntables_3d::is_detailed_transfer_table_entry(entry);
                 let outer_cs = crate::turntables_3d::transfer_table_outer_world_corners(p, entry);
                 let pit_cs = crate::turntables_3d::transfer_table_world_rect_corners(
                     p,
@@ -336,18 +347,31 @@ fn render_plan_viewport_inner(
                         let _ = writeln!(stream, "0.12 0.16 0.23 rg 0.38 0.45 0.54 RG 0.8 w");
                     }
                     write_poly(stream, &pit_cs, "B");
-                    let (_, l, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+                    let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+                    let l = (max_x - min_x).max(1.0);
+                    let w = (bot_z - top_z).max(1.0);
                     let to_w = |lx: f64, ly: f64| -> Vec2 {
                         let rp = rotate(Vec2 { x: lx, y: ly }, p.transform.rotation);
                         Vec2 { x: p.transform.x + rp.x, y: p.transform.y + rp.y }
                     };
                     let _ = writeln!(stream, "0.58 0.64 0.72 RG 0.7 w");
-                    for &rx in &[80.0, l * 0.5, l - 80.0] {
-                        let a = to_w(rx, top_z + 12.0);
-                        let b = to_w(rx, bot_z - 12.0);
-                        let (ax, ay) = to_pdf(a.x, a.y);
-                        let (bx, by) = to_pdf(b.x, b.y);
-                        let _ = writeln!(stream, "{ax:.2} {ay:.2} m {bx:.2} {by:.2} l S");
+                    if is_detailed {
+                        for &rx in &[80.0, l * 0.5, l - 80.0] {
+                            let a = to_w(rx, top_z + 12.0);
+                            let b = to_w(rx, bot_z - 12.0);
+                            let (ax, ay) = to_pdf(a.x, a.y);
+                            let (bx, by) = to_pdf(b.x, b.y);
+                            let _ = writeln!(stream, "{ax:.2} {ay:.2} m {bx:.2} {by:.2} l S");
+                        }
+                    } else {
+                        let inset_y = (w * 0.04).clamp(2.0, 8.0).min(w * 0.4);
+                        for &rx in &[min_x + 0.25 * l, max_x - 0.25 * l] {
+                            let a = to_w(rx, top_z + inset_y);
+                            let b = to_w(rx, bot_z - inset_y);
+                            let (ax, ay) = to_pdf(a.x, a.y);
+                            let (bx, by) = to_pdf(b.x, b.y);
+                            let _ = writeln!(stream, "{ax:.2} {ay:.2} m {bx:.2} {by:.2} l S");
+                        }
                     }
                     let (tr, tg, tb) = pdf_track_color(kind, false, false, false, opts.monochrome);
                     let _ = writeln!(stream, "{tr:.3} {tg:.3} {tb:.3} RG 0.9 w");
@@ -362,9 +386,14 @@ fn render_plan_viewport_inner(
                         let _ = writeln!(stream, "S");
                     }
                     if opts.show_labels && scale >= 0.08 {
-                        let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
-                        let bridge_z = track_zs[track_zs.len() / 2] as f64;
-                        let lp = to_w(l * 0.5, bridge_z - 56.0);
+                        let label_y = if is_detailed {
+                            let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
+                            let bridge_z = track_zs[track_zs.len() / 2] as f64;
+                            bridge_z - 56.0
+                        } else {
+                            (top_z + w * 0.25).clamp(top_z + 1.0, bot_z - 1.0)
+                        };
+                        let lp = to_w(0.5 * (min_x + max_x), label_y);
                         let (lx, ly) = to_pdf(lp.x, lp.y);
                         if opts.monochrome {
                             let _ = writeln!(stream, "0.08 0.12 0.20 rg ");

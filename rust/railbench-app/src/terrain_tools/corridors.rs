@@ -359,17 +359,15 @@ pub fn build_connected_corridor_chains(
             continue;
         }
         if kind == Some("transfer-table") {
-            let l = entry_meta.and_then(|e| e.length).unwrap_or(360.0);
-            let zs = crate::turntables_3d::extract_transfer_track_zs(entry_meta);
-            let min_tz = zs[0] as f64;
-            let max_tz = *zs.last().unwrap_or(&309.6) as f64;
-            let top_y = min_tz - 55.2;
-            let bot_y = max_tz + 55.2;
+            let (min_x, max_x, top_y, bot_y) =
+                crate::turntables_3d::transfer_table_local_bounds(entry_meta);
+            let inset_x = ((max_x - min_x) * 0.15).min(30.0);
+            let inset_y = ((bot_y - top_y) * 0.15).min(30.0);
             let mut pts_xze = Vec::new();
             for xi in 0..=6 {
-                let lx = 30.0 + (l - 60.0) * (xi as f64 / 6.0);
+                let lx = (min_x + inset_x) + ((max_x - min_x) - 2.0 * inset_x) * (xi as f64 / 6.0);
                 for yi in 0..=6 {
-                    let ly = (top_y + 30.0) + ((bot_y - top_y) - 60.0) * (yi as f64 / 6.0);
+                    let ly = (top_y + inset_y) + ((bot_y - top_y) - 2.0 * inset_y) * (yi as f64 / 6.0);
                     let rp = rotate(Vec2 { x: lx, y: ly }, p.transform.rotation);
                     pts_xze.push([
                         (p.transform.x + rp.x) as f32,

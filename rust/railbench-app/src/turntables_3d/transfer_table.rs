@@ -9,15 +9,14 @@ pub(crate) fn push_transfer_table_3d(
     e0: f64,
     bridge_z_override: Option<f64>,
 ) {
-    let l = entry.and_then(|e| e.length).unwrap_or(360.0) as f32;
+    let (min_x, max_x, top_z_f64, bot_z_f64) = transfer_table_local_bounds(entry);
+    let l = (max_x - min_x) as f32;
     let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5) as f32;
     let hg = gauge * 0.5;
     let track_zs = extract_transfer_track_zs(entry);
-    let min_tz = track_zs[0];
-    let max_tz = *track_zs.last().unwrap_or(&309.6);
-    let center_z = 0.5 * (min_tz + max_tz);
-    let top_z = min_tz - 55.2;
-    let bot_z = max_tz + 55.2;
+    let top_z = top_z_f64 as f32;
+    let bot_z = bot_z_f64 as f32;
+    let center_z = 0.5 * (top_z + bot_z);
     let plate_d = bot_z - top_z;
 
     let pit_left = 36.0_f32;
@@ -294,6 +293,26 @@ pub(crate) fn push_transfer_table_3d(
     }
 }
 
+pub(crate) fn is_detailed_turntable_entry(entry: Option<&CatalogEntry>) -> bool {
+    entry.is_some_and(|e| e.kind == "turntable" && matches!(e.id.as_str(), "74862" | "66862"))
+}
+
+pub(crate) fn is_detailed_transfer_table_entry(entry: Option<&CatalogEntry>) -> bool {
+    entry.is_some_and(|e| e.kind == "transfer-table" && e.id == "72941")
+}
+
+pub(crate) fn turntable_generic_stub_len(outer_r: f64, gauge: f64) -> f64 {
+    let max_stub = (outer_r * 0.30).max(1.0);
+    let min_stub = (gauge * 0.8).min(max_stub);
+    (outer_r * 0.18).clamp(min_stub, max_stub)
+}
+
+pub(crate) fn transfer_table_generic_stub_len(length: f64, gauge: f64) -> f64 {
+    let max_stub = (length * 0.25).max(1.0);
+    let min_stub = (gauge * 0.8).min(max_stub);
+    (length * 0.12).clamp(min_stub, max_stub)
+}
+
 /// World-space 2D center of a transfer-table's bounding rectangle.
 pub(crate) fn transfer_table_world_rect_corners(
     piece: &TrackPiece,
@@ -301,14 +320,18 @@ pub(crate) fn transfer_table_world_rect_corners(
     margin_x: f64,
     margin_z: f64,
 ) -> [Vec2; 4] {
-    let l = entry.length.unwrap_or(360.0);
-    let zs = extract_transfer_track_zs(Some(entry));
-    let min_tz = zs[0] as f64;
-    let max_tz = *zs.last().unwrap_or(&309.6) as f64;
-    let p_left = 36.0 - margin_x;
-    let p_right = (l - 36.0) + margin_x;
-    let p_top = (min_tz - 55.2) + 6.0 - margin_z;
-    let p_bot = (max_tz + 55.2) - 6.0 + margin_z;
+    let (min_x, max_x, top_z, bot_z) = transfer_table_local_bounds(Some(entry));
+    let l = (max_x - min_x).max(1.0);
+    let w = (bot_z - top_z).max(1.0);
+    let (apron, wall) = if is_detailed_transfer_table_entry(Some(entry)) {
+        (36.0, 6.0)
+    } else {
+        ((l * 0.10).clamp(4.0, 36.0), (w * 0.02).clamp(2.0, 6.0))
+    };
+    let p_left = min_x + apron - margin_x;
+    let p_right = max_x - apron + margin_x;
+    let p_top = top_z + wall - margin_z;
+    let p_bot = bot_z - wall + margin_z;
     let to_w = |lx: f64, ly: f64| -> Vec2 {
         let rp = rotate(Vec2 { x: lx, y: ly }, piece.transform.rotation);
         Vec2 {
@@ -325,22 +348,65 @@ pub(crate) fn transfer_table_world_rect_corners(
 }
 
 pub(crate) fn turntable_outer_radius(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> f64 {
-    entry.and_then(|e| e.radius).unwrap_or_else(|| {
-        piece
-            .connectors
-            .first()
-            .map(|c| (c.x - piece.transform.x).hypot(c.y - piece.transform.y))
-            .filter(|&r| r > 20.0)
-            .unwrap_or(189.0)
-    })
+    entry
+        .and_then(|e| e.radius)
+        .filter(|&r| r.is_finite() && r > 0.0)
+        .or_else(|| {
+            entry
+                .and_then(|e| e.length)
+                .filter(|&l| l.is_finite() && l > 0.0)
+                .map(|l| l * 0.5)
+        })
+        .unwrap_or_else(|| {
+            let max_r = piece
+                .connectors
+                .iter()
+                .map(|c| (c.x - piece.transform.x).hypot(c.y - piece.transform.y))
+                .fold(0.0_f64, f64::max);
+            if max_r > 5.0 { max_r } else { 189.0 }
+        })
 }
 
 pub(crate) fn transfer_table_local_bounds(entry: Option<&CatalogEntry>) -> (f64, f64, f64, f64) {
-    let l = entry.and_then(|e| e.length).unwrap_or(360.0);
+    let l = entry
+        .and_then(|e| e.length)
+        .filter(|&v| v.is_finite() && v > 0.0)
+        .unwrap_or(360.0);
+    let (min_x, max_x) = match entry.and_then(|e| e.local_connectors.as_ref()) {
+        Some(lcs) if !lcs.is_empty() => {
+            let mut cx_min = f64::INFINITY;
+            let mut cx_max = f64::NEG_INFINITY;
+            let mut cos_sum = 0.0_f64;
+            for c in lcs {
+                cx_min = cx_min.min(c.x);
+                cx_max = cx_max.max(c.x);
+                cos_sum += c.angle.to_radians().cos();
+            }
+            if cx_max - cx_min > 1.0 {
+                let span = l.max(cx_max - cx_min);
+                let cx = 0.5 * (cx_min + cx_max);
+                (cx - span * 0.5, cx + span * 0.5)
+            } else if cos_sum > 0.0 {
+                (cx_min - l, cx_min)
+            } else {
+                (cx_min, cx_min + l)
+            }
+        }
+        _ => (0.0, l),
+    };
+
     let zs = extract_transfer_track_zs(entry);
     let min_tz = zs[0] as f64;
     let max_tz = *zs.last().unwrap_or(&309.6) as f64;
-    (0.0, l, min_tz - 55.2, max_tz + 55.2)
+    let (top_y, bot_y) = match entry.and_then(|e| e.width).filter(|&w| w.is_finite() && w > 0.0) {
+        Some(w) => {
+            let center_y = 0.5 * (min_tz + max_tz);
+            let half_w = (w * 0.5).max((max_tz - min_tz) * 0.5);
+            (center_y - half_w, center_y + half_w)
+        }
+        None => (min_tz - 55.2, max_tz + 55.2),
+    };
+    (min_x, max_x, top_y, bot_y)
 }
 
 pub(crate) fn transfer_table_outer_world_corners(

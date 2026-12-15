@@ -441,6 +441,187 @@ pub(super) fn draw_piece_label_and_badges(
     }
 }
 
+fn special_rim_style(
+    is_selected: bool,
+    power_sim_enabled: bool,
+    color_mode: ColorMode,
+    ballast_col: Color32,
+    is_active_layer: bool,
+) -> (f32, Color32) {
+    if is_selected {
+        (2.4_f32, Color32::from_rgb(56, 189, 248))
+    } else if power_sim_enabled || color_mode == ColorMode::Layers {
+        (if power_sim_enabled { 2.6_f32 } else { 2.2_f32 }, ballast_col)
+    } else {
+        let col = if is_active_layer {
+            Color32::from_rgb(71, 85, 105)
+        } else {
+            desaturate_color(Color32::from_rgb(71, 85, 105), 0.78, 0.72)
+        };
+        (1.5_f32, col)
+    }
+}
+
+fn draw_connector_inward_stubs_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    connectors: &[railbench_core::types::Connector],
+    stub_len: f64,
+    hg: f64,
+    rail_w: f32,
+    rail_col: Color32,
+) {
+    for c in connectors {
+        let rad = c.angle.to_radians();
+        let (ca, sa) = (rad.cos(), rad.sin());
+        let (in_x, in_y) = (-ca, -sa);
+        let (nx, ny) = (-sa, ca);
+        for side in [-1.0_f64, 1.0] {
+            let ox = nx * side * hg;
+            let oy = ny * side * hg;
+            painter.line_segment(
+                [
+                    camera.world_to_screen(rect, c.x + ox, c.y + oy),
+                    camera.world_to_screen(rect, c.x + in_x * stub_len + ox, c.y + in_y * stub_len + oy),
+                ],
+                Stroke::new(rail_w, rail_col),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_generic_turntable_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    piece: &TrackPiece,
+    entry: Option<&CatalogEntry>,
+    gauge: f64,
+    rail_w: f32,
+    rail_col: Color32,
+    ballast_col: Color32,
+    ballast_w: f32,
+    color_mode: ColorMode,
+    is_selected: bool,
+    is_active_layer: bool,
+    is_editable: bool,
+    show_labels: bool,
+    power_sim_enabled: bool,
+    piece_power: Option<&PiecePowerResult>,
+    bridge_angle_deg: f64,
+    accessory_buttons: &mut Vec<TrackAccessoryButton>,
+) {
+    let outer_r = crate::turntables_3d::turntable_outer_radius(piece, entry);
+    let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+    let inner_r = (outer_r - stub_len).max(outer_r * 0.45);
+    let hg = gauge * 0.5;
+    let center = camera.world_to_screen(rect, piece.transform.x, piece.transform.y);
+    let to_scr_bridge = |lx: f64, ly: f64| -> Pos2 {
+        let rp = rotate(Vec2 { x: lx, y: ly }, piece.transform.rotation + bridge_angle_deg);
+        camera.world_to_screen(rect, piece.transform.x + rp.x, piece.transform.y + rp.y)
+    };
+
+    if is_selected {
+        painter.circle_filled(
+            center,
+            (outer_r as f32) * camera.zoom + 4.5,
+            Color32::from_rgba_unmultiplied(56, 189, 248, 95),
+        );
+    }
+
+    let mut base_col = Color32::from_rgb(71, 85, 105);
+    let mut pit_col = Color32::from_rgb(30, 41, 59);
+    let mut guide_col = Color32::from_rgb(100, 116, 139);
+    if !is_active_layer && !is_selected {
+        base_col = desaturate_color(base_col, 0.78, 0.72);
+        pit_col = desaturate_color(pit_col, 0.78, 0.72);
+        guide_col = desaturate_color(guide_col, 0.78, 0.72);
+    }
+    if piece.has_tunnel == Some(true) {
+        base_col = Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), 120);
+        pit_col = Color32::from_rgba_unmultiplied(pit_col.r(), pit_col.g(), pit_col.b(), 120);
+    }
+
+    painter.circle_filled(center, (outer_r as f32) * camera.zoom, base_col);
+    painter.circle_filled(center, (inner_r as f32) * camera.zoom, pit_col);
+    painter.circle_stroke(
+        center,
+        (inner_r as f32) * camera.zoom,
+        Stroke::new((1.4 * camera.zoom).clamp(0.9, 2.2), guide_col),
+    );
+    painter.circle_stroke(
+        center,
+        ((outer_r * 0.08).max(3.0) as f32) * camera.zoom,
+        Stroke::new((1.2 * camera.zoom).clamp(0.8, 2.0), guide_col),
+    );
+
+    let (rim_w, rim_col) = special_rim_style(
+        is_selected,
+        power_sim_enabled,
+        color_mode,
+        ballast_col,
+        is_active_layer,
+    );
+    painter.circle_stroke(center, (outer_r as f32) * camera.zoom, Stroke::new(rim_w, rim_col));
+
+    let bridge_hw = (hg * 1.35).max(gauge * 0.75);
+    let deck_poly = vec![
+        to_scr_bridge(-inner_r, -bridge_hw),
+        to_scr_bridge(inner_r, -bridge_hw),
+        to_scr_bridge(inner_r, bridge_hw),
+        to_scr_bridge(-inner_r, bridge_hw),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        deck_poly,
+        Color32::from_rgb(54, 74, 70),
+        Stroke::new((1.1 * camera.zoom).clamp(0.8, 1.8), guide_col),
+    ));
+    for side in [-1.0_f64, 1.0] {
+        painter.line_segment(
+            [to_scr_bridge(-inner_r, side * hg), to_scr_bridge(inner_r, side * hg)],
+            Stroke::new(rail_w, rail_col),
+        );
+    }
+
+    draw_connector_inward_stubs_2d(
+        painter,
+        rect,
+        camera,
+        &piece.connectors,
+        stub_len,
+        hg,
+        rail_w,
+        rail_col,
+    );
+
+    let label_rp = rotate(Vec2 { x: 0.0, y: -inner_r * 0.42 }, piece.transform.rotation);
+    let label_world = Vec2 {
+        x: piece.transform.x + label_rp.x,
+        y: piece.transform.y + label_rp.y,
+    };
+    draw_piece_label_and_badges(
+        painter,
+        rect,
+        camera,
+        piece,
+        entry,
+        label_world,
+        ballast_w,
+        gauge,
+        false,
+        is_selected,
+        is_active_layer,
+        is_editable,
+        show_labels,
+        power_sim_enabled,
+        piece_power,
+        None,
+        accessory_buttons,
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_turntable_2d(
     painter: &egui::Painter,
@@ -464,6 +645,30 @@ pub(super) fn draw_turntable_2d(
     bridge_angle_deg: f64,
     accessory_buttons: &mut Vec<TrackAccessoryButton>,
 ) {
+    if !crate::turntables_3d::is_detailed_turntable_entry(entry) {
+        draw_generic_turntable_2d(
+            painter,
+            rect,
+            camera,
+            piece,
+            entry,
+            gauge,
+            rail_w,
+            rail_col,
+            ballast_col,
+            ballast_w,
+            color_mode,
+            is_selected,
+            is_active_layer,
+            is_editable,
+            show_labels,
+            power_sim_enabled,
+            piece_power,
+            bridge_angle_deg,
+            accessory_buttons,
+        );
+        return;
+    }
     let outer_r = crate::turntables_3d::turntable_outer_radius(piece, entry);
     let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
     let pit_r = 139.0 * scale_f;
@@ -676,6 +881,162 @@ pub(super) fn draw_turntable_2d(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn draw_generic_transfer_table_2d(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    piece: &TrackPiece,
+    entry: Option<&CatalogEntry>,
+    gauge: f64,
+    rail_w: f32,
+    rail_col: Color32,
+    ballast_col: Color32,
+    ballast_w: f32,
+    color_mode: ColorMode,
+    is_selected: bool,
+    is_active_layer: bool,
+    is_editable: bool,
+    show_labels: bool,
+    power_sim_enabled: bool,
+    piece_power: Option<&PiecePowerResult>,
+    bridge_z_override: Option<f64>,
+    accessory_buttons: &mut Vec<TrackAccessoryButton>,
+) {
+    let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+    let l = (max_x - min_x).max(1.0);
+    let w = (bot_z - top_z).max(1.0);
+    let stub_len = crate::turntables_3d::transfer_table_generic_stub_len(l, gauge);
+    let pit_margin = (w * 0.04).clamp(2.0, 8.0);
+    let pit_left = min_x + stub_len;
+    let pit_right = max_x - stub_len;
+    let pit_top = (top_z + pit_margin).min(top_z + w * 0.5 - 0.5);
+    let pit_bot = (bot_z - pit_margin).max(top_z + w * 0.5 + 0.5);
+
+    let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
+    let default_bridge_z = track_zs[track_zs.len() / 2] as f64;
+    let bridge_z = bridge_z_override
+        .unwrap_or(default_bridge_z)
+        .clamp(pit_top, pit_bot);
+    let bridge_cx = 0.5 * (min_x + max_x);
+    let hg = gauge * 0.5;
+
+    let to_scr = |lx: f64, ly: f64| -> Pos2 {
+        let rp = rotate(Vec2 { x: lx, y: ly }, piece.transform.rotation);
+        camera.world_to_screen(rect, piece.transform.x + rp.x, piece.transform.y + rp.y)
+    };
+    let quad_pts = |x0: f64, x1: f64, y0: f64, y1: f64| -> Vec<Pos2> {
+        vec![to_scr(x0, y0), to_scr(x1, y0), to_scr(x1, y1), to_scr(x0, y1)]
+    };
+
+    if is_selected {
+        let pad = 4.5 / (camera.zoom as f64).max(0.1);
+        painter.add(egui::Shape::convex_polygon(
+            quad_pts(min_x - pad, max_x + pad, top_z - pad, bot_z + pad),
+            Color32::from_rgba_unmultiplied(56, 189, 248, 95),
+            Stroke::NONE,
+        ));
+    }
+
+    let mut base_col = Color32::from_rgb(71, 85, 105);
+    let mut pit_col = Color32::from_rgb(30, 41, 59);
+    let mut guide_col = Color32::from_rgb(100, 116, 139);
+    if !is_active_layer && !is_selected {
+        base_col = desaturate_color(base_col, 0.78, 0.72);
+        pit_col = desaturate_color(pit_col, 0.78, 0.72);
+        guide_col = desaturate_color(guide_col, 0.78, 0.72);
+    }
+    if piece.has_tunnel == Some(true) {
+        base_col = Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), 120);
+        pit_col = Color32::from_rgba_unmultiplied(pit_col.r(), pit_col.g(), pit_col.b(), 120);
+    }
+
+    painter.add(egui::Shape::convex_polygon(
+        quad_pts(min_x, max_x, top_z, bot_z),
+        base_col,
+        Stroke::NONE,
+    ));
+
+    if pit_right > pit_left && pit_bot > pit_top {
+        painter.add(egui::Shape::convex_polygon(
+            quad_pts(pit_left, pit_right, pit_top, pit_bot),
+            pit_col,
+            Stroke::new((1.4 * camera.zoom).clamp(0.9, 2.2), guide_col),
+        ));
+        let pit_w = pit_right - pit_left;
+        for rx in [pit_left + 0.25 * pit_w, pit_right - 0.25 * pit_w] {
+            painter.line_segment(
+                [to_scr(rx, pit_top + 1.0), to_scr(rx, pit_bot - 1.0)],
+                Stroke::new((1.1 * camera.zoom).clamp(0.7, 1.8), guide_col),
+            );
+        }
+    }
+
+    let (rim_w, rim_col) = special_rim_style(
+        is_selected,
+        power_sim_enabled,
+        color_mode,
+        ballast_col,
+        is_active_layer,
+    );
+    painter.add(egui::Shape::closed_line(
+        quad_pts(min_x, max_x, top_z, bot_z),
+        Stroke::new(rim_w, rim_col),
+    ));
+
+    let bridge_hw = (hg * 1.35).max(gauge * 0.75);
+    let bx0 = pit_left + 0.5;
+    let bx1 = pit_right - 0.5;
+    if bx1 > bx0 {
+        painter.add(egui::Shape::convex_polygon(
+            quad_pts(bx0, bx1, bridge_z - bridge_hw, bridge_z + bridge_hw),
+            Color32::from_rgb(54, 74, 70),
+            Stroke::new((1.1 * camera.zoom).clamp(0.8, 1.8), guide_col),
+        ));
+        for side in [-1.0_f64, 1.0] {
+            let rz = bridge_z + side * hg;
+            painter.line_segment([to_scr(bx0, rz), to_scr(bx1, rz)], Stroke::new(rail_w, rail_col));
+        }
+    }
+
+    draw_connector_inward_stubs_2d(
+        painter,
+        rect,
+        camera,
+        &piece.connectors,
+        stub_len,
+        hg,
+        rail_w,
+        rail_col,
+    );
+
+    let label_y = (top_z + w * 0.25).clamp(top_z + 1.0, bot_z - 1.0);
+    let label_rp = rotate(Vec2 { x: bridge_cx, y: label_y }, piece.transform.rotation);
+    let label_world = Vec2 {
+        x: piece.transform.x + label_rp.x,
+        y: piece.transform.y + label_rp.y,
+    };
+    draw_piece_label_and_badges(
+        painter,
+        rect,
+        camera,
+        piece,
+        entry,
+        label_world,
+        ballast_w,
+        gauge,
+        false,
+        is_selected,
+        is_active_layer,
+        is_editable,
+        show_labels,
+        power_sim_enabled,
+        piece_power,
+        None,
+        accessory_buttons,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_transfer_table_2d(
     painter: &egui::Painter,
     rect: Rect,
@@ -700,6 +1061,30 @@ pub(super) fn draw_transfer_table_2d(
     bridge_z_override: Option<f64>,
     accessory_buttons: &mut Vec<TrackAccessoryButton>,
 ) {
+    if !crate::turntables_3d::is_detailed_transfer_table_entry(entry) {
+        draw_generic_transfer_table_2d(
+            painter,
+            rect,
+            camera,
+            piece,
+            entry,
+            gauge,
+            rail_w,
+            rail_col,
+            ballast_col,
+            ballast_w,
+            color_mode,
+            is_selected,
+            is_active_layer,
+            is_editable,
+            show_labels,
+            power_sim_enabled,
+            piece_power,
+            bridge_z_override,
+            accessory_buttons,
+        );
+        return;
+    }
     let (_, l, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
     let pit_left = 36.0;
     let pit_right = l - 36.0;

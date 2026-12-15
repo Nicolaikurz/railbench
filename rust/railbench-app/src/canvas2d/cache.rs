@@ -264,7 +264,9 @@ impl Canvas2DCache {
         let mut active_piece_keys: HashSet<(String, bool)> = HashSet::new();
         for piece in &layout.pieces {
             if let Some(entry) = find_entry(catalogs, &piece.catalog_id) {
-                if matches!(entry.kind.as_str(), "turntable" | "transfer-table") {
+                if crate::turntables_3d::is_detailed_turntable_entry(Some(entry))
+                    || crate::turntables_3d::is_detailed_transfer_table_entry(Some(entry))
+                {
                     let key = (piece.catalog_id.clone(), piece.has_tunnel == Some(true));
                     active_piece_keys.insert(key.clone());
                     self.piece_top_proto_cache

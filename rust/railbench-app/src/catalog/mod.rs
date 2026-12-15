@@ -234,6 +234,30 @@ pub fn local_connectors(entry: &CatalogEntry) -> Vec<Connector> {
     }
 
     match entry.kind.as_str() {
+        "turntable" => {
+            let r = entry
+                .radius
+                .or_else(|| entry.length.map(|l| l * 0.5))
+                .filter(|&v| v.is_finite() && v > 0.0)
+                .unwrap_or(189.0);
+            let step = entry
+                .angle
+                .filter(|&a| a.is_finite() && a > 0.0 && a <= 180.0)
+                .unwrap_or(12.0);
+            let count = ((360.0 / step).round() as usize).clamp(2, 72);
+            (0..count)
+                .map(|i| {
+                    let deg = norm_angle_deg(i as f64 * step);
+                    let rad = deg2rad(deg);
+                    Connector {
+                        x: r * rad.cos(),
+                        y: r * rad.sin(),
+                        angle: deg,
+                        connected_to: None,
+                    }
+                })
+                .collect()
+        }
         "transfer-table" => {
             let l = entry.length.unwrap_or(360.0);
             let spacing = 77.4;
@@ -520,6 +544,20 @@ pub fn is_feeder_entry(entry: &CatalogEntry) -> bool {
 pub fn is_isolating_entry(entry: &CatalogEntry) -> bool {
     if matches!(entry.kind.as_str(), "isolating" | "isolator") {
         return true;
+    }
+    if matches!(
+        entry.kind.as_str(),
+        "turnout-left"
+            | "turnout-right"
+            | "curved-turnout-left"
+            | "curved-turnout-right"
+            | "three-way"
+            | "double-slip"
+            | "crossing"
+            | "turntable"
+            | "transfer-table"
+    ) {
+        return false;
     }
     entry_matches_keywords(
         entry,

@@ -11,35 +11,78 @@ pub(crate) fn sample_track_branches_world(piece: &TrackPiece, entry: Option<&Cat
         };
         if e.kind == "turntable" {
             let outer_r = crate::turntables_3d::turntable_outer_radius(piece, entry);
-            let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
-            let pit_r = 139.0 * scale_f;
-            let slot_angles: Vec<f64> = e
-                .local_connectors
-                .as_ref()
-                .filter(|lc| !lc.is_empty())
-                .map(|lc| lc.iter().map(|c| c.angle).collect())
-                .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
-            let mut out = Vec::with_capacity(1 + slot_angles.len());
-            out.push(vec![to_w(-pit_r, 0.0), to_w(pit_r, 0.0)]);
-            for deg in slot_angles {
-                let rad = deg2rad(deg);
-                let (ca, sa) = (rad.cos(), rad.sin());
-                out.push(vec![to_w(pit_r * ca, pit_r * sa), to_w(outer_r * ca, outer_r * sa)]);
+            if crate::turntables_3d::is_detailed_turntable_entry(entry) {
+                let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                let pit_r = 139.0 * scale_f;
+                let slot_angles: Vec<f64> = e
+                    .local_connectors
+                    .as_ref()
+                    .filter(|lc| !lc.is_empty())
+                    .map(|lc| lc.iter().map(|c| c.angle).collect())
+                    .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
+                let mut out = Vec::with_capacity(1 + slot_angles.len());
+                out.push(vec![to_w(-pit_r, 0.0), to_w(pit_r, 0.0)]);
+                for deg in slot_angles {
+                    let rad = deg2rad(deg);
+                    let (ca, sa) = (rad.cos(), rad.sin());
+                    out.push(vec![to_w(pit_r * ca, pit_r * sa), to_w(outer_r * ca, outer_r * sa)]);
+                }
+                return out;
+            }
+            let gauge = e.gauge.unwrap_or(16.5);
+            let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+            let inner_r = (outer_r - stub_len).max(outer_r * 0.45);
+            let mut out = Vec::with_capacity(1 + piece.connectors.len());
+            out.push(vec![to_w(-inner_r, 0.0), to_w(inner_r, 0.0)]);
+            for c in &piece.connectors {
+                let rad = deg2rad(c.angle);
+                let (in_x, in_y) = (-rad.cos(), -rad.sin());
+                out.push(vec![
+                    Vec2 { x: c.x, y: c.y },
+                    Vec2 {
+                        x: c.x + in_x * stub_len,
+                        y: c.y + in_y * stub_len,
+                    },
+                ]);
             }
             return out;
         }
         if e.kind == "transfer-table" {
-            let l = e.length.unwrap_or(360.0);
-            let pit_left = 36.0;
-            let pit_right = l - 36.0;
+            if crate::turntables_3d::is_detailed_transfer_table_entry(entry) {
+                let l = e.length.unwrap_or(360.0);
+                let pit_left = 36.0;
+                let pit_right = l - 36.0;
+                let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
+                let bridge_z = track_zs[track_zs.len() / 2] as f64;
+                let mut out = Vec::with_capacity(1 + track_zs.len() * 2);
+                out.push(vec![to_w(pit_left, bridge_z), to_w(pit_right, bridge_z)]);
+                for &tzf in &track_zs {
+                    let tz = tzf as f64;
+                    out.push(vec![to_w(0.0, tz), to_w(pit_left, tz)]);
+                    out.push(vec![to_w(pit_right, tz), to_w(l, tz)]);
+                }
+                return out;
+            }
+            let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+            let l = (max_x - min_x).max(1.0);
+            let gauge = e.gauge.unwrap_or(16.5);
+            let stub_len = crate::turntables_3d::transfer_table_generic_stub_len(l, gauge);
+            let pit_left = (min_x + stub_len).min(max_x);
+            let pit_right = (max_x - stub_len).max(min_x);
             let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
-            let bridge_z = track_zs[track_zs.len() / 2] as f64;
-            let mut out = Vec::with_capacity(1 + track_zs.len() * 2);
+            let bridge_z = (track_zs[track_zs.len() / 2] as f64).clamp(top_z, bot_z);
+            let mut out = Vec::with_capacity(1 + piece.connectors.len());
             out.push(vec![to_w(pit_left, bridge_z), to_w(pit_right, bridge_z)]);
-            for &tzf in &track_zs {
-                let tz = tzf as f64;
-                out.push(vec![to_w(0.0, tz), to_w(pit_left, tz)]);
-                out.push(vec![to_w(pit_right, tz), to_w(l, tz)]);
+            for c in &piece.connectors {
+                let rad = deg2rad(c.angle);
+                let (in_x, in_y) = (-rad.cos(), -rad.sin());
+                out.push(vec![
+                    Vec2 { x: c.x, y: c.y },
+                    Vec2 {
+                        x: c.x + in_x * stub_len,
+                        y: c.y + in_y * stub_len,
+                    },
+                ]);
             }
             return out;
         }
@@ -321,9 +364,15 @@ pub fn export_layout_svg_with_options(
 
         if kind == "turntable" {
             let outer_r = crate::turntables_3d::turntable_outer_radius(p, entry);
-            let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
-            let pit_r = 139.0 * scale_f;
-            let ring_rail_r = 124.0 * scale_f;
+            let is_detailed = crate::turntables_3d::is_detailed_turntable_entry(entry);
+            let pit_r = if is_detailed {
+                let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                139.0 * scale_f
+            } else {
+                let gauge = entry.and_then(|e| e.gauge).unwrap_or(16.5);
+                let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+                (outer_r - stub_len).max(outer_r * 0.45)
+            };
             let (cx, cy) = (p.transform.x, p.transform.y);
             let pit_fill = if opts.monochrome { "#e2e8f0" } else { "#1e293b" };
             let _ = writeln!(
@@ -334,10 +383,14 @@ pub fn export_layout_svg_with_options(
                 svg,
                 r##"  <circle cx="{cx:.1}" cy="{cy:.1}" r="{pit_r:.1}" fill="{pit_fill}" stroke="#64748b" stroke-width="2"/>"##
             );
-            let _ = writeln!(
-                svg,
-                r##"  <circle cx="{cx:.1}" cy="{cy:.1}" r="{ring_rail_r:.1}" fill="none" stroke="#94a3b8" stroke-width="1.5"/>"##
-            );
+            if is_detailed {
+                let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                let ring_rail_r = 124.0 * scale_f;
+                let _ = writeln!(
+                    svg,
+                    r##"  <circle cx="{cx:.1}" cy="{cy:.1}" r="{ring_rail_r:.1}" fill="none" stroke="#94a3b8" stroke-width="1.5"/>"##
+                );
+            }
             for br in sample_track_branches_world(p, entry) {
                 if br.len() < 2 {
                     continue;
@@ -366,6 +419,7 @@ pub fn export_layout_svg_with_options(
         }
 
         if kind == "transfer-table" {
+            let is_detailed = crate::turntables_3d::is_detailed_transfer_table_entry(entry);
             let outer_cs = crate::turntables_3d::transfer_table_outer_world_corners(p, entry);
             let pit_cs = crate::turntables_3d::transfer_table_world_rect_corners(
                 p,
@@ -392,7 +446,9 @@ pub fn export_layout_svg_with_options(
                 svg,
                 r##"  <polygon points="{pit_s}" fill="{pit_fill}" stroke="#64748b" stroke-width="2"/>"##
             );
-            let (_, l, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+            let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+            let l = (max_x - min_x).max(1.0);
+            let w = (bot_z - top_z).max(1.0);
             let to_w = |lx: f64, ly: f64| -> Vec2 {
                 let rp = rotate(Vec2 { x: lx, y: ly }, p.transform.rotation);
                 Vec2 {
@@ -400,14 +456,27 @@ pub fn export_layout_svg_with_options(
                     y: p.transform.y + rp.y,
                 }
             };
-            for &rx in &[80.0, l * 0.5, l - 80.0] {
-                let a = to_w(rx, top_z + 12.0);
-                let b = to_w(rx, bot_z - 12.0);
-                let _ = writeln!(
-                    svg,
-                    r##"  <line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="1.5"/>"##,
-                    a.x, a.y, b.x, b.y
-                );
+            if is_detailed {
+                for &rx in &[80.0, l * 0.5, l - 80.0] {
+                    let a = to_w(rx, top_z + 12.0);
+                    let b = to_w(rx, bot_z - 12.0);
+                    let _ = writeln!(
+                        svg,
+                        r##"  <line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="1.5"/>"##,
+                        a.x, a.y, b.x, b.y
+                    );
+                }
+            } else {
+                let inset_y = (w * 0.04).clamp(2.0, 8.0).min(w * 0.4);
+                for &rx in &[min_x + 0.25 * l, max_x - 0.25 * l] {
+                    let a = to_w(rx, top_z + inset_y);
+                    let b = to_w(rx, bot_z - inset_y);
+                    let _ = writeln!(
+                        svg,
+                        r##"  <line x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}" stroke="#94a3b8" stroke-width="1.5"/>"##,
+                        a.x, a.y, b.x, b.y
+                    );
+                }
             }
             for br in sample_track_branches_world(p, entry) {
                 if br.len() < 2 {
@@ -424,9 +493,14 @@ pub fn export_layout_svg_with_options(
                 );
             }
             if opts.show_labels {
-                let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
-                let bridge_z = track_zs[track_zs.len() / 2] as f64;
-                let lp = to_w(l * 0.5, bridge_z - 56.0);
+                let label_y = if is_detailed {
+                    let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
+                    let bridge_z = track_zs[track_zs.len() / 2] as f64;
+                    bridge_z - 56.0
+                } else {
+                    (top_z + w * 0.25).clamp(top_z + 1.0, bot_z - 1.0)
+                };
+                let lp = to_w(0.5 * (min_x + max_x), label_y);
                 let lbl_col = if opts.monochrome { "#0f172a" } else { "#f8fafc" };
                 let _ = writeln!(
                     svg,

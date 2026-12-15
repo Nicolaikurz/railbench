@@ -265,4 +265,9 @@ pub(crate) use turntable::{push_turntable_3d, extract_transfer_track_zs};
 mod transfer_table;
 #[allow(unused_imports)]
 use transfer_table::*;
-pub(crate) use transfer_table::{push_transfer_table_3d, transfer_table_world_rect_corners, turntable_outer_radius, transfer_table_local_bounds, transfer_table_outer_world_corners};
+pub(crate) use transfer_table::{
+    is_detailed_transfer_table_entry, is_detailed_turntable_entry, push_transfer_table_3d,
+    transfer_table_generic_stub_len, transfer_table_local_bounds,
+    transfer_table_outer_world_corners, transfer_table_world_rect_corners,
+    turntable_generic_stub_len, turntable_outer_radius,
+};

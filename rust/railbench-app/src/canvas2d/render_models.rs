@@ -128,35 +128,78 @@ pub(super) fn piece_branches_world(piece: &TrackPiece, entry: Option<&CatalogEnt
         };
         if e.kind == "turntable" {
             let outer_r = crate::turntables_3d::turntable_outer_radius(piece, entry);
-            let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
-            let pit_r = 139.0 * scale_f;
-            let slot_angles: Vec<f64> = e
-                .local_connectors
-                .as_ref()
-                .filter(|lc| !lc.is_empty())
-                .map(|lc| lc.iter().map(|c| c.angle).collect())
-                .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
-            let mut out = Vec::with_capacity(1 + slot_angles.len());
-            out.push(vec![to_w(-pit_r, 0.0), to_w(pit_r, 0.0)]);
-            for deg in slot_angles {
-                let rad = deg.to_radians();
-                let (ca, sa) = (rad.cos(), rad.sin());
-                out.push(vec![to_w(pit_r * ca, pit_r * sa), to_w(outer_r * ca, outer_r * sa)]);
+            if crate::turntables_3d::is_detailed_turntable_entry(entry) {
+                let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                let pit_r = 139.0 * scale_f;
+                let slot_angles: Vec<f64> = e
+                    .local_connectors
+                    .as_ref()
+                    .filter(|lc| !lc.is_empty())
+                    .map(|lc| lc.iter().map(|c| c.angle).collect())
+                    .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
+                let mut out = Vec::with_capacity(1 + slot_angles.len());
+                out.push(vec![to_w(-pit_r, 0.0), to_w(pit_r, 0.0)]);
+                for deg in slot_angles {
+                    let rad = deg.to_radians();
+                    let (ca, sa) = (rad.cos(), rad.sin());
+                    out.push(vec![to_w(pit_r * ca, pit_r * sa), to_w(outer_r * ca, outer_r * sa)]);
+                }
+                return out;
+            }
+            let gauge = e.gauge.unwrap_or(16.5);
+            let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+            let inner_r = (outer_r - stub_len).max(outer_r * 0.45);
+            let mut out = Vec::with_capacity(1 + piece.connectors.len());
+            out.push(vec![to_w(-inner_r, 0.0), to_w(inner_r, 0.0)]);
+            for c in &piece.connectors {
+                let rad = c.angle.to_radians();
+                let (in_x, in_y) = (-rad.cos(), -rad.sin());
+                out.push(vec![
+                    Vec2 { x: c.x, y: c.y },
+                    Vec2 {
+                        x: c.x + in_x * stub_len,
+                        y: c.y + in_y * stub_len,
+                    },
+                ]);
             }
             return out;
         }
         if e.kind == "transfer-table" {
-            let l = e.length.unwrap_or(360.0);
-            let pit_left = 36.0;
-            let pit_right = l - 36.0;
+            if crate::turntables_3d::is_detailed_transfer_table_entry(entry) {
+                let l = e.length.unwrap_or(360.0);
+                let pit_left = 36.0;
+                let pit_right = l - 36.0;
+                let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
+                let bridge_z = track_zs[track_zs.len() / 2] as f64;
+                let mut out = Vec::with_capacity(1 + track_zs.len() * 2);
+                out.push(vec![to_w(pit_left, bridge_z), to_w(pit_right, bridge_z)]);
+                for &tzf in &track_zs {
+                    let tz = tzf as f64;
+                    out.push(vec![to_w(0.0, tz), to_w(pit_left, tz)]);
+                    out.push(vec![to_w(pit_right, tz), to_w(l, tz)]);
+                }
+                return out;
+            }
+            let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(entry);
+            let l = (max_x - min_x).max(1.0);
+            let gauge = e.gauge.unwrap_or(16.5);
+            let stub_len = crate::turntables_3d::transfer_table_generic_stub_len(l, gauge);
+            let pit_left = (min_x + stub_len).min(max_x);
+            let pit_right = (max_x - stub_len).max(min_x);
             let track_zs = crate::turntables_3d::extract_transfer_track_zs(entry);
-            let bridge_z = track_zs[track_zs.len() / 2] as f64;
-            let mut out = Vec::with_capacity(1 + track_zs.len() * 2);
+            let bridge_z = (track_zs[track_zs.len() / 2] as f64).clamp(top_z, bot_z);
+            let mut out = Vec::with_capacity(1 + piece.connectors.len());
             out.push(vec![to_w(pit_left, bridge_z), to_w(pit_right, bridge_z)]);
-            for &tzf in &track_zs {
-                let tz = tzf as f64;
-                out.push(vec![to_w(0.0, tz), to_w(pit_left, tz)]);
-                out.push(vec![to_w(pit_right, tz), to_w(l, tz)]);
+            for c in &piece.connectors {
+                let rad = c.angle.to_radians();
+                let (in_x, in_y) = (-rad.cos(), -rad.sin());
+                out.push(vec![
+                    Vec2 { x: c.x, y: c.y },
+                    Vec2 {
+                        x: c.x + in_x * stub_len,
+                        y: c.y + in_y * stub_len,
+                    },
+                ]);
             }
             return out;
         }
