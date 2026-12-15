@@ -199,133 +199,203 @@ pub(super) fn draw_overlays_and_context_menu(
                 let ghost_pit_col = Color32::from_rgba_unmultiplied(15, 23, 42, 95);
                 if entry.kind == "turntable" {
                     let outer_r = crate::turntables_3d::turntable_outer_radius(&ghost, Some(entry));
-                    let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
-                    let pit_r = 139.0 * scale_f;
-                    let ring_rail_r = 124.0 * scale_f;
                     let gauge = entry.gauge.unwrap_or(16.5);
                     let hg = gauge * 0.5;
-                    let girder_z = (hg + 4.2).max(12.6);
                     let center = camera.world_to_screen(rect, ghost.transform.x, ghost.transform.y);
                     let to_g = |lx: f64, ly: f64| -> Pos2 {
                         camera.world_to_screen(rect, ghost.transform.x + lx, ghost.transform.y + ly)
                     };
-                    painter.circle_filled(center, (outer_r as f32) * camera.zoom, ghost_fill_col);
-                    painter.circle_stroke(center, (outer_r as f32) * camera.zoom, Stroke::new(1.8_f32, ghost_stroke_col));
-                    painter.circle_filled(center, (pit_r as f32) * camera.zoom, ghost_pit_col);
-                    painter.circle_stroke(center, (pit_r as f32) * camera.zoom, Stroke::new(1.4_f32, ghost_stroke_col));
-                    painter.circle_stroke(center, (ring_rail_r as f32) * camera.zoom, Stroke::new(1.0_f32, ghost_stroke_col));
+                    if crate::turntables_3d::is_detailed_turntable_entry(Some(entry)) {
+                        let scale_f = (outer_r / 189.0).clamp(0.4, 2.5);
+                        let pit_r = 139.0 * scale_f;
+                        let ring_rail_r = 124.0 * scale_f;
+                        let girder_z = (hg + 4.2).max(12.6);
+                        painter.circle_filled(center, (outer_r as f32) * camera.zoom, ghost_fill_col);
+                        painter.circle_stroke(center, (outer_r as f32) * camera.zoom, Stroke::new(1.8_f32, ghost_stroke_col));
+                        painter.circle_filled(center, (pit_r as f32) * camera.zoom, ghost_pit_col);
+                        painter.circle_stroke(center, (pit_r as f32) * camera.zoom, Stroke::new(1.4_f32, ghost_stroke_col));
+                        painter.circle_stroke(center, (ring_rail_r as f32) * camera.zoom, Stroke::new(1.0_f32, ghost_stroke_col));
 
-                    let hb = pit_r - 1.0;
-                    let bridge_pts = vec![
-                        to_g(-hb, -girder_z),
-                        to_g(hb, -girder_z),
-                        to_g(hb, girder_z),
-                        to_g(-hb, girder_z),
-                    ];
-                    painter.add(egui::Shape::convex_polygon(
-                        bridge_pts,
-                        Color32::from_rgba_unmultiplied(56, 189, 248, 70),
-                        Stroke::new(1.4_f32, ghost_stroke_col),
-                    ));
-                    let cab_cx = -16.0 * scale_f;
-                    let cab_hw = 17.0 * scale_f;
-                    let cab_z0 = girder_z + 7.7;
-                    let cab_z1 = cab_z0 + 20.5 * scale_f;
-                    let cab_pts = vec![
-                        to_g(cab_cx - cab_hw, cab_z0),
-                        to_g(cab_cx + cab_hw, cab_z0),
-                        to_g(cab_cx + cab_hw, cab_z1),
-                        to_g(cab_cx - cab_hw, cab_z1),
-                    ];
-                    painter.add(egui::Shape::convex_polygon(
-                        cab_pts,
-                        ghost_fill_col,
-                        Stroke::new(1.2_f32, ghost_stroke_col),
-                    ));
-                    for side in [-1.0_f64, 1.0] {
-                        painter.line_segment(
-                            [to_g(-hb, side * hg), to_g(hb, side * hg)],
+                        let hb = pit_r - 1.0;
+                        let bridge_pts = vec![
+                            to_g(-hb, -girder_z),
+                            to_g(hb, -girder_z),
+                            to_g(hb, girder_z),
+                            to_g(-hb, girder_z),
+                        ];
+                        painter.add(egui::Shape::convex_polygon(
+                            bridge_pts,
+                            Color32::from_rgba_unmultiplied(56, 189, 248, 70),
                             Stroke::new(1.4_f32, ghost_stroke_col),
-                        );
-                    }
-                    let slot_angles: Vec<f64> = entry
-                        .local_connectors
-                        .as_ref()
-                        .filter(|lc| !lc.is_empty())
-                        .map(|lc| lc.iter().map(|c| c.angle).collect())
-                        .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
-                    for deg in slot_angles {
-                        let rad = deg.to_radians();
-                        let (ca, sa) = (rad.cos(), rad.sin());
-                        painter.line_segment(
-                            [to_g(pit_r * ca, pit_r * sa), to_g(outer_r * ca, outer_r * sa)],
+                        ));
+                        let cab_cx = -16.0 * scale_f;
+                        let cab_hw = 17.0 * scale_f;
+                        let cab_z0 = girder_z + 7.7;
+                        let cab_z1 = cab_z0 + 20.5 * scale_f;
+                        let cab_pts = vec![
+                            to_g(cab_cx - cab_hw, cab_z0),
+                            to_g(cab_cx + cab_hw, cab_z0),
+                            to_g(cab_cx + cab_hw, cab_z1),
+                            to_g(cab_cx - cab_hw, cab_z1),
+                        ];
+                        painter.add(egui::Shape::convex_polygon(
+                            cab_pts,
+                            ghost_fill_col,
                             Stroke::new(1.2_f32, ghost_stroke_col),
-                        );
+                        ));
+                        for side in [-1.0_f64, 1.0] {
+                            painter.line_segment(
+                                [to_g(-hb, side * hg), to_g(hb, side * hg)],
+                                Stroke::new(1.4_f32, ghost_stroke_col),
+                            );
+                        }
+                        let slot_angles: Vec<f64> = entry
+                            .local_connectors
+                            .as_ref()
+                            .filter(|lc| !lc.is_empty())
+                            .map(|lc| lc.iter().map(|c| c.angle).collect())
+                            .unwrap_or_else(|| (0..30).map(|i| i as f64 * 12.0).collect());
+                        for deg in slot_angles {
+                            let rad = deg.to_radians();
+                            let (ca, sa) = (rad.cos(), rad.sin());
+                            painter.line_segment(
+                                [to_g(pit_r * ca, pit_r * sa), to_g(outer_r * ca, outer_r * sa)],
+                                Stroke::new(1.2_f32, ghost_stroke_col),
+                            );
+                        }
+                    } else {
+                        let stub_len = crate::turntables_3d::turntable_generic_stub_len(outer_r, gauge);
+                        let inner_r = (outer_r - stub_len).max(outer_r * 0.45);
+                        painter.circle_filled(center, (outer_r as f32) * camera.zoom, ghost_fill_col);
+                        painter.circle_stroke(center, (outer_r as f32) * camera.zoom, Stroke::new(1.8_f32, ghost_stroke_col));
+                        painter.circle_filled(center, (inner_r as f32) * camera.zoom, ghost_pit_col);
+                        painter.circle_stroke(center, (inner_r as f32) * camera.zoom, Stroke::new(1.4_f32, ghost_stroke_col));
+                        for side in [-1.0_f64, 1.0] {
+                            painter.line_segment(
+                                [to_g(-inner_r, side * hg), to_g(inner_r, side * hg)],
+                                Stroke::new(1.4_f32, ghost_stroke_col),
+                            );
+                        }
+                        for c in &ghost.connectors {
+                            let rad = c.angle.to_radians();
+                            let (in_x, in_y) = (-rad.cos(), -rad.sin());
+                            painter.line_segment(
+                                [
+                                    camera.world_to_screen(rect, c.x, c.y),
+                                    camera.world_to_screen(rect, c.x + in_x * stub_len, c.y + in_y * stub_len),
+                                ],
+                                Stroke::new(1.2_f32, ghost_stroke_col),
+                            );
+                        }
                     }
                 } else if entry.kind == "transfer-table" {
-                    let (_, l, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(Some(entry));
-                    let pit_left = 36.0;
-                    let pit_right = l - 36.0;
-                    let pit_top = top_z + 6.0;
-                    let pit_bot = bot_z - 6.0;
+                    let (min_x, max_x, top_z, bot_z) = crate::turntables_3d::transfer_table_local_bounds(Some(entry));
+                    let l = (max_x - min_x).max(1.0);
+                    let w = (bot_z - top_z).max(1.0);
                     let track_zs = crate::turntables_3d::extract_transfer_track_zs(Some(entry));
-                    let bridge_cx = l * 0.5;
                     let bridge_z = track_zs[track_zs.len() / 2] as f64;
                     let gauge = entry.gauge.unwrap_or(16.5);
                     let hg = gauge * 0.5;
-                    let girder_z = (hg + 4.2).max(12.6);
                     let to_g = |lx: f64, ly: f64| -> Pos2 {
                         camera.world_to_screen(rect, ghost.transform.x + lx, ghost.transform.y + ly)
                     };
                     let rect_pts = |x0: f64, x1: f64, y0: f64, y1: f64| -> Vec<Pos2> {
                         vec![to_g(x0, y0), to_g(x1, y0), to_g(x1, y1), to_g(x0, y1)]
                     };
-                    painter.add(egui::Shape::convex_polygon(
-                        rect_pts(0.0, l, top_z, bot_z),
-                        ghost_fill_col,
-                        Stroke::new(1.8_f32, ghost_stroke_col),
-                    ));
-                    painter.add(egui::Shape::convex_polygon(
-                        rect_pts(pit_left, pit_right, pit_top, pit_bot),
-                        ghost_pit_col,
-                        Stroke::new(1.4_f32, ghost_stroke_col),
-                    ));
-                    for rx in [pit_left + 44.0, l * 0.5, pit_right - 44.0] {
-                        painter.line_segment(
-                            [to_g(rx, pit_top + 6.0), to_g(rx, pit_bot - 6.0)],
-                            Stroke::new(1.1_f32, ghost_stroke_col),
-                        );
-                    }
-                    painter.add(egui::Shape::convex_polygon(
-                        rect_pts(pit_left + 1.0, pit_right - 1.0, bridge_z - girder_z, bridge_z + girder_z),
-                        Color32::from_rgba_unmultiplied(56, 189, 248, 70),
-                        Stroke::new(1.4_f32, ghost_stroke_col),
-                    ));
-                    let cab_cx = bridge_cx - 34.0;
-                    let cab_z0 = bridge_z + girder_z + 7.7;
-                    painter.add(egui::Shape::convex_polygon(
-                        rect_pts(cab_cx - 18.0, cab_cx + 18.0, cab_z0, cab_z0 + 21.0),
-                        ghost_fill_col,
-                        Stroke::new(1.2_f32, ghost_stroke_col),
-                    ));
-                    for side in [-1.0_f64, 1.0] {
-                        painter.line_segment(
-                            [
-                                to_g(pit_left + 1.0, bridge_z + side * hg),
-                                to_g(pit_right - 1.0, bridge_z + side * hg),
-                            ],
+                    if crate::turntables_3d::is_detailed_transfer_table_entry(Some(entry)) {
+                        let pit_left = 36.0;
+                        let pit_right = l - 36.0;
+                        let pit_top = top_z + 6.0;
+                        let pit_bot = bot_z - 6.0;
+                        let bridge_cx = l * 0.5;
+                        let girder_z = (hg + 4.2).max(12.6);
+                        painter.add(egui::Shape::convex_polygon(
+                            rect_pts(0.0, l, top_z, bot_z),
+                            ghost_fill_col,
+                            Stroke::new(1.8_f32, ghost_stroke_col),
+                        ));
+                        painter.add(egui::Shape::convex_polygon(
+                            rect_pts(pit_left, pit_right, pit_top, pit_bot),
+                            ghost_pit_col,
                             Stroke::new(1.4_f32, ghost_stroke_col),
-                        );
-                    }
-                    for &tzf in &track_zs {
-                        let tz = tzf as f64;
+                        ));
+                        for rx in [pit_left + 44.0, l * 0.5, pit_right - 44.0] {
+                            painter.line_segment(
+                                [to_g(rx, pit_top + 6.0), to_g(rx, pit_bot - 6.0)],
+                                Stroke::new(1.1_f32, ghost_stroke_col),
+                            );
+                        }
+                        painter.add(egui::Shape::convex_polygon(
+                            rect_pts(pit_left + 1.0, pit_right - 1.0, bridge_z - girder_z, bridge_z + girder_z),
+                            Color32::from_rgba_unmultiplied(56, 189, 248, 70),
+                            Stroke::new(1.4_f32, ghost_stroke_col),
+                        ));
+                        let cab_cx = bridge_cx - 34.0;
+                        let cab_z0 = bridge_z + girder_z + 7.7;
+                        painter.add(egui::Shape::convex_polygon(
+                            rect_pts(cab_cx - 18.0, cab_cx + 18.0, cab_z0, cab_z0 + 21.0),
+                            ghost_fill_col,
+                            Stroke::new(1.2_f32, ghost_stroke_col),
+                        ));
                         for side in [-1.0_f64, 1.0] {
                             painter.line_segment(
-                                [to_g(0.0, tz + side * hg), to_g(pit_left, tz + side * hg)],
-                                Stroke::new(1.2_f32, ghost_stroke_col),
+                                [
+                                    to_g(pit_left + 1.0, bridge_z + side * hg),
+                                    to_g(pit_right - 1.0, bridge_z + side * hg),
+                                ],
+                                Stroke::new(1.4_f32, ghost_stroke_col),
                             );
+                        }
+                        for &tzf in &track_zs {
+                            let tz = tzf as f64;
+                            for side in [-1.0_f64, 1.0] {
+                                painter.line_segment(
+                                    [to_g(0.0, tz + side * hg), to_g(pit_left, tz + side * hg)],
+                                    Stroke::new(1.2_f32, ghost_stroke_col),
+                                );
+                                painter.line_segment(
+                                    [to_g(pit_right, tz + side * hg), to_g(l, tz + side * hg)],
+                                    Stroke::new(1.2_f32, ghost_stroke_col),
+                                );
+                            }
+                        }
+                    } else {
+                        let stub_len = crate::turntables_3d::transfer_table_generic_stub_len(l, gauge);
+                        let pit_margin = (w * 0.04).clamp(2.0, 8.0);
+                        let pit_left = min_x + stub_len;
+                        let pit_right = max_x - stub_len;
+                        let pit_top = (top_z + pit_margin).min(top_z + w * 0.5 - 0.5);
+                        let pit_bot = (bot_z - pit_margin).max(top_z + w * 0.5 + 0.5);
+                        let clamped_bz = bridge_z.clamp(pit_top, pit_bot);
+                        painter.add(egui::Shape::convex_polygon(
+                            rect_pts(min_x, max_x, top_z, bot_z),
+                            ghost_fill_col,
+                            Stroke::new(1.8_f32, ghost_stroke_col),
+                        ));
+                        if pit_right > pit_left && pit_bot > pit_top {
+                            painter.add(egui::Shape::convex_polygon(
+                                rect_pts(pit_left, pit_right, pit_top, pit_bot),
+                                ghost_pit_col,
+                                Stroke::new(1.4_f32, ghost_stroke_col),
+                            ));
+                            for side in [-1.0_f64, 1.0] {
+                                painter.line_segment(
+                                    [
+                                        to_g(pit_left + 0.5, clamped_bz + side * hg),
+                                        to_g(pit_right - 0.5, clamped_bz + side * hg),
+                                    ],
+                                    Stroke::new(1.4_f32, ghost_stroke_col),
+                                );
+                            }
+                        }
+                        for c in &ghost.connectors {
+                            let rad = c.angle.to_radians();
+                            let (in_x, in_y) = (-rad.cos(), -rad.sin());
                             painter.line_segment(
-                                [to_g(pit_right, tz + side * hg), to_g(l, tz + side * hg)],
+                                [
+                                    camera.world_to_screen(rect, c.x, c.y),
+                                    camera.world_to_screen(rect, c.x + in_x * stub_len, c.y + in_y * stub_len),
+                                ],
                                 Stroke::new(1.2_f32, ghost_stroke_col),
                             );
                         }

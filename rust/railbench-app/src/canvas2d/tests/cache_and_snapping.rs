@@ -173,6 +173,7 @@ fn track_snapping_requires_same_level_and_marks_level_mismatch_yellow() {
         description: String::new(),
         description_en: None,
         length: Some(180.0),
+        width: None,
         radius: None,
         angle: None,
         branch_radius: None,
@@ -604,5 +605,207 @@ fn road_t_junction_and_round_turnaround_geometry() {
         let e = find_entry(&catalogs, id).unwrap_or_else(|| panic!("{id} exists"));
         assert!(crate::catalog::is_road_roundabout(e), "{id} should be recognized as roundabout");
     }
+}
+
+#[test]
+fn generic_z_transfer_table_and_turntable_bounds_cache_and_snapping() {
+    use railbench_core::snapping::update_layout_connections;
+    use railbench_core::types::{Catalog, CatalogEntry, LocalConnector};
+
+    let mut cats = builtin_catalogs();
+
+    // 1. Generic Z-scale transfer table (Märklin 8994 style: 180x250 mm, 9 tracks @ 25 mm)
+    let mut lcs_8994 = Vec::new();
+    for i in 0..9 {
+        lcs_8994.push(LocalConnector {
+            x: 0.0,
+            y: i as f64 * 25.0,
+            angle: 180.0,
+        });
+        lcs_8994.push(LocalConnector {
+            x: 180.0,
+            y: i as f64 * 25.0,
+            angle: 0.0,
+        });
+    }
+    let entry_8994 = CatalogEntry {
+        id: "8994-test".into(),
+        name: "Transfer Table 8994".into(),
+        name_en: None,
+        kind: "transfer-table".into(),
+        category: "Zubehör".into(),
+        description: String::new(),
+        description_en: None,
+        length: Some(180.0),
+        width: Some(250.0),
+        radius: None,
+        angle: None,
+        branch_radius: None,
+        branch_angle: None,
+        branch_length: None,
+        gauge: Some(6.5),
+        has_roadbed: Some(false),
+        is_road: None,
+        road_width: None,
+        local_connectors: Some(lcs_8994.clone()),
+    };
+
+    let b_8994 = crate::turntables_3d::transfer_table_local_bounds(Some(&entry_8994));
+    assert!((b_8994.0 - 0.0).abs() < 1e-6);
+    assert!((b_8994.1 - 180.0).abs() < 1e-6);
+    assert!((b_8994.2 - -25.0).abs() < 1e-6);
+    assert!((b_8994.3 - 225.0).abs() < 1e-6);
+    assert!(((b_8994.3 - b_8994.2) - 250.0).abs() < 1e-6);
+
+    // One-sided left connectors (facing 180°) and one-sided right connectors (facing 0°)
+    let mut one_sided_left = entry_8994.clone();
+    one_sided_left.local_connectors = Some(vec![
+        LocalConnector { x: 0.0, y: 0.0, angle: 180.0 },
+        LocalConnector { x: 0.0, y: 50.0, angle: 180.0 },
+    ]);
+    let b_left = crate::turntables_3d::transfer_table_local_bounds(Some(&one_sided_left));
+    assert!((b_left.0 - 0.0).abs() < 1e-6 && (b_left.1 - 180.0).abs() < 1e-6);
+
+    let mut one_sided_right = entry_8994.clone();
+    one_sided_right.local_connectors = Some(vec![
+        LocalConnector { x: 180.0, y: 0.0, angle: 0.0 },
+        LocalConnector { x: 180.0, y: 50.0, angle: 0.0 },
+    ]);
+    let b_right = crate::turntables_3d::transfer_table_local_bounds(Some(&one_sided_right));
+    assert!((b_right.0 - 0.0).abs() < 1e-6 && (b_right.1 - 180.0).abs() < 1e-6);
+
+    // Omitted width preserves ±55.2 mm fallback
+    let mut no_width = entry_8994.clone();
+    no_width.width = None;
+    let b_now = crate::turntables_3d::transfer_table_local_bounds(Some(&no_width));
+    assert!((b_now.2 - -55.2).abs() < 1e-6 && (b_now.3 - 255.2).abs() < 1e-6);
+
+    // 2. Generic Z-scale turntable (Märklin 8998 style: diameter 170 mm, radius 85 mm)
+    let entry_8998 = CatalogEntry {
+        id: "8998-test".into(),
+        name: "Turntable 8998".into(),
+        name_en: None,
+        kind: "turntable".into(),
+        category: "Zubehör".into(),
+        description: String::new(),
+        description_en: None,
+        length: Some(170.0),
+        width: None,
+        radius: Some(85.0),
+        angle: Some(15.0),
+        branch_radius: None,
+        branch_angle: None,
+        branch_length: None,
+        gauge: Some(6.5),
+        has_roadbed: Some(false),
+        is_road: None,
+        road_width: None,
+        local_connectors: None,
+    };
+    let mut entry_8998_diam_only = entry_8998.clone();
+    entry_8998_diam_only.radius = None;
+
+    let tt_conns = crate::catalog::local_connectors(&entry_8998);
+    assert_eq!(tt_conns.len(), 24); // 360 / 15 = 24 radial tracks
+    assert!((tt_conns[0].x - 85.0).abs() < 1e-6 && tt_conns[0].y.abs() < 1e-6);
+
+    cats.push(Catalog {
+        id: "z-generic-test".into(),
+        name: "Z Generic Test".into(),
+        scale: "Z".into(),
+        manufacturer: None,
+        system: None,
+        gauge: Some(6.5),
+        is_road: None,
+        has_roadbed: Some(false),
+        conductors: Some(2),
+        entries: vec![entry_8994.clone(), entry_8998.clone(), entry_8998_diam_only.clone()],
+    });
+
+    let tf_piece = create_piece(
+        "tf-z".into(),
+        &entry_8994,
+        Transform { x: 500.0, y: 100.0, rotation: 30.0 },
+        None,
+    );
+    let tt_piece = create_piece(
+        "tt-z".into(),
+        &entry_8998,
+        Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        None,
+    );
+    let tt_diam_piece = create_piece(
+        "tt-z-diam".into(),
+        &entry_8998_diam_only,
+        Transform { x: 0.0, y: 0.0, rotation: 0.0 },
+        None,
+    );
+    assert!((crate::turntables_3d::turntable_outer_radius(&tt_piece, Some(&entry_8998)) - 85.0).abs() < 1e-6);
+    assert!((crate::turntables_3d::turntable_outer_radius(&tt_diam_piece, Some(&entry_8998_diam_only)) - 85.0).abs() < 1e-6);
+
+    assert_eq!(piece_branches_world(&tf_piece, Some(&entry_8994)).len(), 1 + tf_piece.connectors.len());
+    assert_eq!(piece_branches_world(&tt_piece, Some(&entry_8998)).len(), 1 + tt_piece.connectors.len());
+
+    // Straight Z tracks snapped to generic turntable (angle 0° at x=85) and transfer table (left track 0)
+    let z_straight = find_entry(&cats, "8500").expect("8500 Z straight");
+    let s_tt = create_piece("s-tt".into(), z_straight, Transform { x: 85.0, y: 0.0, rotation: 0.0 }, None);
+    let tf_c0 = tf_piece.connectors[0].clone();
+    let s_tf = create_piece(
+        "s-tf".into(),
+        z_straight,
+        Transform {
+            x: tf_c0.x - 110.0 * 30.0_f64.to_radians().cos(),
+            y: tf_c0.y - 110.0 * 30.0_f64.to_radians().sin(),
+            rotation: 30.0,
+        },
+        None,
+    );
+
+    let mut layout = make_layout_with_pieces(vec![tt_piece, tf_piece, s_tt, s_tf]);
+    layout.scale = "Z".into();
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+    assert_eq!(
+        layout.pieces[0].connectors[0].connected_to.as_ref().map(|r| r.piece_id.as_str()),
+        Some("s-tt")
+    );
+    assert_eq!(
+        layout.pieces[1].connectors[0].connected_to.as_ref().map(|r| r.piece_id.as_str()),
+        Some("s-tf")
+    );
+
+    let mut cache = Canvas2DCache::default();
+    cache.ensure_fresh(&layout, &cats, 1);
+    // Generic entries must NOT build 3D top-view meshes
+    assert!(!cache.piece_top_proto_cache.contains_key(&("8994-test".into(), false)));
+    assert!(!cache.piece_top_proto_cache.contains_key(&("8998-test".into(), false)));
+
+    // Hit testing inside/outside generic turntable & rotated generic transfer table
+    assert_eq!(
+        find_piece_at(&layout, &cache, Vec2 { x: 0.0, y: 40.0 }, 10.0, false).as_deref(),
+        Some("tt-z")
+    );
+    assert!(find_piece_at(&layout, &cache, Vec2 { x: 0.0, y: 120.0 }, 10.0, false).is_none());
+
+    let tf_hit_rp = rotate(Vec2 { x: 90.0, y: 200.0 }, 30.0);
+    assert_eq!(
+        find_piece_at(
+            &layout,
+            &cache,
+            Vec2 { x: 500.0 + tf_hit_rp.x, y: 100.0 + tf_hit_rp.y },
+            10.0,
+            false
+        )
+        .as_deref(),
+        Some("tf-z")
+    );
+    let tf_miss_rp = rotate(Vec2 { x: 90.0, y: 260.0 }, 30.0);
+    assert!(find_piece_at(
+        &layout,
+        &cache,
+        Vec2 { x: 500.0 + tf_miss_rp.x, y: 100.0 + tf_miss_rp.y },
+        10.0,
+        false
+    )
+    .is_none());
 }
 

@@ -531,6 +531,8 @@ pub struct CatalogEntry {
     pub description_en: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub radius: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

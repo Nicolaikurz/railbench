@@ -155,7 +155,9 @@ fn rail_terminal(piece_id: &str, entry: Option<&CatalogEntry>, c_idx: usize, sid
             };
         }
     }
-    let is_rail1 = if c_idx == 0 { side_left } else { !side_left };
+    let is_entry_connector =
+        c_idx == 0 || (c_idx == 2 && entry.is_some_and(|e| e.kind == "double-slip"));
+    let is_rail1 = if is_entry_connector { side_left } else { !side_left };
     if is_rail1 {
         format!("{piece_id}:1")
     } else {
@@ -964,5 +966,199 @@ mod tests {
         p_off.power_feed = Some(true);
         let sim_on = simulate_layout_power(&make_test_layout(vec![p_off]), &catalogs);
         assert_eq!(sim_on.results.get("f0").unwrap().status, PowerStatus::Optimal);
+    }
+
+    fn connect_pair(pieces: &mut [TrackPiece], a_idx: usize, a_conn: usize, b_idx: usize, b_conn: usize) {
+        let a_id = pieces[a_idx].id.clone();
+        let b_id = pieces[b_idx].id.clone();
+        pieces[a_idx].connectors[a_conn].connected_to = Some(railbench_core::types::ConnectorRef {
+            piece_id: b_id,
+            connector_index: b_conn,
+        });
+        pieces[b_idx].connectors[b_conn].connected_to = Some(railbench_core::types::ConnectorRef {
+            piece_id: a_id,
+            connector_index: a_conn,
+        });
+    }
+
+    #[test]
+    fn double_slip_parallel_routes_do_not_short_circuit() {
+        let catalogs = builtin_catalogs();
+        let turnout = find_entry(&catalogs, "8565").expect("8565 turnout");
+        let straight_110 = find_entry(&catalogs, "8500").expect("8500 straight");
+        let straight_120 = find_entry(&catalogs, "8592").expect("8592 straight");
+        let dkw = find_entry(&catalogs, "8560").expect("8560 double-slip");
+
+        let origin = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
+
+        // Left side: 8565 turnout feeding 8560 connectors 0 and 2 via parallel straights
+        let mut sw_left = create_piece("sw_left".into(), turnout, origin, None);
+        sw_left.power_feed = Some(true);
+        let s_main = create_piece("s_main".into(), straight_110, origin, None);
+        let s_div = create_piece("s_div".into(), straight_120, origin, None);
+        let dkw_piece = create_piece("dkw".into(), dkw, origin, None);
+
+        let mut left_pieces = vec![sw_left, s_main, s_div, dkw_piece];
+        connect_pair(&mut left_pieces, 0, 1, 1, 0);
+        connect_pair(&mut left_pieces, 1, 1, 3, 0);
+        connect_pair(&mut left_pieces, 0, 2, 2, 0);
+        connect_pair(&mut left_pieces, 2, 1, 3, 2);
+
+        let mut left_layout = make_test_layout(left_pieces);
+        left_layout.scale = "Z".into();
+        let sim_left = simulate_layout_power(&left_layout, &catalogs);
+        assert!(sim_left.is_two_wire);
+        assert!(!sim_left.has_short_circuit, "parallel routes on left side of 8560 must not short");
+        assert!(sim_left.short_circuit_points.is_empty());
+
+        // Right side: 8560 connectors 1 and 3 feeding a second turnout's exits 1 and 2 via parallel straights
+        let mut dkw_right = create_piece("dkw_r".into(), dkw, origin, None);
+        dkw_right.power_feed = Some(true);
+        let s_r1 = create_piece("s_r1".into(), straight_110, origin, None);
+        let s_r2 = create_piece("s_r2".into(), straight_120, origin, None);
+        let sw_right = create_piece("sw_right".into(), turnout, origin, None);
+
+        let mut right_pieces = vec![dkw_right, s_r1, s_r2, sw_right];
+        connect_pair(&mut right_pieces, 0, 1, 1, 0);
+        connect_pair(&mut right_pieces, 1, 1, 3, 1);
+        connect_pair(&mut right_pieces, 0, 3, 2, 0);
+        connect_pair(&mut right_pieces, 2, 1, 3, 2);
+
+        let mut right_layout = make_test_layout(right_pieces);
+        right_layout.scale = "Z".into();
+        let sim_right = simulate_layout_power(&right_layout, &catalogs);
+        assert!(sim_right.is_two_wire);
+        assert!(!sim_right.has_short_circuit, "parallel routes on right side of 8560 must not short");
+        assert!(sim_right.short_circuit_points.is_empty());
+    }
+
+    #[test]
+    fn double_slip_diagonal_loop_and_reversing_loops() {
+        let catalogs = builtin_catalogs();
+        let straight = find_entry(&catalogs, "8500").expect("8500 straight");
+        let dkw = find_entry(&catalogs, "8560").expect("8560 double-slip");
+        let origin = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
+
+        // Non-reversing loop across diagonal legs (c[3] -> s -> c[2]) must not short
+        let mut dkw_diag = create_piece("dkw".into(), dkw, origin, None);
+        dkw_diag.power_feed = Some(true);
+        let s_diag = create_piece("s".into(), straight, origin, None);
+        let mut diag_pieces = vec![dkw_diag, s_diag];
+        connect_pair(&mut diag_pieces, 0, 3, 1, 0);
+        connect_pair(&mut diag_pieces, 1, 1, 0, 2);
+        let mut diag_layout = make_test_layout(diag_pieces);
+        diag_layout.scale = "Z".into();
+        let sim_diag = simulate_layout_power(&diag_layout, &catalogs);
+        assert!(!sim_diag.has_short_circuit, "non-reversing diagonal loop c[3]->c[2] must not short");
+
+        // True reversing loop on left side (c[0] -> s -> c[2]) must short, and isolator clears it
+        let mut dkw_rev_l = create_piece("dkw".into(), dkw, origin, None);
+        dkw_rev_l.power_feed = Some(true);
+        let s_rev_l = create_piece("s".into(), straight, origin, None);
+        let mut rev_l_pieces = vec![dkw_rev_l, s_rev_l];
+        connect_pair(&mut rev_l_pieces, 0, 0, 1, 0);
+        connect_pair(&mut rev_l_pieces, 1, 1, 0, 2);
+        let mut rev_l_layout = make_test_layout(rev_l_pieces);
+        rev_l_layout.scale = "Z".into();
+        let sim_rev_l = simulate_layout_power(&rev_l_layout, &catalogs);
+        assert!(sim_rev_l.has_short_circuit, "reversing loop c[0]->c[2] must short");
+
+        rev_l_layout.pieces[1].is_isolator = Some(true);
+        rev_l_layout.pieces[1].isolated_connector_index = Some(1);
+        let sim_rev_l_iso = simulate_layout_power(&rev_l_layout, &catalogs);
+        assert!(!sim_rev_l_iso.has_short_circuit, "isolator must clear left-side reversing loop");
+
+        // True reversing loop on right side (c[1] -> s -> c[3]) must short
+        let mut dkw_rev_r = create_piece("dkw".into(), dkw, origin, None);
+        dkw_rev_r.power_feed = Some(true);
+        let s_rev_r = create_piece("s".into(), straight, origin, None);
+        let mut rev_r_pieces = vec![dkw_rev_r, s_rev_r];
+        connect_pair(&mut rev_r_pieces, 0, 1, 1, 0);
+        connect_pair(&mut rev_r_pieces, 1, 1, 0, 3);
+        let mut rev_r_layout = make_test_layout(rev_r_pieces);
+        rev_r_layout.scale = "Z".into();
+        let sim_rev_r = simulate_layout_power(&rev_r_layout, &catalogs);
+        assert!(sim_rev_r.has_short_circuit, "reversing loop c[1]->c[3] must short");
+    }
+
+    #[test]
+    fn all_builtin_two_wire_double_slips_have_consistent_polarity() {
+        let catalogs = builtin_catalogs();
+        let turnout = find_entry(&catalogs, "8565").expect("8565 turnout");
+        let straight = find_entry(&catalogs, "8500").expect("8500 straight");
+        let origin = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
+
+        let mut tested_count = 0usize;
+        for cat in &catalogs {
+            if cat.conductors == Some(3) {
+                continue;
+            }
+            for entry in &cat.entries {
+                if entry.kind != "double-slip" {
+                    continue;
+                }
+                tested_count += 1;
+
+                // 1. Parallel routes on left side (c[0] and c[2]) must not short
+                let mut sw_l = create_piece("sw".into(), turnout, origin, None);
+                sw_l.power_feed = Some(true);
+                let s1 = create_piece("s1".into(), straight, origin, None);
+                let s2 = create_piece("s2".into(), straight, origin, None);
+                let dkw_l = create_piece("dkw".into(), entry, origin, None);
+                let mut pieces_l = vec![sw_l, s1, s2, dkw_l];
+                connect_pair(&mut pieces_l, 0, 1, 1, 0);
+                connect_pair(&mut pieces_l, 1, 1, 3, 0);
+                connect_pair(&mut pieces_l, 0, 2, 2, 0);
+                connect_pair(&mut pieces_l, 2, 1, 3, 2);
+                let sim_l = simulate_layout_power(&make_test_layout(pieces_l), &catalogs);
+                assert!(sim_l.is_two_wire, "{} ({}) must simulate as 2-wire", cat.id, entry.id);
+                assert!(!sim_l.has_short_circuit, "{} ({}) left parallel routes shorted", cat.id, entry.id);
+
+                // 2. Parallel routes on right side (c[1] and c[3]) must not short
+                let mut dkw_r = create_piece("dkw".into(), entry, origin, None);
+                dkw_r.power_feed = Some(true);
+                let sr1 = create_piece("s1".into(), straight, origin, None);
+                let sr2 = create_piece("s2".into(), straight, origin, None);
+                let sw_r = create_piece("sw".into(), turnout, origin, None);
+                let mut pieces_r = vec![dkw_r, sr1, sr2, sw_r];
+                connect_pair(&mut pieces_r, 0, 1, 1, 0);
+                connect_pair(&mut pieces_r, 1, 1, 3, 1);
+                connect_pair(&mut pieces_r, 0, 3, 2, 0);
+                connect_pair(&mut pieces_r, 2, 1, 3, 2);
+                let sim_r = simulate_layout_power(&make_test_layout(pieces_r), &catalogs);
+                assert!(!sim_r.has_short_circuit, "{} ({}) right parallel routes shorted", cat.id, entry.id);
+
+                // 3. Non-reversing diagonal loop (c[3] -> c[2]) must not short
+                let mut dkw_diag = create_piece("dkw".into(), entry, origin, None);
+                dkw_diag.power_feed = Some(true);
+                let s_diag = create_piece("s".into(), straight, origin, None);
+                let mut pieces_diag = vec![dkw_diag, s_diag];
+                connect_pair(&mut pieces_diag, 0, 3, 1, 0);
+                connect_pair(&mut pieces_diag, 1, 1, 0, 2);
+                let sim_diag = simulate_layout_power(&make_test_layout(pieces_diag), &catalogs);
+                assert!(!sim_diag.has_short_circuit, "{} ({}) diagonal loop shorted", cat.id, entry.id);
+
+                // 4. True reversing loops (c[0] -> c[2] and c[1] -> c[3]) must short
+                let mut dkw_rl = create_piece("dkw".into(), entry, origin, None);
+                dkw_rl.power_feed = Some(true);
+                let s_rl = create_piece("s".into(), straight, origin, None);
+                let mut pieces_rl = vec![dkw_rl, s_rl];
+                connect_pair(&mut pieces_rl, 0, 0, 1, 0);
+                connect_pair(&mut pieces_rl, 1, 1, 0, 2);
+                let sim_rl = simulate_layout_power(&make_test_layout(pieces_rl), &catalogs);
+                assert!(sim_rl.has_short_circuit, "{} ({}) left reversing loop did not short", cat.id, entry.id);
+
+                let mut dkw_rr = create_piece("dkw".into(), entry, origin, None);
+                dkw_rr.power_feed = Some(true);
+                let s_rr = create_piece("s".into(), straight, origin, None);
+                let mut pieces_rr = vec![dkw_rr, s_rr];
+                connect_pair(&mut pieces_rr, 0, 1, 1, 0);
+                connect_pair(&mut pieces_rr, 1, 1, 0, 3);
+                let sim_rr = simulate_layout_power(&make_test_layout(pieces_rr), &catalogs);
+                assert!(sim_rr.has_short_circuit, "{} ({}) right reversing loop did not short", cat.id, entry.id);
+            }
+        }
+        assert!(tested_count >= 15, "expected at least 15 2-wire double-slips, tested {tested_count}");
+        eprintln!("verified {tested_count} built-in 2-wire double-slip entries");
     }
 }

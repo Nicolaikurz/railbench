@@ -120,7 +120,7 @@ const EXAMPLE_H0_CATALOG_JSON: &str = r#"{
     { "id": "EX-504", "name": "Isolier- / Trenngleis 188,3 mm", "nameEn": "Isolating Track 188.3 mm", "kind": "isolating", "category": "Zubehoer", "length": 188.3, "gauge": 16.5 },
     { "id": "EX-601", "name": "Flexgleis 900 mm", "nameEn": "Flex Track 900 mm", "kind": "flex", "category": "Geraden", "length": 900, "gauge": 16.5 },
     { "id": "EX-701", "name": "Drehscheibe 23 m (378 mm)", "nameEn": "Turntable 23 m (378 mm)", "kind": "turntable", "category": "Zubehoer", "length": 378, "radius": 189, "gauge": 16.5 },
-    { "id": "EX-702", "name": "Schiebebuehne 360 mm", "nameEn": "Transfer Table 360 mm", "kind": "transfer-table", "category": "Zubehoer", "length": 360, "gauge": 16.5 },
+    { "id": "EX-702", "name": "Schiebebuehne 360 mm", "nameEn": "Transfer Table 360 mm", "kind": "transfer-table", "category": "Zubehoer", "length": 360, "width": 420, "gauge": 16.5 },
     { "id": "EX-801", "name": "Boeschungsendstueck 16,5 mm", "nameEn": "Roadbed End Piece 16.5 mm", "kind": "accessory", "category": "Zubehoer", "length": 16.5, "gauge": 16.5, "localConnectors": [{ "x": 0, "y": 0, "angle": 180 }] }
   ]
 }"#;
