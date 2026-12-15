@@ -809,3 +809,51 @@ fn generic_z_transfer_table_and_turntable_bounds_cache_and_snapping() {
     .is_none());
 }
 
+#[test]
+fn builtin_maerklin_z_8994_and_8998_load_and_snap() {
+    use railbench_core::snapping::update_layout_connections;
+
+    let cats = builtin_catalogs();
+    let e_8994 = find_entry(&cats, "8994").expect("Märklin Z 8994 transfer table");
+    assert_eq!(e_8994.kind, "transfer-table");
+    assert_eq!(e_8994.length, Some(220.0));
+    assert_eq!(e_8994.width, Some(220.0));
+    assert_eq!(e_8994.gauge, Some(6.5));
+    assert_eq!(e_8994.local_connectors.as_ref().map(|v| v.len()), Some(10));
+    assert!(!crate::turntables_3d::is_detailed_transfer_table_entry(Some(e_8994)));
+    let b = crate::turntables_3d::transfer_table_local_bounds(Some(e_8994));
+    assert!((b.0 - 0.0).abs() < 1e-6);
+    assert!((b.1 - 220.0).abs() < 1e-6);
+    assert!((b.2 - 0.0).abs() < 1e-6);
+    assert!((b.3 - 220.0).abs() < 1e-6);
+
+    let e_8998 = find_entry(&cats, "8998").expect("Märklin Z 8998 turntable");
+    assert_eq!(e_8998.kind, "turntable");
+    assert_eq!(e_8998.length, Some(170.0));
+    assert_eq!(e_8998.radius, Some(85.0));
+    assert_eq!(e_8998.gauge, Some(6.5));
+    assert_eq!(e_8998.local_connectors.as_ref().map(|v| v.len()), Some(24));
+    assert!(!crate::turntables_3d::is_detailed_turntable_entry(Some(e_8998)));
+
+    let tf = create_piece("tf8994".into(), e_8994, Transform { x: 400.0, y: 0.0, rotation: 0.0 }, None);
+    let tt = create_piece("tt8998".into(), e_8998, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+    assert!((crate::turntables_3d::turntable_outer_radius(&tt, Some(e_8998)) - 85.0).abs() < 1e-6);
+
+    let z_straight = find_entry(&cats, "8500").expect("8500 Z straight");
+    let s_tt = create_piece("s_tt".into(), z_straight, Transform { x: 85.0, y: 0.0, rotation: 0.0 }, None);
+    let s_tf = create_piece("s_tf".into(), z_straight, Transform { x: 290.0, y: 40.0, rotation: 0.0 }, None);
+
+    let mut layout = make_layout_with_pieces(vec![tt, tf, s_tt, s_tf]);
+    layout.scale = "Z".into();
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+    assert_eq!(
+        layout.pieces[0].connectors[0].connected_to.as_ref().map(|r| r.piece_id.as_str()),
+        Some("s_tt")
+    );
+    assert_eq!(
+        layout.pieces[1].connectors[0].connected_to.as_ref().map(|r| r.piece_id.as_str()),
+        Some("s_tf")
+    );
+}
+
+

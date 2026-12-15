@@ -137,7 +137,35 @@ fn piece_length_meters(piece: &TrackPiece, entry: Option<&CatalogEntry>) -> f64 
     0.188
 }
 
-fn rail_terminal(piece_id: &str, entry: Option<&CatalogEntry>, c_idx: usize, side_left: bool) -> String {
+fn rail_terminal(piece: &TrackPiece, entry: Option<&CatalogEntry>, c_idx: usize, side_left: bool) -> String {
+    let piece_id = piece.id.as_str();
+    if entry.is_some_and(|e| e.kind == "turntable") {
+        return if side_left {
+            format!("{piece_id}:tt:{c_idx}:1")
+        } else {
+            format!("{piece_id}:tt:{c_idx}:2")
+        };
+    }
+    if entry.is_some_and(|e| e.kind == "transfer-table") {
+        let local_angle = piece
+            .connectors
+            .get(c_idx)
+            .map(|c| norm_angle_deg(c.angle - piece.transform.rotation))
+            .or_else(|| {
+                entry
+                    .and_then(|e| e.local_connectors.as_ref())
+                    .and_then(|lc| lc.get(c_idx))
+                    .map(|c| c.angle)
+            })
+            .unwrap_or(if c_idx == 0 { 180.0 } else { 0.0 });
+        let is_left_side = deg2rad(local_angle).cos() < 0.0;
+        let is_rail1 = if is_left_side { side_left } else { !side_left };
+        return if is_rail1 {
+            format!("{piece_id}:1")
+        } else {
+            format!("{piece_id}:2")
+        };
+    }
     if entry.is_some_and(|e| e.kind == "crossing") {
         if c_idx < 2 {
             let is_rail1 = if c_idx == 0 { side_left } else { !side_left };
@@ -495,22 +523,30 @@ pub fn simulate_layout_power(layout: &Layout, catalogs: &[Catalog]) -> PowerSimR
                         let p2 = rail_pieces_ref[jt.j];
                         let e1 = entries_ref[jt.i];
                         let e2 = entries_ref[jt.j];
-                        edges.push(get_term(rail_terminal(&p1.id, e1, jt.c1, true)));
-                        edges.push(get_term(rail_terminal(&p1.id, e1, jt.c1, false)));
-                        edges.push(get_term(rail_terminal(&p2.id, e2, jt.c2, true)));
-                        edges.push(get_term(rail_terminal(&p2.id, e2, jt.c2, false)));
+                        edges.push(get_term(rail_terminal(p1, e1, jt.c1, true)));
+                        edges.push(get_term(rail_terminal(p1, e1, jt.c1, false)));
+                        edges.push(get_term(rail_terminal(p2, e2, jt.c2, true)));
+                        edges.push(get_term(rail_terminal(p2, e2, jt.c2, false)));
                     }
 
                     let mut pair_piece_ids: Vec<&str> = Vec::with_capacity(n + 8);
                     let mut rail_pairs: Vec<u32> = Vec::with_capacity(n * 2 + 16);
                     for (i, p) in rail_pieces_ref.iter().enumerate() {
-                        pair_piece_ids.push(p.id.as_str());
-                        rail_pairs.push(get_term(format!("{}:1", p.id)));
-                        rail_pairs.push(get_term(format!("{}:2", p.id)));
-                        if entries_ref[i].is_some_and(|e| e.kind == "crossing") {
+                        if entries_ref[i].is_some_and(|e| e.kind == "turntable") {
+                            for c_idx in 0..p.connectors.len() {
+                                pair_piece_ids.push(p.id.as_str());
+                                rail_pairs.push(get_term(format!("{}:tt:{c_idx}:1", p.id)));
+                                rail_pairs.push(get_term(format!("{}:tt:{c_idx}:2", p.id)));
+                            }
+                        } else {
                             pair_piece_ids.push(p.id.as_str());
-                            rail_pairs.push(get_term(format!("{}:3", p.id)));
-                            rail_pairs.push(get_term(format!("{}:4", p.id)));
+                            rail_pairs.push(get_term(format!("{}:1", p.id)));
+                            rail_pairs.push(get_term(format!("{}:2", p.id)));
+                            if entries_ref[i].is_some_and(|e| e.kind == "crossing") {
+                                pair_piece_ids.push(p.id.as_str());
+                                rail_pairs.push(get_term(format!("{}:3", p.id)));
+                                rail_pairs.push(get_term(format!("{}:4", p.id)));
+                            }
                         }
                     }
 
@@ -1160,5 +1196,105 @@ mod tests {
         }
         assert!(tested_count >= 15, "expected at least 15 2-wire double-slips, tested {tested_count}");
         eprintln!("verified {tested_count} built-in 2-wire double-slip entries");
+    }
+
+    #[test]
+    fn transfer_table_parallel_tracks_and_reversing_loop() {
+        let catalogs = builtin_catalogs();
+        let e_8994 = find_entry(&catalogs, "8994").expect("8994 transfer table");
+        let e_89941 = find_entry(&catalogs, "89941").expect("89941 transfer table");
+        let straight = find_entry(&catalogs, "8500").expect("8500 straight");
+
+        // 1. Screenshot repro: 8994 connected to 89941 via 5 parallel 8500 straights
+        let mut t1 = create_piece("t1".into(), e_8994, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t1.power_feed = Some(true);
+        let t2 = create_piece("t2".into(), e_89941, Transform { x: 330.0, y: 0.0, rotation: 0.0 }, None);
+        let mut pieces = vec![t1, t2];
+        for (k, &y) in [40.0, 85.0, 110.0, 155.0, 180.0].iter().enumerate() {
+            let s = create_piece(format!("s{k}"), straight, Transform { x: 220.0, y, rotation: 0.0 }, None);
+            pieces.push(s);
+            let s_idx = 2 + k;
+            connect_pair(&mut pieces, 0, 5 + k, s_idx, 0);
+            connect_pair(&mut pieces, s_idx, 1, 1, k);
+        }
+        let mut layout = make_test_layout(pieces);
+        layout.scale = "Z".into();
+        let sim = simulate_layout_power(&layout, &catalogs);
+        assert!(sim.is_two_wire);
+        assert!(!sim.has_short_circuit, "parallel straights between 8994 and 89941 must not short");
+        assert!(sim.short_circuit_points.is_empty());
+
+        // 2. With 89941 rotated 180°, right-side connectors of 89941 face left and connect cleanly
+        let mut t1_rot = create_piece("t1".into(), e_8994, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t1_rot.power_feed = Some(true);
+        let t2_rot = create_piece("t2".into(), e_89941, Transform { x: 550.0, y: 220.0, rotation: 180.0 }, None);
+        let mut pieces_rot = vec![t1_rot, t2_rot];
+        for (k, &y) in [40.0, 85.0, 110.0, 155.0, 180.0].iter().enumerate() {
+            let s = create_piece(format!("sr{k}"), straight, Transform { x: 220.0, y, rotation: 0.0 }, None);
+            pieces_rot.push(s);
+            let s_idx = 2 + k;
+            connect_pair(&mut pieces_rot, 0, 5 + k, s_idx, 0);
+            connect_pair(&mut pieces_rot, s_idx, 1, 1, 9 - k);
+        }
+        let mut layout_rot = make_test_layout(pieces_rot);
+        layout_rot.scale = "Z".into();
+        let sim_rot = simulate_layout_power(&layout_rot, &catalogs);
+        assert!(!sim_rot.has_short_circuit, "parallel straights into 180-deg rotated 89941 must not short");
+
+        // 3. Non-reversing oval across 8994 (c[5] -> straight -> c[0]) must not short
+        let mut t_oval = create_piece("t1".into(), e_8994, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t_oval.power_feed = Some(true);
+        let s_oval = create_piece("s".into(), straight, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        let mut oval_pieces = vec![t_oval, s_oval];
+        connect_pair(&mut oval_pieces, 0, 5, 1, 0);
+        connect_pair(&mut oval_pieces, 1, 1, 0, 0);
+        let mut oval_layout = make_test_layout(oval_pieces);
+        oval_layout.scale = "Z".into();
+        let sim_oval = simulate_layout_power(&oval_layout, &catalogs);
+        assert!(!sim_oval.has_short_circuit, "non-reversing loop across 8994 must not short");
+
+        // 4. True reversing loop on the same side of 8994 (c[5] -> straight -> c[6]) must short
+        let mut t_rev = create_piece("t1".into(), e_8994, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t_rev.power_feed = Some(true);
+        let s_rev = create_piece("s".into(), straight, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        let mut rev_pieces = vec![t_rev, s_rev];
+        connect_pair(&mut rev_pieces, 0, 5, 1, 0);
+        connect_pair(&mut rev_pieces, 1, 1, 0, 6);
+        let mut rev_layout = make_test_layout(rev_pieces);
+        rev_layout.scale = "Z".into();
+        let sim_rev = simulate_layout_power(&rev_layout, &catalogs);
+        assert!(sim_rev.has_short_circuit, "same-side reversing loop on 8994 must short");
+    }
+
+    #[test]
+    fn turntable_multiple_radial_tracks_do_not_false_short() {
+        let catalogs = builtin_catalogs();
+        let e_8998 = find_entry(&catalogs, "8998").expect("8998 turntable");
+        let turnout = find_entry(&catalogs, "8565").expect("8565 turnout");
+        let straight = find_entry(&catalogs, "8500").expect("8500 straight");
+        let origin = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
+
+        let mut tt = create_piece("tt".into(), e_8998, origin, None);
+        tt.power_feed = Some(true);
+        let sw = create_piece("sw".into(), turnout, origin, None);
+        let s0 = create_piece("s0".into(), straight, origin, None);
+        let s1 = create_piece("s1".into(), straight, origin, None);
+        let s_loop = create_piece("s_loop".into(), straight, origin, None);
+
+        let mut pieces = vec![tt, sw, s0, s1, s_loop];
+        // Turnout branches into turntable exits 0 and 1
+        connect_pair(&mut pieces, 1, 1, 2, 0);
+        connect_pair(&mut pieces, 2, 1, 0, 0);
+        connect_pair(&mut pieces, 1, 2, 3, 0);
+        connect_pair(&mut pieces, 3, 1, 0, 1);
+        // Through-loop across turntable exits 0 and 12
+        connect_pair(&mut pieces, 0, 0, 4, 0);
+        connect_pair(&mut pieces, 4, 1, 0, 12);
+
+        let mut layout = make_test_layout(pieces);
+        layout.scale = "Z".into();
+        let sim = simulate_layout_power(&layout, &catalogs);
+        assert!(sim.is_two_wire);
+        assert!(!sim.has_short_circuit, "radial tracks connected to 8998 turntable must not false-short");
     }
 }
