@@ -101,6 +101,8 @@ impl Camera2D {
 
 #[derive(Default)]
 pub struct CanvasInteraction {
+    /// Editable shape vertex that was double-clicked (open the coordinate dialog).
+    pub edit_sketch_vertex: Option<usize>,
     pub hover_world: Option<Vec2>,
     pub changed: bool,
     pub push_undo: bool,
@@ -541,6 +543,8 @@ pub(super) struct CachedBaseboard2D {
 
 pub(super) struct CachedLayerPlate2D {
     pub(super) style: String,
+    /// Plate id (None for the automatic table-mode plate of a layer).
+    pub(super) id: Option<String>,
     pub(super) name: Option<String>,
     pub(super) centroid: Vec2,
     pub(super) is_table_mode: bool,

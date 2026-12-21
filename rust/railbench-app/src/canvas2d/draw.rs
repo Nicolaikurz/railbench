@@ -38,6 +38,8 @@ pub fn draw_canvas_2d(
     show_wood_plates: bool,
     type_vis: crate::object_types::ObjectTypeVisibility,
     overlap_picker_enabled: bool,
+    show_plate_names: bool,
+    highlighted_plate: Option<(&str, &str)>,
     board_edit_enabled: bool,
     selection_scope: crate::SelectionScope,
     sketcher: &mut BoardSketcherState,
@@ -173,6 +175,7 @@ pub fn draw_canvas_2d(
     }
     let models_slice: &[Model3D] = layout.models.as_deref().unwrap_or(&[]);
 
+    let mut plate_name_labels: Vec<PlateNameLabel> = Vec::new();
     // Render layer-by-layer from bottom to top:
     // within each layer: wood sub-plates -> ground terrain -> tracks -> buildings/models/mountains above tracks
     for (lid, _lh, lcolor) in &visible_layers {
@@ -190,6 +193,9 @@ pub fn draw_canvas_2d(
                 is_active_layer,
                 lcolor.as_deref(),
                 (view_min_x, view_min_y, view_max_x, view_max_y),
+                show_plate_names,
+                highlighted_plate.filter(|(hl, _)| *hl == lid.as_str()).map(|(_, pid)| pid),
+                &mut plate_name_labels,
             );
         }
 
@@ -325,6 +331,21 @@ pub fn draw_canvas_2d(
     }
 
     // 3.8. Automatic level crossings & live vehicles
+    // Plate names on top of all layers (highlighted plate last, so it is never covered)
+    plate_name_labels.sort_by_key(|l| l.is_highlighted);
+    for l in &plate_name_labels {
+        draw_plate_name_label(
+            &painter,
+            rect,
+            camera,
+            l.centroid,
+            &l.name,
+            l.accent,
+            l.is_active_layer,
+            l.is_highlighted,
+        );
+    }
+
     crate::vehicle_sim::level_crossings::draw_level_crossings_2d(
         &painter,
         rect,

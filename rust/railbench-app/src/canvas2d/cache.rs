@@ -731,6 +731,7 @@ impl Canvas2DCache {
                         let centroid = poly_centroid(&poly);
                         cached_list.push(CachedLayerPlate2D {
                             style: plate.style.as_deref().unwrap_or("plywood").to_string(),
+                            id: Some(plate.id.clone()),
                             name: plate.name.clone(),
                             centroid,
                             is_table_mode: false,
@@ -765,6 +766,7 @@ impl Canvas2DCache {
                     let centroid = poly_centroid(&poly);
                     cached_list.push(CachedLayerPlate2D {
                         style: style.clone(),
+                        id: None,
                         name: None,
                         centroid,
                         is_table_mode: true,

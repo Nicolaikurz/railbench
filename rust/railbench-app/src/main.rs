@@ -223,6 +223,12 @@ pub struct RailbenchApp {
     pub lang: Lang,
     pub color_mode: ColorMode,
     pub show_labels: bool,
+    /// Show the names of layer plates in 2D as label pills (like track article numbers).
+    pub show_plate_names: bool,
+    /// Plate clicked in the plate list of the "Platte" tab: (layer id, plate id), highlighted in 2D.
+    pub selected_plate: Option<(String, String)>,
+    /// Coordinate dialog for a double-clicked editable shape vertex.
+    pub sketch_vertex_dialog: Option<board_tools::SketchVertexDialog>,
     pub show_connectors: bool,
     pub show_rulers: bool,
     pub snapping_enabled: bool,
@@ -375,6 +381,9 @@ impl Default for RailbenchApp {
             lang: Lang::De,
             color_mode: ColorMode::Types,
             show_labels: true,
+            show_plate_names: true,
+            selected_plate: None,
+            sketch_vertex_dialog: None,
             show_connectors: true,
             show_rulers: true,
             snapping_enabled: true,

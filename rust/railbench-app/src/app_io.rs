@@ -163,6 +163,7 @@ impl RailbenchApp {
             _ => ColorMode::Types,
         };
         app.show_labels = s.show_labels;
+        app.show_plate_names = s.show_plate_names;
         app.show_connectors = s.show_connectors;
         app.show_rulers = s.show_rulers;
         app.show_wood_plates = s.show_wood_plates;
@@ -282,6 +283,7 @@ impl RailbenchApp {
         }
         .into();
         self.app_settings.show_labels = self.show_labels;
+        self.app_settings.show_plate_names = self.show_plate_names;
         self.app_settings.show_connectors = self.show_connectors;
         self.app_settings.show_rulers = self.show_rulers;
         self.app_settings.show_wood_plates = self.show_wood_plates;
@@ -340,6 +342,7 @@ impl RailbenchApp {
         self.layer_protection = self.app_settings.layer_protection;
         self.color_mode = ColorMode::Types;
         self.show_labels = self.app_settings.show_labels;
+        self.show_plate_names = self.app_settings.show_plate_names;
         self.show_connectors = self.app_settings.show_connectors;
         self.show_rulers = self.app_settings.show_rulers;
         self.show_wood_plates = self.app_settings.show_wood_plates;

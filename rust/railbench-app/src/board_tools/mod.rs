@@ -64,6 +64,16 @@ pub enum SketchTarget {
     },
 }
 
+/// Open "Punkt bearbeiten" dialog for one vertex of the shape being edited (SketchMode::Edit).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SketchVertexDialog {
+    pub index: usize,
+    pub x: f64,
+    pub y: f64,
+    /// Request keyboard focus on the X field when the dialog opens.
+    pub focus_x: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct BoardSketcherState {
     pub active: bool,
@@ -77,6 +87,9 @@ pub struct BoardSketcherState {
     pub edit_points: Vec<Vec2>,
     pub dragging_vertex: Option<usize>,
     pub active_guides: Vec<(Vec2, Vec2)>,
+    /// Set while a dialog (e.g. "Punkt bearbeiten") owns the keyboard: Enter/Backspace must
+    /// then not finish the sketch or delete points.
+    pub keys_suspended: bool,
 }
 
 impl Default for BoardSketcherState {
@@ -93,6 +106,7 @@ impl Default for BoardSketcherState {
             edit_points: Vec::new(),
             dragging_vertex: None,
             active_guides: Vec::new(),
+            keys_suspended: false,
         }
     }
 }
@@ -721,10 +735,13 @@ pub fn apply_polygon_to_table(bb: &mut BaseboardConfig, world_pts: &[Vec2], as_r
     }
     bb.enabled = true;
     bb.position_mode = "custom".into();
-    bb.custom_x = Some(min_x.round());
-    bb.custom_y = Some(min_y.round());
-    bb.width = (max_x - min_x).round().max(100.0);
-    bb.depth = (max_y - min_y).round().max(100.0);
+    // 0.1 mm resolution (coordinates can be typed in the "Punkt bearbeiten" dialog); the
+    // polygon is stored relative to the *rounded* origin so no vertex shifts on commit.
+    let (ox, oy) = (round_0_1mm(min_x), round_0_1mm(min_y));
+    bb.custom_x = Some(ox);
+    bb.custom_y = Some(oy);
+    bb.width = round_0_1mm(max_x - ox).max(100.0);
+    bb.depth = round_0_1mm(max_y - oy).max(100.0);
     bb.rotation = Some(0.0);
     if as_rect {
         bb.shape = Some("rect".into());
@@ -735,12 +752,17 @@ pub fn apply_polygon_to_table(bb: &mut BaseboardConfig, world_pts: &[Vec2], as_r
             world_pts
                 .iter()
                 .map(|p| Vec2 {
-                    x: ((p.x - min_x) * 10.0).round() / 10.0,
-                    y: ((p.y - min_y) * 10.0).round() / 10.0,
+                    x: round_0_1mm(p.x - ox),
+                    y: round_0_1mm(p.y - oy),
                 })
                 .collect(),
         );
     }
+}
+
+/// Rounds a length/coordinate to 0.1 mm.
+fn round_0_1mm(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
 }
 
 pub fn apply_polygon_to_plate(
@@ -791,10 +813,14 @@ pub fn apply_polygon_to_plate(
         max_y = max_y.max(p.y);
     }
     plate.position_mode = Some("custom".into());
-    plate.x = Some((min_x - table_bounds.x).round());
-    plate.y = Some((min_y - table_bounds.y).round());
-    plate.width = (max_x - min_x).round().max(50.0);
-    plate.depth = (max_y - min_y).round().max(50.0);
+    // 0.1 mm resolution, polygon relative to the rounded origin (see apply_polygon_to_table)
+    let ox = round_0_1mm(min_x - table_bounds.x);
+    let oy = round_0_1mm(min_y - table_bounds.y);
+    let (min_x, min_y) = (table_bounds.x + ox, table_bounds.y + oy);
+    plate.x = Some(ox);
+    plate.y = Some(oy);
+    plate.width = round_0_1mm(max_x - min_x).max(50.0);
+    plate.depth = round_0_1mm(max_y - min_y).max(50.0);
     plate.rotation = Some(0.0);
     if as_rect {
         plate.shape = Some("rect".into());

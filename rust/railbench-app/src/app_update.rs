@@ -42,6 +42,8 @@ impl eframe::App for RailbenchApp {
             self.applied_theme_dark = Some(self.dark_mode);
         }
 
+        // While the vertex coordinate dialog is open, the sketch must not react to Enter/Backspace
+        self.sketcher.keys_suspended = self.sketch_vertex_dialog.is_some();
         self.handle_keyboard_shortcuts(ctx);
         if let Some(mut mac_menu) = self.native_macos_menu.take() {
             mac_menu.sync_and_poll(self, ctx);
@@ -594,6 +596,12 @@ impl RailbenchApp {
             self.show_wood_plates,
             self.object_type_vis,
             self.overlap_picker_2d,
+            self.show_plate_names,
+            // Plate picked in the plate list is only highlighted while the "Platte" tab is open
+            self.selected_plate
+                .as_ref()
+                .filter(|_| self.sidebar_tab == SidebarTab::Board)
+                .map(|(l, p)| (l.as_str(), p.as_str())),
             self.sidebar_tab == SidebarTab::Board,
             selection_scope,
             &mut self.sketcher,
@@ -641,6 +649,16 @@ impl RailbenchApp {
     }
 
     fn apply_canvas_2d_actions(&mut self, res: canvas2d::CanvasInteraction) {
+        if let Some(vi) = res.edit_sketch_vertex {
+            if let Some(pt) = self.sketcher.edit_points.get(vi) {
+                self.sketch_vertex_dialog = Some(board_tools::SketchVertexDialog {
+                    index: vi,
+                    x: pt.x,
+                    y: pt.y,
+                    focus_x: true,
+                });
+            }
+        }
         if let Some((drop_world, snap_r)) = res.drop_catalog_at {
             if let Some(entry) = self.dragging_catalog_entry.take() {
                 self.place_catalog_entry_at(&entry, drop_world, snap_r);

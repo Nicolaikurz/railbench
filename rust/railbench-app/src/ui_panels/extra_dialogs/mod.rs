@@ -727,3 +727,235 @@ mod tests {
     }
 }
 
+
+/// "Punkt bearbeiten": enter the coordinates of a double-clicked shape vertex
+/// (layer plate or baseboard in edit mode). Values are world millimetres, like the rulers.
+pub(super) fn draw_sketch_vertex_dialog(ctx: &egui::Context, app: &mut RailbenchApp) {
+    let Some(mut dlg) = app.sketch_vertex_dialog.clone() else {
+        return;
+    };
+    // The dialog only makes sense while the shape is still being edited
+    if !app.sketcher.active
+        || app.sketcher.mode != board_tools::SketchMode::Edit
+        || dlg.index >= app.sketcher.edit_points.len()
+    {
+        app.sketch_vertex_dialog = None;
+        return;
+    }
+    let is_de = app.lang == Lang::De;
+    let p = palette(app.dark_mode);
+    let n = app.sketcher.edit_points.len();
+    let orig = app.sketcher.edit_points[dlg.index];
+
+    let shape_name = match &app.sketcher.target {
+        Some(board_tools::SketchTarget::Plate { layer_id, plate_id: Some(pid), .. }) => app
+            .layout
+            .layers
+            .as_ref()
+            .and_then(|ls| ls.iter().find(|l| &l.id == layer_id))
+            .and_then(|l| l.plates.as_ref())
+            .and_then(|ps| ps.iter().find(|pl| &pl.id == pid))
+            .and_then(|pl| pl.name.clone())
+            .unwrap_or_else(|| pid.clone()),
+        Some(board_tools::SketchTarget::Plate { .. }) => (if is_de { "Platte" } else { "Plate" }).to_string(),
+        Some(board_tools::SketchTarget::Table { .. }) | None => {
+            (if is_de { "Anlagenplatte" } else { "Baseboard" }).to_string()
+        }
+    };
+
+    let mut apply = false;
+    let mut cancel = false;
+    let mut open = true;
+    egui::Window::new(if is_de { "Punkt bearbeiten" } else { "Edit Point" })
+        .id(egui::Id::new("sketch_vertex_dialog"))
+        .collapsible(false)
+        .resizable(false)
+        .open(&mut open)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new(if is_de {
+                    format!("{shape_name} – Punkt {} von {n}", dlg.index + 1)
+                } else {
+                    format!("{shape_name} – point {} of {n}", dlg.index + 1)
+                })
+                .strong()
+                .color(p.text_main),
+            );
+            ui.add_space(6.0);
+            egui::Grid::new("sketch_vertex_grid").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.label("X:");
+                let rx = ui.add(
+                    egui::DragValue::new(&mut dlg.x)
+                        .speed(1.0)
+                        .fixed_decimals(1)
+                        .suffix(" mm"),
+                );
+                if dlg.focus_x {
+                    rx.request_focus();
+                    dlg.focus_x = false;
+                }
+                ui.label(
+                    RichText::new(if is_de { format!("bisher {:.1}", orig.x) } else { format!("was {:.1}", orig.x) })
+                        .size(10.5)
+                        .color(p.text_sub),
+                );
+                ui.end_row();
+                ui.label("Y:");
+                ui.add(
+                    egui::DragValue::new(&mut dlg.y)
+                        .speed(1.0)
+                        .fixed_decimals(1)
+                        .suffix(" mm"),
+                );
+                ui.label(
+                    RichText::new(if is_de { format!("bisher {:.1}", orig.y) } else { format!("was {:.1}", orig.y) })
+                        .size(10.5)
+                        .color(p.text_sub),
+                );
+                ui.end_row();
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(if is_de {
+                    "Koordinaten in mm, wie die Lineale (Ursprung 0/0)."
+                } else {
+                    "Coordinates in mm, as on the rulers (origin 0/0)."
+                })
+                .size(10.0)
+                .color(p.text_sub),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button(if is_de { "Übernehmen" } else { "Apply" }).clicked() {
+                    apply = true;
+                }
+                if ui.button(if is_de { "Abbrechen" } else { "Cancel" }).clicked() {
+                    cancel = true;
+                }
+            });
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                apply = true;
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                cancel = true;
+            }
+        });
+
+    if apply {
+        let target = railbench_core::types::Vec2 { x: dlg.x, y: dlg.y };
+        if (target.x - orig.x).abs() > 1e-9 || (target.y - orig.y).abs() > 1e-9 {
+            app.push_undo();
+            app.sketcher.edit_points[dlg.index] = target;
+            let pts = app.sketcher.edit_points.clone();
+            app.sketcher
+                .commit_points(&mut app.layout, &mut app.next_piece_seq, &pts, false, false);
+            app.mark_layout_dirty();
+        }
+        app.sketch_vertex_dialog = None;
+    } else if cancel || !open {
+        app.sketch_vertex_dialog = None;
+    } else {
+        app.sketch_vertex_dialog = Some(dlg);
+    }
+}
+
+#[cfg(test)]
+mod sketch_vertex_dialog_tests {
+    use super::*;
+
+    /// App with one rectangular plate on the first layer, opened in shape-edit mode.
+    fn app_editing_a_plate() -> (RailbenchApp, String, String) {
+        let mut app = RailbenchApp::default();
+        let board = board_tools::get_baseboards_slice(&app.layout)[0].clone();
+        let bid = board.id.clone().unwrap_or_default();
+        let layer = app.layout.layers.as_mut().unwrap().first_mut().unwrap();
+        let lid = layer.id.clone();
+        let plate = board_tools::make_layer_plate(&board, layer, "Bahnhofsplatte".into(), &mut app.next_piece_seq);
+        let pid = plate.id.clone();
+        layer.plates = Some(vec![plate]);
+        app.sketcher.start_plate_sketch(&app.layout, board_tools::SketchMode::Edit, lid.clone(), bid, Some(pid.clone()), false);
+        assert!(app.sketcher.edit_points.len() >= 3);
+        (app, lid, pid)
+    }
+
+    fn plate_polygon(app: &RailbenchApp, lid: &str, pid: &str) -> Vec<railbench_core::types::Vec2> {
+        let boards = board_tools::get_baseboards_slice(&app.layout);
+        let plate = app.layout.layers.as_ref().unwrap().iter().find(|l| l.id == lid).unwrap()
+            .plates.as_ref().unwrap().iter().find(|p| p.id == pid).unwrap().clone();
+        board_tools::get_layer_plate_polygon(&plate, boards.first())
+    }
+
+    fn run_frame_with_key(app: &mut RailbenchApp, ctx: &egui::Context, key: Option<egui::Key>) {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+            ..Default::default()
+        };
+        if let Some(key) = key {
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        let _ = ctx.run(input, |c| draw_sketch_vertex_dialog(c, app));
+    }
+
+    #[test]
+    fn enter_applies_typed_coordinates_to_the_plate_and_is_undoable() {
+        let (mut app, lid, pid) = app_editing_a_plate();
+        let before = plate_polygon(&app, &lid, &pid);
+        let undo_len = app.undo_stack.len();
+
+        app.sketch_vertex_dialog = Some(board_tools::SketchVertexDialog { index: 1, x: 1234.5, y: -67.8, focus_x: false });
+        let ctx = egui::Context::default();
+        run_frame_with_key(&mut app, &ctx, None); // dialog shown, nothing applied yet
+        assert!(app.sketch_vertex_dialog.is_some());
+        assert_eq!(app.sketcher.edit_points[1].x, before[1].x);
+
+        run_frame_with_key(&mut app, &ctx, Some(egui::Key::Enter));
+        assert!(app.sketch_vertex_dialog.is_none(), "Enter closes the dialog");
+        let after = plate_polygon(&app, &lid, &pid);
+        assert!(
+            after.iter().any(|p| (p.x - 1234.5).abs() < 1e-6 && (p.y + 67.8).abs() < 1e-6),
+            "plate must contain the typed point: {after:?}"
+        );
+        for (i, b) in before.iter().enumerate().filter(|(i, _)| *i != 1) {
+            assert!(
+                after.iter().any(|a| (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6),
+                "point {i} {b:?} must not move: {after:?}"
+            );
+        }
+        assert_eq!(app.undo_stack.len(), undo_len + 1);
+
+        app.undo();
+        assert_eq!(plate_polygon(&app, &lid, &pid), before, "undo restores the old point");
+    }
+
+    #[test]
+    fn escape_discards_and_dialog_closes_when_editing_stops() {
+        let (mut app, lid, pid) = app_editing_a_plate();
+        let before = plate_polygon(&app, &lid, &pid);
+        app.sketch_vertex_dialog = Some(board_tools::SketchVertexDialog { index: 0, x: 999.0, y: 999.0, focus_x: false });
+        let ctx = egui::Context::default();
+        run_frame_with_key(&mut app, &ctx, Some(egui::Key::Escape));
+        assert!(app.sketch_vertex_dialog.is_none());
+        assert_eq!(plate_polygon(&app, &lid, &pid), before);
+
+        app.sketch_vertex_dialog = Some(board_tools::SketchVertexDialog { index: 0, x: 1.0, y: 1.0, focus_x: false });
+        app.sketcher.stop();
+        run_frame_with_key(&mut app, &ctx, None);
+        assert!(app.sketch_vertex_dialog.is_none(), "no dialog without an active shape edit");
+    }
+
+    #[test]
+    fn show_plate_names_setting_roundtrips() {
+        let mut s = crate::settings::AppSettings::default();
+        assert!(s.show_plate_names);
+        s.show_plate_names = false;
+        let back = crate::settings::AppSettings::from_json_str(&s.to_json_string());
+        assert!(!back.show_plate_names);
+    }
+}

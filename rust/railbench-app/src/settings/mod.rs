@@ -150,6 +150,7 @@ pub struct AppSettings {
     pub layer_protection: bool,
     pub color_mode: String,
     pub show_labels: bool,
+    pub show_plate_names: bool,
     pub show_connectors: bool,
     pub show_rulers: bool,
     pub show_wood_plates: bool,
@@ -197,6 +198,7 @@ impl Default for AppSettings {
             layer_protection: true,
             color_mode: "types".into(),
             show_labels: true,
+            show_plate_names: true,
             show_connectors: true,
             show_rulers: true,
             show_wood_plates: true,
@@ -592,6 +594,7 @@ impl AppSettings {
         root.insert("layer_protection".into(), Value::Bool(self.layer_protection));
         root.insert("color_mode".into(), Value::String(self.color_mode.clone()));
         root.insert("show_labels".into(), Value::Bool(self.show_labels));
+        root.insert("show_plate_names".into(), Value::Bool(self.show_plate_names));
         root.insert("show_connectors".into(), Value::Bool(self.show_connectors));
         root.insert("show_rulers".into(), Value::Bool(self.show_rulers));
         root.insert("show_wood_plates".into(), Value::Bool(self.show_wood_plates));
@@ -720,6 +723,9 @@ impl AppSettings {
         }
         if let Some(v) = map.get("show_labels").and_then(|v| v.as_bool()) {
             s.show_labels = v;
+        }
+        if let Some(v) = map.get("show_plate_names").and_then(|v| v.as_bool()) {
+            s.show_plate_names = v;
         }
         if let Some(v) = map.get("show_connectors").and_then(|v| v.as_bool()) {
             s.show_connectors = v;

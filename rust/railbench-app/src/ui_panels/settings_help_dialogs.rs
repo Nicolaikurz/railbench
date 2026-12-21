@@ -112,6 +112,14 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                 dirty_settings |= ui.checkbox(&mut app.rotation_snap_locked, if is_de { "Drehschritt sperren (Fixiert)" } else { "Lock Rotation Snap Angle" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.power_sim_enabled, if is_de { "Stromanalyse-Overlay standardmaessig aktiv" } else { "Enable Power Overlay by Default" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_labels, if is_de { "Artikelnummern anzeigen" } else { "Show Track Labels" }).changed();
+                dirty_settings |= ui
+                    .checkbox(&mut app.show_plate_names, if is_de { "Plattennamen anzeigen" } else { "Show Plate Names" })
+                    .on_hover_text(if is_de {
+                        "Zeigt die Namen der Ebenen-Platten im 2D-Plan als Schild, wie die Artikelnummern der Gleise."
+                    } else {
+                        "Shows the names of layer plates in the 2D plan as label pills, like track article numbers."
+                    })
+                    .changed();
                 dirty_settings |= ui.checkbox(&mut app.show_connectors, if is_de { "Verbinder anzeigen" } else { "Show Connectors" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_rulers, if is_de { "Lineale & Koordinatengitter" } else { "Rulers & Grid" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_wood_plates, if is_de { "Holzplatten in 2D/3D rendern" } else { "Render Wood Plates in 2D/3D" }).changed();

@@ -423,6 +423,84 @@ pub(super) fn draw_module_overlays_2d(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Selection glow around a plate outline: same sky-blue halo (56,189,248 @ 110) that selected
+/// tracks get, extending ~3.5 px beyond the edge.
+fn draw_plate_selection_glow(painter: &egui::Painter, rect: Rect, camera: &Camera2D, outer: &[Vec2]) {
+    if outer.len() < 3 {
+        return;
+    }
+    let mut pts: Vec<Pos2> = outer.iter().map(|p| camera.world_to_screen(rect, p.x, p.y)).collect();
+    pts.push(pts[0]);
+    let glow = Color32::from_rgba_unmultiplied(56, 189, 248, 110);
+    painter.add(egui::Shape::line(pts.clone(), Stroke::new(7.0_f32, glow)));
+    for p in &pts {
+        painter.circle_filled(*p, 3.5, glow);
+    }
+}
+
+/// A plate name label collected while drawing the plates; drawn after all layers so tracks
+/// and buildings of the same layer don't cover it.
+pub(super) struct PlateNameLabel {
+    pub centroid: Vec2,
+    pub name: String,
+    pub accent: Color32,
+    pub is_active_layer: bool,
+    pub is_highlighted: bool,
+}
+
+/// Plate name as a label pill, styled like the article-number labels of tracks
+/// (dark pill, coloured border, white text on the active layer or when highlighted).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_plate_name_label(
+    painter: &egui::Painter,
+    rect: Rect,
+    camera: &Camera2D,
+    centroid: Vec2,
+    name: &str,
+    layer_accent: Color32,
+    is_active_layer: bool,
+    is_highlighted: bool,
+) {
+    let mid = camera.world_to_screen(rect, centroid.x, centroid.y);
+    if !rect.expand(48.0).contains(mid) {
+        return;
+    }
+    let emphasized = is_active_layer || is_highlighted;
+    let font_sz = (26.0 * camera.zoom).clamp(9.5, 15.0);
+    let pad_y = (font_sz * 0.18).clamp(1.5, 3.0);
+    let pad_x = (font_sz * 0.45).clamp(3.0, 7.0);
+    let txt_col = if emphasized {
+        Color32::WHITE
+    } else {
+        Color32::from_rgba_unmultiplied(186, 198, 212, 165)
+    };
+    let bg_alpha = if emphasized { 220 } else { 135 };
+    let mut border_col = if is_highlighted {
+        Color32::from_rgb(56, 189, 248)
+    } else {
+        layer_accent
+    };
+    if !emphasized {
+        border_col = crate::blueprint_colors::desaturate_electron_color32(border_col, 0.72, 0.58);
+    }
+    let galley = painter.layout_no_wrap(name.to_string(), FontId::proportional(font_sz), txt_col);
+    let pill_h = galley.size().y + pad_y * 2.0;
+    let pill_rect = Rect::from_center_size(mid, EguiVec2::new(galley.size().x + pad_x * 2.0, pill_h));
+    let radius = (pill_h * 0.22).clamp(2.0, 5.0);
+    painter.rect_filled(pill_rect, radius, Color32::from_rgba_unmultiplied(15, 23, 42, bg_alpha));
+    painter.rect_stroke(
+        pill_rect,
+        radius,
+        Stroke::new(if is_highlighted { 1.6_f32 } else { 0.9_f32 }, border_col),
+        egui::StrokeKind::Inside,
+    );
+    let text_pos = Pos2::new(
+        pill_rect.center().x - galley.size().x * 0.5,
+        pill_rect.center().y - galley.size().y * 0.5,
+    );
+    painter.galley(text_pos, galley, txt_col);
+}
+
 pub(super) fn draw_layer_wood_plates(
     painter: &egui::Painter,
     rect: Rect,
@@ -434,6 +512,9 @@ pub(super) fn draw_layer_wood_plates(
     is_active_layer: bool,
     layer_color_hex: Option<&str>,
     view_aabb: (f64, f64, f64, f64),
+    show_names: bool,
+    highlighted_id: Option<&str>,
+    name_labels: &mut Vec<PlateNameLabel>,
 ) {
     let Some(layer) = layout
         .layers
@@ -450,20 +531,23 @@ pub(super) fn draw_layer_wood_plates(
     if let Some(plates) = cache.layer_plates.get(layer_id) {
         if !plates.is_empty() {
             for cp in plates {
+                let is_highlighted = highlighted_id.is_some() && cp.id.as_deref() == highlighted_id;
+                // Highlighted plates are always drawn at full strength, like selected tracks
+                let (a_fill, a_stroke) = if is_highlighted {
+                    (175, 220)
+                } else if cp.is_table_mode {
+                    (if is_active_layer { 145 } else { 60 }, alpha_stroke)
+                } else {
+                    (alpha_fill, alpha_stroke)
+                };
+                if is_highlighted {
+                    draw_plate_selection_glow(painter, rect, camera, &cp.mesh.outer);
+                }
                 let (base_fill, _, _) = board_style_colors(&cp.style);
-                let fill = Color32::from_rgba_unmultiplied(
-                    base_fill.r(),
-                    base_fill.g(),
-                    base_fill.b(),
-                    if cp.is_table_mode {
-                        if is_active_layer { 145 } else { 60 }
-                    } else {
-                        alpha_fill
-                    },
-                );
+                let fill = Color32::from_rgba_unmultiplied(base_fill.r(), base_fill.g(), base_fill.b(), a_fill);
                 let stroke = Stroke::new(
                     if cp.is_table_mode { 1.4_f32 } else { 1.6_f32 },
-                    Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), alpha_stroke),
+                    Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), a_stroke),
                 );
                 draw_cached_tris_2d(
                     painter,
@@ -476,17 +560,16 @@ pub(super) fn draw_layer_wood_plates(
                     Some(stroke),
                     Some(Stroke::new(1.2_f32, Color32::from_rgb(245, 158, 11))),
                 );
-                if let Some(name) = &cp.name {
-                    if camera.zoom >= 0.14 {
-                        let sc = camera.world_to_screen(rect, cp.centroid.x, cp.centroid.y);
-                        if rect.expand(48.0).contains(sc) {
-                            painter.text(
-                                sc,
-                                egui::Align2::CENTER_CENTER,
-                                name,
-                                FontId::proportional(10.5),
-                                Color32::from_rgba_unmultiplied(248, 250, 252, alpha_stroke),
-                            );
+                if show_names {
+                    if let Some(name) = cp.name.as_deref().filter(|n| !n.trim().is_empty()) {
+                        if is_highlighted || camera.zoom >= 0.14 {
+                            name_labels.push(PlateNameLabel {
+                                centroid: cp.centroid,
+                                name: name.to_string(),
+                                accent,
+                                is_active_layer,
+                                is_highlighted,
+                            });
                         }
                     }
                 }
