@@ -1,5 +1,5 @@
 use super::*;
-
+use std::panic::{self, AssertUnwindSafe};
 use super::top_view_mesh::{build_model_top_view_mesh_2d, build_special_piece_top_view_mesh_2d};
 
 pub(super) use super::terrain_maps::{
@@ -297,7 +297,7 @@ impl Canvas2DCache {
                     .elevation
                     .map(|e| (e.start + e.end) * 0.5)
                     .unwrap_or(0.0);
-                if (ea - eb).abs() > 1.0 {
+                if (ea - eb).abs() > 0.001 {
                     ea.partial_cmp(&eb).unwrap_or(std::cmp::Ordering::Equal)
                 } else {
                     // At equal elevation (level crossings), draw streets BEFORE tracks so
