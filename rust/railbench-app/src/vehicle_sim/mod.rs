@@ -44,7 +44,74 @@ pub enum VehicleKind {
     Sedan,
     Truck,
     Bus,
+    /// NEM 103 Wagengruppe A: Personenwagen, Kasten 20,0 m, Drehzapfenabstand 14,0 m.
+    PassengerCoachA,
+    /// NEM 103 Wagengruppe B: Personenwagen, Kasten 24,2 m, Drehzapfenabstand 17,2 m.
+    PassengerCoachB,
+    /// NEM 103 Wagengruppe C: Personenwagen, Kasten 27,2 m, Drehzapfenabstand 19,5 m.
+    PassengerCoachC,
+    /// NEM 103 Wagengruppe A: gedeckter Schiebewandwagen mit Drehgestellen.
+    FreightCarA,
+    /// NEM 103 Wagengruppe B: Rungenwagen mit Drehgestellen.
+    FreightCarB,
+    /// NEM 103 Wagengruppe C: Containertragwagen mit Drehgestellen.
+    FreightCarC,
 }
+
+/// Wagengruppe nach NEM 103 (Fahrzeugbegrenzung im Gleisbogen).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WagonGroup {
+    A,
+    B,
+    C,
+}
+
+impl WagonGroup {
+    pub const ALL: [WagonGroup; 3] = [WagonGroup::A, WagonGroup::B, WagonGroup::C];
+
+    pub fn letter(self) -> &'static str {
+        match self {
+            Self::A => "A",
+            Self::B => "B",
+            Self::C => "C",
+        }
+    }
+
+    /// Maximale Wagenkastenlänge des Vorbilds in Metern (NEM 103).
+    pub fn max_body_length_m(self) -> f64 {
+        match self {
+            Self::A => 20.0,
+            Self::B => 24.2,
+            Self::C => 27.2,
+        }
+    }
+
+    /// Maximaler Drehzapfenabstand des Vorbilds in Metern (NEM 103).
+    pub fn max_pivot_distance_m(self) -> f64 {
+        match self {
+            Self::A => 14.0,
+            Self::B => 17.2,
+            Self::C => 19.5,
+        }
+    }
+
+    pub fn passenger_kind(self) -> VehicleKind {
+        match self {
+            Self::A => VehicleKind::PassengerCoachA,
+            Self::B => VehicleKind::PassengerCoachB,
+            Self::C => VehicleKind::PassengerCoachC,
+        }
+    }
+
+    pub fn freight_kind(self) -> VehicleKind {
+        match self {
+            Self::A => VehicleKind::FreightCarA,
+            Self::B => VehicleKind::FreightCarB,
+            Self::C => VehicleKind::FreightCarC,
+        }
+    }
+}
+
 
 impl VehicleKind {
     pub fn id(self) -> &'static str {
@@ -54,6 +121,12 @@ impl VehicleKind {
             Self::V60Diesel => "loco-v60",
             Self::PassengerCoach => "wagon-passenger",
             Self::FreightCar => "wagon-freight",
+            Self::PassengerCoachA => "wagon-passenger-a",
+            Self::PassengerCoachB => "wagon-passenger-b",
+            Self::PassengerCoachC => "wagon-passenger-c",
+            Self::FreightCarA => "wagon-freight-a",
+            Self::FreightCarB => "wagon-freight-b",
+            Self::FreightCarC => "wagon-freight-c",
             Self::Sedan => "car-sedan",
             Self::Truck => "car-truck",
             Self::Bus => "car-bus",
@@ -66,13 +139,57 @@ impl VehicleKind {
             | Self::Br96Mallet
             | Self::V60Diesel
             | Self::PassengerCoach
-            | Self::FreightCar => VehicleDomain::Rail,
+            | Self::FreightCar
+            | Self::PassengerCoachA
+            | Self::PassengerCoachB
+            | Self::PassengerCoachC
+            | Self::FreightCarA
+            | Self::FreightCarB
+            | Self::FreightCarC => VehicleDomain::Rail,
             Self::Sedan | Self::Truck | Self::Bus => VehicleDomain::Road,
         }
     }
 
     pub fn is_locomotive(self) -> bool {
         matches!(self, Self::Br243 | Self::Br96Mallet | Self::V60Diesel)
+    }
+
+    /// Reisezugwagen (Standard-Personenwagen und Wagengruppen A/B/C).
+    pub fn is_passenger_coach(self) -> bool {
+        matches!(
+            self,
+            Self::PassengerCoach | Self::PassengerCoachA | Self::PassengerCoachB | Self::PassengerCoachC
+        )
+    }
+
+    /// Güterwagen (Standard-Güterwagen und Wagengruppen A/B/C).
+    pub fn is_freight_car(self) -> bool {
+        matches!(self, Self::FreightCar | Self::FreightCarA | Self::FreightCarB | Self::FreightCarC)
+    }
+
+    /// Wagengruppe nach NEM 103, falls der Wagen einer Gruppe zugeordnet ist.
+    pub fn wagon_group(self) -> Option<WagonGroup> {
+        match self {
+            Self::PassengerCoachA | Self::FreightCarA => Some(WagonGroup::A),
+            Self::PassengerCoachB | Self::FreightCarB => Some(WagonGroup::B),
+            Self::PassengerCoachC | Self::FreightCarC => Some(WagonGroup::C),
+            _ => None,
+        }
+    }
+
+    /// Kurzbezeichnung für Zugzusammenstellungs-Chips.
+    pub fn short_label(self, is_de: bool) -> String {
+        let base = if self.is_passenger_coach() {
+            if is_de { "Pers." } else { "Coach" }
+        } else if self.is_freight_car() {
+            if is_de { "Güter" } else { "Frt" }
+        } else {
+            "Car"
+        };
+        match self.wagon_group() {
+            Some(g) => format!("{base}{}", g.letter()),
+            None => base.to_string(),
+        }
     }
 
     pub fn train_loco_kind(self) -> Option<crate::trains_3d::TrainLocoKind> {
@@ -228,6 +345,89 @@ pub const VEHICLE_CATALOG: &[VehicleCatalogDef] = &[
         tractive_kn: 32.0,
         brake_kn: 72.0,
         default_rgb: [0.92, 0.72, 0.10],
+    },    VehicleCatalogDef {
+        kind: VehicleKind::PassengerCoachA,
+        name_de: "Personenwagen Gruppe A (20,0 m)",
+        name_en: "Passenger Coach Group A (20.0 m)",
+        length_h0_mm: 237.8,
+        width_h0_mm: 32.5,
+        height_h0_mm: 46.5,
+        bogie_half_span_h0_mm: 80.4,
+        max_speed_mm_s: 330.0,
+        mass_tons: 36.0,
+        tractive_kn: 0.0,
+        brake_kn: 46.0,
+        default_rgb: [0.16, 0.40, 0.28],
+    },
+    VehicleCatalogDef {
+        kind: VehicleKind::PassengerCoachB,
+        name_de: "Personenwagen Gruppe B (24,2 m)",
+        name_en: "Passenger Coach Group B (24.2 m)",
+        length_h0_mm: 286.1,
+        width_h0_mm: 32.5,
+        height_h0_mm: 46.5,
+        bogie_half_span_h0_mm: 98.8,
+        max_speed_mm_s: 360.0,
+        mass_tons: 41.0,
+        tractive_kn: 0.0,
+        brake_kn: 50.0,
+        default_rgb: [0.11, 0.29, 0.52],
+    },
+    VehicleCatalogDef {
+        kind: VehicleKind::PassengerCoachC,
+        name_de: "Personenwagen Gruppe C (27,2 m)",
+        name_en: "Passenger Coach Group C (27.2 m)",
+        length_h0_mm: 320.6,
+        width_h0_mm: 32.5,
+        height_h0_mm: 46.5,
+        bogie_half_span_h0_mm: 112.0,
+        max_speed_mm_s: 380.0,
+        mass_tons: 47.0,
+        tractive_kn: 0.0,
+        brake_kn: 55.0,
+        default_rgb: [0.70, 0.13, 0.15],
+    },
+    VehicleCatalogDef {
+        kind: VehicleKind::FreightCarA,
+        name_de: "Schiebewandwagen Gruppe A (20,0 m)",
+        name_en: "Sliding-Wall Wagon Group A (20.0 m)",
+        length_h0_mm: 237.8,
+        width_h0_mm: 33.5,
+        height_h0_mm: 46.0,
+        bogie_half_span_h0_mm: 80.4,
+        max_speed_mm_s: 240.0,
+        mass_tons: 62.0,
+        tractive_kn: 0.0,
+        brake_kn: 58.0,
+        default_rgb: [0.46, 0.21, 0.13],
+    },
+    VehicleCatalogDef {
+        kind: VehicleKind::FreightCarB,
+        name_de: "Rungenwagen Gruppe B (24,2 m)",
+        name_en: "Stake Wagon Group B (24.2 m)",
+        length_h0_mm: 286.1,
+        width_h0_mm: 33.0,
+        height_h0_mm: 33.0,
+        bogie_half_span_h0_mm: 98.8,
+        max_speed_mm_s: 240.0,
+        mass_tons: 70.0,
+        tractive_kn: 0.0,
+        brake_kn: 64.0,
+        default_rgb: [0.20, 0.24, 0.30],
+    },
+    VehicleCatalogDef {
+        kind: VehicleKind::FreightCarC,
+        name_de: "Containertragwagen Gruppe C (27,2 m)",
+        name_en: "Container Flat Wagon Group C (27.2 m)",
+        length_h0_mm: 320.6,
+        width_h0_mm: 33.0,
+        height_h0_mm: 44.0,
+        bogie_half_span_h0_mm: 112.0,
+        max_speed_mm_s: 260.0,
+        mass_tons: 78.0,
+        tractive_kn: 0.0,
+        brake_kn: 70.0,
+        default_rgb: [0.24, 0.27, 0.31],
     },
 ];
 

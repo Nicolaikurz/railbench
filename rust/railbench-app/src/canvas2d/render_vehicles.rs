@@ -103,7 +103,10 @@ fn draw_vehicle_top_detail(
                 dark_outline,
             ));
         }
-        VehicleKind::PassengerCoach => {
+        VehicleKind::PassengerCoach
+        | VehicleKind::PassengerCoachA
+        | VehicleKind::PassengerCoachB
+        | VehicleKind::PassengerCoachC => {
             // Rubber gangway bellows + tapered ends + green body + silver roof with Kuckuck vents
             for sgn in [-1.0_f64, 1.0] {
                 painter.add(egui::Shape::convex_polygon(
@@ -127,7 +130,50 @@ fn draw_vehicle_top_detail(
                 painter.circle_filled(to_scr(k as f64 * hl * 0.22, 0.0), vr, Color32::from_rgb(71, 85, 105));
             }
         }
-        VehicleKind::FreightCar => {
+        VehicleKind::FreightCarB => {
+            // Rungenwagen: Holzboden, Rungen an den Seiten, drei Schnittholzbündel
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl * 0.96, hl * 0.96, -hw * 0.94, hw * 0.94),
+                Color32::from_rgb(139, 94, 52),
+                dark_outline,
+            ));
+            let deck = hl * 0.92;
+            let bundle = (deck * 2.0 - 6.0) / 3.0;
+            for k in 0..3 {
+                let x0 = -deck + k as f64 * (bundle + 3.0);
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, x0, x0 + bundle, -hw * 0.82, hw * 0.82),
+                    Color32::from_rgb(214, 169, 107),
+                    Stroke::new(0.8_f32, Color32::from_rgb(120, 80, 40)),
+                ));
+            }
+            let sr = (camera.zoom * 1.0).clamp(0.8, 2.2);
+            for k in 0..=10 {
+                let x = -deck + k as f64 * deck * 0.2;
+                for sgn in [-1.0_f64, 1.0] {
+                    painter.circle_filled(to_scr(x, sgn * hw * 0.9), sr, Color32::from_rgb(39, 39, 42));
+                }
+            }
+        }
+        VehicleKind::FreightCarC => {
+            // Containertragwagen: Rahmen + zwei 40-Fuß-Container (blau / orange)
+            painter.add(egui::Shape::convex_polygon(
+                poly4(to_scr, -hl * 0.97, hl * 0.97, -hw * 0.92, hw * 0.92),
+                fill,
+                dark_outline,
+            ));
+            let c_len = (hl * 0.874).min(hl * 0.95 - 1.5);
+            for (sgn, col) in [(-1.0_f64, Color32::from_rgb(29, 78, 216)), (1.0, Color32::from_rgb(194, 65, 12))] {
+                let x0 = sgn * 1.5;
+                let x1 = sgn * (1.5 + c_len);
+                painter.add(egui::Shape::convex_polygon(
+                    poly4(to_scr, x0.min(x1), x0.max(x1), -hw * 0.84, hw * 0.84),
+                    col,
+                    Stroke::new(1.0_f32, Color32::from_rgb(15, 23, 42)),
+                ));
+            }
+        }
+        VehicleKind::FreightCar | VehicleKind::FreightCarA => {
             painter.add(egui::Shape::convex_polygon(
                 poly4(to_scr, -hl, hl, -hw, hw),
                 fill,

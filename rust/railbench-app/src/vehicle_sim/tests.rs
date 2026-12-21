@@ -978,3 +978,119 @@ fn render_filter_hides_vehicles_without_touching_simulation() {
     sim.set_render_filter(true, true);
     assert!(sim.get_or_build_vehicles_mesh_3d("H0").is_some());
 }
+
+#[test]
+fn group_wagons_match_nem103_car_group_limits() {
+    for g in WagonGroup::ALL {
+        let max_body_h0 = g.max_body_length_m() * 1000.0 / 87.0;
+        let max_pivot_h0 = g.max_pivot_distance_m() * 1000.0 / 87.0;
+        for kind in [g.passenger_kind(), g.freight_kind()] {
+            let def = kind.def();
+            assert_eq!(def.kind, kind, "catalog entry missing for {}", kind.id());
+            assert_eq!(kind.wagon_group(), Some(g));
+            assert_eq!(kind.domain(), VehicleDomain::Rail);
+            assert!(!kind.is_locomotive());
+            assert_eq!(VehicleKind::from_id(kind.id()), Some(kind), "id round trip {}", kind.id());
+            // Wagenkasten = Länge über Puffer minus 2 × 4 mm Pufferüberstand
+            let body = def.length_h0_mm - 8.0;
+            assert!(body <= max_body_h0 + 1e-9, "{}: body {body} > {max_body_h0}", kind.id());
+            assert!(body > max_body_h0 - 0.5, "{}: body {body} should use the group maximum", kind.id());
+            let pivot = def.bogie_half_span_h0_mm * 2.0;
+            assert!(pivot <= max_pivot_h0 + 1e-9, "{}: pivot {pivot} > {max_pivot_h0}", kind.id());
+            assert!(pivot > max_pivot_h0 - 0.5, "{}: pivot {pivot} should use the group maximum", kind.id());
+        }
+        assert!(g.passenger_kind().is_passenger_coach() && !g.passenger_kind().is_freight_car());
+        assert!(g.freight_kind().is_freight_car() && !g.freight_kind().is_passenger_coach());
+    }
+    assert_eq!(VehicleKind::PassengerCoachB.short_label(true), "Pers.B");
+    assert_eq!(VehicleKind::FreightCarC.short_label(false), "FrtC");
+    assert_eq!(VehicleKind::PassengerCoach.short_label(true), "Pers.");
+}
+
+#[test]
+fn group_wagon_meshes_span_catalog_length_and_put_wheels_at_bogie_pivots() {
+    for g in WagonGroup::ALL {
+        for kind in [g.passenger_kind(), g.freight_kind()] {
+            let def = kind.def();
+            let mut v = Vec::new();
+            let mut i = Vec::new();
+            crate::models3d_mesh::push_vehicle_3d(
+                &mut v,
+                &mut i,
+                kind.id(),
+                [0.0, 0.0, 0.0],
+                0.0,
+                0.0,
+                [def.length_h0_mm as f32, def.height_h0_mm as f32, def.width_h0_mm as f32],
+                16.5,
+                def.default_rgb,
+                false,
+                false,
+            );
+            assert!(v.len() > 300 && !i.is_empty(), "mesh too small for {}", kind.id());
+            let min_x = v.iter().map(|p| p.pos[0]).fold(f32::INFINITY, f32::min);
+            let max_x = v.iter().map(|p| p.pos[0]).fold(f32::NEG_INFINITY, f32::max);
+            let max_y = v.iter().map(|p| p.pos[1]).fold(f32::NEG_INFINITY, f32::max);
+            let span = max_x - min_x;
+            let l = def.length_h0_mm as f32;
+            assert!((span - l).abs() < 4.0, "{}: mesh length {span} vs catalog {l}", kind.id());
+            assert!(max_y <= def.height_h0_mm as f32 + 0.6, "{}: mesh height {max_y}", kind.id());
+            // Radaufstandspunkte (y ≈ 0) liegen symmetrisch um die Drehzapfen
+            let wheel_xs: Vec<f32> = v.iter().filter(|p| p.pos[1].abs() < 0.05).map(|p| p.pos[0]).collect();
+            assert!(!wheel_xs.is_empty(), "{}: no wheel contact vertices", kind.id());
+            let piv = def.bogie_half_span_h0_mm as f32;
+            for x in wheel_xs {
+                let d = (x.abs() - piv).abs();
+                assert!(d < 18.0, "{}: wheel vertex at x={x} far from pivot ±{piv}", kind.id());
+            }
+        }
+    }
+}
+
+#[test]
+fn group_wagons_couple_follow_curve_and_survive_save_restore() {
+    let cats = builtin_catalogs();
+    let curve = find_entry(&cats, "24130").unwrap();
+    let mut pieces = Vec::new();
+    let mut t = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
+    for k in 0..6 {
+        let p = create_piece(format!("c{k}"), curve, t.clone(), Some("layer-1".into()));
+        let c = p.connectors[1].clone();
+        t = Transform { x: c.x, y: c.y, rotation: c.angle };
+        pieces.push(p);
+    }
+    let mut layout = make_test_layout(pieces);
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+
+    let mut sim = VehicleSimState::default();
+    let id = sim.spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("c5")).unwrap();
+    let train = [
+        VehicleKind::PassengerCoachA,
+        VehicleKind::PassengerCoachB,
+        VehicleKind::PassengerCoachC,
+        VehicleKind::FreightCarA,
+        VehicleKind::FreightCarB,
+        VehicleKind::FreightCarC,
+    ];
+    for k in train {
+        sim.add_wagon(&id, k, &layout, &cats);
+    }
+    assert_eq!(sim.vehicles[0].coupled_cars, train.to_vec());
+    let poses = sim.all_render_poses("H0");
+    assert_eq!(poses.len(), 7);
+    for (pose, kind) in poses[1..].iter().zip(train) {
+        assert_eq!(pose.kind, kind);
+        assert!((pose.length_mm - kind.def().length_h0_mm).abs() < 1e-6);
+    }
+    // Wagenmitten liegen im Abstand der halben Wagenlängen + Kupplungsspiel hintereinander
+    for w in poses[1..].windows(2) {
+        let d = ((w[0].x - w[1].x).powi(2) + (w[0].y - w[1].y).powi(2)).sqrt();
+        let nominal = (w[0].length_mm + w[1].length_mm) * 0.5;
+        assert!(d > nominal * 0.9 && d < nominal + 8.0, "chord {d} vs nominal {nominal}");
+    }
+
+    let saved = sim.export_saved_state().expect("saved state");
+    let mut restored = VehicleSimState::default();
+    restored.restore_saved_state(&saved, &layout, &cats);
+    assert_eq!(restored.vehicles[0].coupled_cars, train.to_vec());
+}
