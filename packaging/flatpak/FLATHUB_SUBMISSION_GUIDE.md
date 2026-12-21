@@ -9,7 +9,7 @@ This guide explains how the native Rust **RAILbench** desktop application (`io.g
 | Component | Value | Notes |
 | :--- | :--- | :--- |
 | **App ID** | `io.github.Nicolaikurz.railbench` | Reverse-DNS notation matching Flathub naming standards |
-| **Runtime / SDK** | `org.freedesktop.Platform//24.08` / `Sdk//24.08` | Long-Term Support Freedesktop runtime |
+| **Runtime / SDK** | `org.freedesktop.Platform//25.08` / `Sdk//25.08` | Long-Term Support Freedesktop runtime |
 | **SDK Extension (Flathub)** | `org.freedesktop.Sdk.Extension.rust-stable` | Compiles the native Rust binary offline in Flathub CI |
 | **Command** | `/app/bin/railbench` | Native compiled `railbench-app` executable (no wrapper required) |
 | **Icon** | `512x512` PNG | `packaging/flatpak/icon.png` installed to `/app/share/icons/hicolor/512x512/apps/` |
@@ -54,7 +54,7 @@ packaging/flatpak/
 
 This script:
 1. Compiles the Rust release binary (`cargo build --release --manifest-path rust/Cargo.toml -p railbench-app --target ...`).
-2. Installs `org.freedesktop.Platform//24.08` and `org.freedesktop.Sdk//24.08` if missing.
+2. Installs `org.freedesktop.Platform//25.08` and `org.freedesktop.Sdk//25.08` if missing.
 3. Builds the Flatpak repository into `release/flatpak-repo`.
 4. Exports a standalone bundle at `release/railbench-<YY.MM.P>-<arch>.flatpak`.
 

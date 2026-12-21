@@ -496,6 +496,14 @@ fn main() -> eframe::Result<()> {
     // Parse optional CLI file path, CLI flags & env vars (including Electron-compatible aliases)
     let args: Vec<String> = std::env::args().collect();
     let cli = settings::parse_cli_args(&args);
+    #[cfg(target_os = "linux")]
+    if cli.force_x11
+        || std::env::var("RAILBENCH_X11")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false)
+    {
+        std::env::set_var("WINIT_UNIX_BACKEND", "x11");
+    }
     let cli_server = cli.server
         || std::env::var("RAILBENCH_SERVER")
             .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
@@ -621,7 +629,7 @@ fn main() -> eframe::Result<()> {
         build_creator(),
     );
 
-    if let Err(eframe::Error::Wgpu(_)) = result {
+    let result = if let Err(eframe::Error::Wgpu(_)) = result {
         eprintln!("wgpu adapter unavailable; falling back to OpenGL (glow) renderer");
         eframe::run_native(
             "RAILbench",
@@ -630,7 +638,49 @@ fn main() -> eframe::Result<()> {
         )
     } else {
         result
+    };
+
+    #[cfg(target_os = "linux")]
+    if let Err(ref err) = result {
+        let already_retried = std::env::var_os("RAILBENCH_X11_FALLBACK").is_some();
+        let winit_backend = std::env::var("WINIT_UNIX_BACKEND").ok();
+        let display = std::env::var("DISPLAY").ok();
+        if should_reexec_with_x11(
+            already_retried,
+            winit_backend.as_deref(),
+            display.as_deref(),
+        ) {
+            if let Ok(exe) = std::env::current_exe() {
+                use std::os::unix::process::CommandExt;
+                eprintln!(
+                    "Linux display startup failed ({err}); retrying with WINIT_UNIX_BACKEND=x11"
+                );
+                let exec_err = std::process::Command::new(exe)
+                    .args(&args[1..])
+                    .env("WINIT_UNIX_BACKEND", "x11")
+                    .env("RAILBENCH_X11_FALLBACK", "1")
+                    .exec();
+                eprintln!("X11 fallback re-exec failed: {exec_err}");
+            }
+        }
     }
+
+    result
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn should_reexec_with_x11(
+    already_retried: bool,
+    winit_backend: Option<&str>,
+    display: Option<&str>,
+) -> bool {
+    if already_retried {
+        return false;
+    }
+    if winit_backend.is_some_and(|v| v.trim().eq_ignore_ascii_case("x11")) {
+        return false;
+    }
+    display.is_some_and(|d| !d.trim().is_empty())
 }
 
 

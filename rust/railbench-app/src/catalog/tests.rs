@@ -267,3 +267,63 @@ fn all_builtin_models_and_key_actions_have_english_labels() {
         assert!(!k.desc_en.trim().is_empty(), "empty desc_en for key {}", k.id);
     }
 }
+
+#[test]
+fn tillig_tt_catalog_entries_match_official_ids_and_do_not_trigger_legacy_migration() {
+    let cats = builtin_catalogs();
+    let tillig = cats
+        .iter()
+        .find(|c| c.id == "tillig-tt")
+        .expect("tillig-tt catalog exists");
+
+    // Verify all legacy compatibility targets exist and are hidden from palette
+    for legacy_id in [
+        "83106-legacy",
+        "83108-legacy",
+        "83143-legacy",
+        "83158-legacy",
+        "83170-legacy",
+    ] {
+        let e = find_entry(&cats, legacy_id)
+            .unwrap_or_else(|| panic!("missing legacy compatibility entry {legacy_id}"));
+        assert_eq!(e.hidden, Some(true), "{legacy_id} must be hidden");
+    }
+
+    // Creating every entry in the updated Tillig TT catalog must NEVER trigger legacy migration
+    let pieces: Vec<TrackPiece> = tillig
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            create_piece(
+                format!("tt-{i}"),
+                e,
+                Transform { x: i as f64 * 250.0, y: 0.0, rotation: (i as f64 * 17.0) % 360.0 },
+                None,
+            )
+        })
+        .collect();
+    let mut layout = railbench_core::types::Layout {
+        name: "Tillig TT New".into(),
+        scale: "TT".into(),
+        pieces,
+        models: None,
+        feed_voltage: None,
+        catenary_feed_voltage: None,
+        catenary_circuit_mode: None,
+        loco_current_ma: None,
+        loco_count: None,
+        train_current_amps: None,
+        turnout_lantern_current_ma: None,
+        turnout_decoder_current_ma: None,
+        layers: None,
+        active_layer_id: None,
+        baseboard: None,
+        baseboards: None,
+        terrain_field: None,
+        simulation: None,
+        background_image: None,
+    };
+    let migrated = railbench_core::io::migrate_legacy_catalog_ids(&mut layout);
+    assert_eq!(migrated, 0, "new tillig-tt entries must not be re-migrated");
+}

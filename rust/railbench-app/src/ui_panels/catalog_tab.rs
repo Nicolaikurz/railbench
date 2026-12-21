@@ -653,6 +653,9 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
                 continue;
             }
             for e in &c.entries {
+                if e.hidden == Some(true) {
+                    continue;
+                }
                 if app.is_favorite_track_entry(&c.id, &e.id) {
                     items.push((c.id.clone(), crate::catalog::localized_catalog_name(c, is_de), e));
                 }
@@ -660,7 +663,11 @@ pub(super) fn draw_catalog_tab(ui: &mut egui::Ui, app: &mut RailbenchApp, roads_
         }
         items.sort_by(|a, b| crate::catalog::compare_catalog_entries_by_number(a.2, b.2));
     } else {
-        let mut cat_entries: Vec<&railbench_core::types::CatalogEntry> = app.catalogs[cat_idx].entries.iter().collect();
+        let mut cat_entries: Vec<&railbench_core::types::CatalogEntry> = app.catalogs[cat_idx]
+            .entries
+            .iter()
+            .filter(|e| e.hidden != Some(true))
+            .collect();
         cat_entries.sort_by(|a, b| {
             a.category
                 .cmp(&b.category)

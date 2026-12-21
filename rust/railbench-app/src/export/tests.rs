@@ -619,6 +619,7 @@ fn svg_and_pdf_export_generic_z_turntable_and_transfer_table() {
         is_road: None,
         road_width: None,
         local_connectors: None,
+        hidden: None,
     };
     let entry_tf = CatalogEntry {
         id: "8994-exp".into(),
@@ -645,6 +646,7 @@ fn svg_and_pdf_export_generic_z_turntable_and_transfer_table() {
             LocalConnector { x: 0.0, y: 200.0, angle: 180.0 },
             LocalConnector { x: 180.0, y: 200.0, angle: 0.0 },
         ]),
+        hidden: None,
     };
     catalogs.push(Catalog {
         id: "z-export-test".into(),

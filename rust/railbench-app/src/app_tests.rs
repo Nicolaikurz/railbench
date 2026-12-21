@@ -904,3 +904,22 @@ fn save_and_reload_layout_roundtrip_clears_dirty_and_preserves_pieces() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn linux_x11_cli_flag_and_fallback_decision() {
+    let args: Vec<String> = ["railbench", "--x11", "/tmp/demo.railbench"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let parsed = crate::settings::parse_cli_args(&args);
+    assert!(parsed.force_x11);
+    assert_eq!(parsed.file_path.as_deref(), Some("/tmp/demo.railbench"));
+
+    assert!(crate::should_reexec_with_x11(false, None, Some(":0")));
+    assert!(crate::should_reexec_with_x11(false, Some("wayland"), Some(":0")));
+    assert!(!crate::should_reexec_with_x11(true, None, Some(":0")));
+    assert!(!crate::should_reexec_with_x11(false, Some("x11"), Some(":0")));
+    assert!(!crate::should_reexec_with_x11(false, Some("X11"), Some(":0")));
+    assert!(!crate::should_reexec_with_x11(false, None, None));
+    assert!(!crate::should_reexec_with_x11(false, None, Some("")));
+}

@@ -184,6 +184,7 @@ fn track_snapping_requires_same_level_and_marks_level_mismatch_yellow() {
         is_road: None,
         road_width: None,
         local_connectors: None,
+        hidden: None,
     };
     cats.push(railbench_core::types::Catalog {
         id: "test-c2d-cat".to_string(),
@@ -648,6 +649,7 @@ fn generic_z_transfer_table_and_turntable_bounds_cache_and_snapping() {
         is_road: None,
         road_width: None,
         local_connectors: Some(lcs_8994.clone()),
+        hidden: None,
     };
 
     let b_8994 = crate::turntables_3d::transfer_table_local_bounds(Some(&entry_8994));
@@ -701,6 +703,7 @@ fn generic_z_transfer_table_and_turntable_bounds_cache_and_snapping() {
         is_road: None,
         road_width: None,
         local_connectors: None,
+        hidden: None,
     };
     let mut entry_8998_diam_only = entry_8998.clone();
     entry_8998_diam_only.radius = None;
@@ -854,6 +857,85 @@ fn builtin_maerklin_z_8994_and_8998_load_and_snap() {
         layout.pieces[1].connectors[0].connected_to.as_ref().map(|r| r.piece_id.as_str()),
         Some("s_tf")
     );
+}
+
+#[test]
+fn canvas_cache_ramp_elevation_sort_is_total_order_and_draws_roads_below_tracks() {
+    let cats = builtin_catalogs();
+    let track_entry = find_entry(&cats, "8500").expect("8500 Z straight");
+    let road_entry = find_entry(&cats, "ST-Z-S1").or_else(|| {
+        cats.iter()
+            .filter(|c| c.is_road == Some(true))
+            .flat_map(|c| c.entries.iter())
+            .next()
+    })
+    .expect("road entry");
+
+    // Create 36 pieces on a gentle ramp (0.3 mm steps < 1.0 mm) in non-monotonic order,
+    // which previously triggered a driftsort total-order panic with `(ea - eb).abs() > 1.0`.
+    let mut pieces = Vec::new();
+    for k in 0..36usize {
+        let step = (k * 13) % 36; // shuffled permutation
+        let e0 = step as f64 * 0.3;
+        let e1 = e0 + 0.3;
+        let mut p = create_piece(
+            format!("ramp-{step}"),
+            track_entry,
+            Transform { x: step as f64 * 110.0, y: 0.0, rotation: 0.0 },
+            Some("layer-1".into()),
+        );
+        p.elevation = Some(railbench_core::types::Elevation { start: e0, end: e1 });
+        pieces.push(p);
+    }
+    // Add flat track and crossing road at 0.0 mm plus road at 3.0 mm
+    let mut flat_track = create_piece(
+        "flat-track".into(),
+        track_entry,
+        Transform { x: 0.0, y: 200.0, rotation: 0.0 },
+        Some("layer-1".into()),
+    );
+    flat_track.elevation = Some(railbench_core::types::Elevation { start: 0.0, end: 0.0 });
+    pieces.push(flat_track);
+
+    let mut road_0 = create_piece(
+        "road-0".into(),
+        road_entry,
+        Transform { x: 0.0, y: 200.0, rotation: 90.0 },
+        Some("layer-1".into()),
+    );
+    road_0.elevation = Some(railbench_core::types::Elevation { start: 0.0, end: 0.0 });
+    pieces.push(road_0);
+
+    let mut road_3 = create_piece(
+        "road-3".into(),
+        road_entry,
+        Transform { x: 500.0, y: 200.0, rotation: 90.0 },
+        Some("layer-1".into()),
+    );
+    road_3.elevation = Some(railbench_core::types::Elevation { start: 3.0, end: 3.0 });
+    pieces.push(road_3);
+
+    let layout = make_layout_with_pieces(pieces);
+    let mut cache = Canvas2DCache::default();
+    cache.ensure_fresh(&layout, &cats, 1);
+
+    let order = cache.layer_piece_indices.get("layer-1").expect("layer-1 sorted indices");
+    assert_eq!(order.len(), layout.pieces.len());
+
+    // All railway tracks must be in non-decreasing elevation order
+    let track_elevs: Vec<f64> = order
+        .iter()
+        .filter(|&&i| !crate::catalog::is_road_id(&cats, &layout.pieces[i].catalog_id))
+        .map(|&i| layout.pieces[i].elevation.map(|e| (e.start + e.end) * 0.5).unwrap_or(0.0))
+        .collect();
+    for w in track_elevs.windows(2) {
+        assert!(w[0] <= w[1], "tracks out of elevation order: {} > {}", w[0], w[1]);
+    }
+
+    // Road at 0.0 mm must be drawn BEFORE flat track at 0.0 mm
+    let pos_road_0 = order.iter().position(|&i| layout.pieces[i].id == "road-0").unwrap();
+    let pos_flat_track = order.iter().position(|&i| layout.pieces[i].id == "flat-track").unwrap();
+    assert!(pos_road_0 < pos_flat_track, "road-0 must sort before flat-track at equal elevation");
 }
 
 

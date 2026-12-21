@@ -49,6 +49,7 @@ pub struct CliLaunchOptions {
     pub password: Option<String>,
     pub room: Option<String>,
     pub connect: Option<String>,
+    pub force_x11: bool,
 }
 
 /// Parses CLI arguments including layout file paths and Electron-compatible collab flags.
@@ -78,6 +79,9 @@ pub fn parse_cli_args(args: &[String]) -> CliLaunchOptions {
             "--connect" | "--auto-connect" | "--client" if i + 1 < args.len() => {
                 out.connect = Some(args[i + 1].clone());
                 i += 1;
+            }
+            "--x11" => {
+                out.force_x11 = true;
             }
             other if !other.starts_with('-') => {
                 if out.file_path.is_none() {

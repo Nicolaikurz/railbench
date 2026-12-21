@@ -287,24 +287,45 @@ impl Canvas2DCache {
                 self.layer_piece_indices.insert(lid.to_string(), vec![idx]);
             }
         }
+        #[derive(Clone, Copy)]
+        struct LayerPieceSortKey {
+            elev_bucket_mm: i64,
+            is_track: bool,
+            elev: f64,
+        }
+        impl PartialEq for LayerPieceSortKey {
+            fn eq(&self, other: &Self) -> bool {
+                self.cmp(other) == std::cmp::Ordering::Equal
+            }
+        }
+        impl Eq for LayerPieceSortKey {}
+        impl PartialOrd for LayerPieceSortKey {
+            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+        impl Ord for LayerPieceSortKey {
+            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+                (self.elev_bucket_mm, self.is_track)
+                    .cmp(&(other.elev_bucket_mm, other.is_track))
+                    .then_with(|| self.elev.total_cmp(&other.elev))
+            }
+        }
+
         for indices in self.layer_piece_indices.values_mut() {
-            indices.sort_by(|&ai, &bi| {
-                let ea = layout.pieces[ai]
+            indices.sort_by_cached_key(|&idx| {
+                let raw = layout.pieces[idx]
                     .elevation
                     .map(|e| (e.start + e.end) * 0.5)
                     .unwrap_or(0.0);
-                let eb = layout.pieces[bi]
-                    .elevation
-                    .map(|e| (e.start + e.end) * 0.5)
-                    .unwrap_or(0.0);
-                if (ea - eb).abs() > 1.0 {
-                    ea.partial_cmp(&eb).unwrap_or(std::cmp::Ordering::Equal)
-                } else {
-                    // At equal elevation (level crossings), draw streets BEFORE tracks so
-                    // crossing tracks, sleepers, rails, and track labels remain fully visible on top.
-                    let ra = crate::catalog::is_road_id(catalogs, &layout.pieces[ai].catalog_id);
-                    let rb = crate::catalog::is_road_id(catalogs, &layout.pieces[bi].catalog_id);
-                    rb.cmp(&ra)
+                let elev = if raw.is_finite() && raw != 0.0 { raw } else { 0.0 };
+                // Quantize to 1 mm buckets so level-crossing streets draw BEFORE tracks at the
+                // same elevation, while keeping a strict total order (no epsilon transitivity bug).
+                let is_track = !crate::catalog::is_road_id(catalogs, &layout.pieces[idx].catalog_id);
+                LayerPieceSortKey {
+                    elev_bucket_mm: elev.round() as i64,
+                    is_track,
+                    elev,
                 }
             });
         }

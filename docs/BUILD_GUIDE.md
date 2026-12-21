@@ -12,7 +12,7 @@ This guide explains how to run and package the **native Rust** RAILbench desktop
 Platform-specific packaging tools:
 * **Linux Native Binary**: `cargo` (plus Wayland/X11/GTK3/Vulkan libs)
 * **Linux AppImage**: `appimagetool` on `PATH` or at `~/.local/bin/appimagetool`
-* **Linux Flatpak**: `flatpak-builder` and `org.freedesktop.Platform` / `org.freedesktop.Sdk` (`24.08`)
+* **Linux Flatpak**: `flatpak-builder` and `org.freedesktop.Platform` / `org.freedesktop.Sdk` (`25.08`)
 * **Linux Snap**: `snapcraft`
 * **Windows Portable ZIP**: Windows MSVC toolchain natively (`scripts/build-windows-portable.bat`), or `cargo-xwin` / `x86_64-w64-mingw32-gcc` when cross-compiling from Linux/macOS (`./scripts/build-windows-portable.sh`)
 * **macOS `.dmg` & `.zip`**: Xcode Command Line Tools on macOS (or `cargo-zigbuild` + `zig` + optional `rcodesign` / `genisoimage` on Linux)

@@ -248,6 +248,7 @@ fn building_and_track_snapping_requires_same_world_height() {
         is_road: None,
         road_width: None,
         local_connectors: None,
+        hidden: None,
     };
     let tt_entry = CatalogEntry {
         id: "test-turntable-150".to_string(),
@@ -269,6 +270,7 @@ fn building_and_track_snapping_requires_same_world_height() {
         is_road: None,
         road_width: None,
         local_connectors: Some(tt_conns),
+        hidden: None,
     };
     let cats = vec![Catalog {
         id: "test-cat".to_string(),

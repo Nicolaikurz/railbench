@@ -120,8 +120,8 @@ build_arch() {
     echo ""
     echo "=== 3. Ensuring Freedesktop Flatpak runtime ($FLATPAK_ARCH) is present ==="
     flatpak --user install -y --arch="$FLATPAK_ARCH" flathub \
-        "org.freedesktop.Platform/$FLATPAK_ARCH/24.08" \
-        "org.freedesktop.Sdk/$FLATPAK_ARCH/24.08" || true
+        "org.freedesktop.Platform/$FLATPAK_ARCH/25.08" \
+        "org.freedesktop.Sdk/$FLATPAK_ARCH/25.08" || true
 
     echo ""
     echo "=== 4. Building Flatpak package ($FLATPAK_ARCH) ==="

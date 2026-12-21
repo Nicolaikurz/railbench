@@ -86,15 +86,19 @@ compile_linux_rust_binary() {
 
     ensure_rust_target "$RUST_TARGET"
 
-    if [ "$HOST_ARCH" = "$TARGET_ARCH" ]; then
-        cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
-    elif command -v cargo-zigbuild &> /dev/null && command -v zig &> /dev/null; then
+    local GLIBC_VER="${RAILBENCH_LINUX_GLIBC:-2.31}"
+    if command -v cargo-zigbuild &> /dev/null && command -v zig &> /dev/null && { [ "$HOST_ARCH" != "$TARGET_ARCH" ] || { [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; }; }; then
         local ZIG_TARGET="$RUST_TARGET"
-        local GLIBC_VER="${RAILBENCH_LINUX_GLIBC:-2.31}"
         if [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; then
             ZIG_TARGET="${RUST_TARGET}.${GLIBC_VER}"
         fi
+        echo "• Building $ZIG_TARGET with cargo-zigbuild..."
         cargo zigbuild --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$ZIG_TARGET"
+    elif [ "$HOST_ARCH" = "$TARGET_ARCH" ]; then
+        if [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; then
+            echo "⚠️  cargo-zigbuild/zig not found — linking against host glibc (may fail on older distros / Flatpak runtimes)."
+        fi
+        cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
     elif command -v "${TARGET_ARCH}-linux-gnu-gcc" &> /dev/null; then
         local GCC_BIN="${TARGET_ARCH}-linux-gnu-gcc"
         if [ "$TARGET_ARCH" = "aarch64" ]; then
