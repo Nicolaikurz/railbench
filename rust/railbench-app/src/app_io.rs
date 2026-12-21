@@ -12,7 +12,7 @@ impl RailbenchApp {
     pub fn release_3d_cpu_memory(&mut self) {
         self.scene_3d_bundle = None;
         self.scene_3d_cache.clear();
-        self.mesh_3d_key = (u64::MAX, true, 0, true, 0, 0, 0, false);
+        self.mesh_3d_key = (u64::MAX, true, 0, true, 0, 0, 0, false, 0);
     }
 
     fn trim_undo_stack(&mut self) {
@@ -167,6 +167,9 @@ impl RailbenchApp {
         app.show_rulers = s.show_rulers;
         app.show_wood_plates = s.show_wood_plates;
         app.show_right_sidebar = s.show_right_sidebar;
+        app.object_type_vis = s.object_type_vis;
+        app.show_object_types_panel = s.show_object_types_panel;
+        app.show_vehicles_without_route = s.show_vehicles_without_route;
         app.rotation_step = s.rotation_step;
         app.rotation_snap_locked = s.rotation_snap_locked;
         app.power_sim_enabled = s.power_sim_enabled;
@@ -282,6 +285,9 @@ impl RailbenchApp {
         self.app_settings.show_rulers = self.show_rulers;
         self.app_settings.show_wood_plates = self.show_wood_plates;
         self.app_settings.show_right_sidebar = self.show_right_sidebar;
+        self.app_settings.object_type_vis = self.object_type_vis;
+        self.app_settings.show_object_types_panel = self.show_object_types_panel;
+        self.app_settings.show_vehicles_without_route = self.show_vehicles_without_route;
         self.app_settings.rotation_step = self.rotation_step;
         self.app_settings.rotation_snap_locked = self.rotation_snap_locked;
         self.app_settings.power_sim_enabled = self.power_sim_enabled;
@@ -336,6 +342,9 @@ impl RailbenchApp {
         self.show_rulers = self.app_settings.show_rulers;
         self.show_wood_plates = self.app_settings.show_wood_plates;
         self.show_right_sidebar = self.app_settings.show_right_sidebar;
+        self.object_type_vis = self.app_settings.object_type_vis;
+        self.show_object_types_panel = self.app_settings.show_object_types_panel;
+        self.show_vehicles_without_route = self.app_settings.show_vehicles_without_route;
         self.rotation_step = self.app_settings.rotation_step;
         self.bars_locked = self.app_settings.bars_locked;
         self.low_gpu_mode = self.app_settings.low_gpu_mode;
@@ -613,10 +622,13 @@ impl RailbenchApp {
                 .wrapping_add(self.vehicle_sim.bridge_mesh_version.wrapping_mul(31))
                 .wrapping_add(self.vehicle_sim.signal_version.wrapping_mul(131)),
             self.edit_3d.enabled,
+            self.object_type_vis.bits(),
         );
         if self.mesh_3d_key != key || self.scene_3d_bundle.is_none() {
+            let type_vis = self.object_type_vis;
             let opts = Scene3DOptions {
-                show_wood_plates: self.show_wood_plates,
+                show_wood_plates: self.show_wood_plates && type_vis.boards,
+                show_boards: type_vis.boards,
                 env_mode: self.viewer3d_env,
                 dark_mode: self.dark_mode,
                 color_mode: self.color_mode,
@@ -629,8 +641,17 @@ impl RailbenchApp {
                 signal_states: self.vehicle_sim.signal_states.clone(),
                 transparent_hall_roofs: self.edit_3d.enabled,
             };
+            // Hidden object types (tracks, roads, 3D models, terrain) are removed from a
+            // render-only copy of the layout; the edited layout stays untouched.
+            let filtered;
+            let render_layout = if type_vis.layout_all_visible() {
+                &self.layout
+            } else {
+                filtered = type_vis.filtered_layout(&self.layout, &self.catalogs);
+                &filtered
+            };
             self.scene_3d_bundle = Some(viewer3d::update_scene_3d_cache(
-                &self.layout,
+                render_layout,
                 &self.catalogs,
                 &opts,
                 &mut self.scene_3d_cache,

@@ -36,6 +36,7 @@ pub fn draw_canvas_2d(
     dragging_board: &mut Option<(String, Vec2, f64, f64)>,
     board_snap_guides: &mut Vec<BaseboardSnapGuide>,
     show_wood_plates: bool,
+    type_vis: crate::object_types::ObjectTypeVisibility,
     board_edit_enabled: bool,
     selection_scope: crate::SelectionScope,
     sketcher: &mut BoardSketcherState,
@@ -86,6 +87,8 @@ pub fn draw_canvas_2d(
     }
 
     cache.ensure_fresh(layout, catalogs, layout_version);
+    cache.type_vis = type_vis;
+    let show_wood_plates = show_wood_plates && type_vis.boards;
 
     let view_pad_world = (48.0 / camera.zoom.max(0.04)) as f64;
     let view_tl = camera.screen_to_world(rect, rect.min);
@@ -109,17 +112,23 @@ pub fn draw_canvas_2d(
     draw_grid(&painter, rect, camera, dark_mode);
 
     // 2. Baseboards, multi-table snap guides & module end-profile/seam overlays
-    let board_header_rects = draw_baseboards(
-        &painter,
-        rect,
-        camera,
-        &cache.baseboards,
-        active_board_id.as_deref(),
-        board_snap_guides,
-        dark_mode,
-        board_edit_enabled,
-    );
-    draw_module_overlays_2d(&painter, rect, camera, layout, catalogs);
+    // (hidden completely when the object type "Platte/Boards" is switched off)
+    let board_header_rects = if type_vis.boards {
+        let rects = draw_baseboards(
+            &painter,
+            rect,
+            camera,
+            &cache.baseboards,
+            active_board_id.as_deref(),
+            board_snap_guides,
+            dark_mode,
+            board_edit_enabled,
+        );
+        draw_module_overlays_2d(&painter, rect, camera, layout, catalogs);
+        rects
+    } else {
+        Vec::new()
+    };
 
     // 2B. Arm-Reachability Heatmap Overlay (under tracks so track geometry stays sharp)
     if cad_tools.reachability_enabled {
@@ -134,7 +143,7 @@ pub fn draw_canvas_2d(
     }
 
     // 2C. Legacy layout-level continuous heightfield fallback (only when layout.layers is empty/None)
-    if let Some(ref hf_map) = cache.heightfield_map {
+    if let Some(ref hf_map) = cache.heightfield_map.as_ref().filter(|_| type_vis.terrain) {
         super::terrain_maps::draw_heightfield_map_2d(&painter, rect, camera, hf_map, false);
     }
 
@@ -183,10 +192,10 @@ pub fn draw_canvas_2d(
         }
 
         // 2.5A. Layer heightfield & ground terrain render BELOW tracks so tracks under mountains/water stay visible
-        if let Some(hf_map) = cache.layer_heightfield_maps.get(lid.as_str()) {
+        if let Some(hf_map) = cache.layer_heightfield_maps.get(lid.as_str()).filter(|_| type_vis.terrain) {
             super::terrain_maps::draw_heightfield_map_2d(&painter, rect, camera, hf_map, !is_active_layer);
         }
-        if let Some(m_indices) = cache.layer_ground_models.get(lid.as_str()) {
+        if let Some(m_indices) = cache.layer_ground_models.get(lid.as_str()).filter(|_| type_vis.terrain) {
             for &mi in m_indices {
                 if !aabb_intersects(
                     cache.model_bounds[mi],
@@ -218,6 +227,9 @@ pub fn draw_canvas_2d(
         if let Some(p_indices) = cache.layer_piece_indices.get(lid.as_str()) {
             for &pi in p_indices {
                 let pg = &cache.pieces[pi];
+                if !type_vis.piece_visible(pg.is_road) {
+                    continue;
+                }
                 if !aabb_intersects(
                     (pg.min_x, pg.min_y, pg.max_x, pg.max_y),
                     view_min_x,
@@ -281,7 +293,7 @@ pub fn draw_canvas_2d(
         }
 
         // 3.5. Buildings, trees, signals & lamps render ABOVE tracks on this layer
-        if let Some(m_indices) = cache.layer_top_models.get(lid.as_str()) {
+        if let Some(m_indices) = cache.layer_top_models.get(lid.as_str()).filter(|_| type_vis.models) {
             for &mi in m_indices {
                 if !aabb_intersects(
                     cache.model_bounds[mi],
@@ -414,6 +426,9 @@ pub fn draw_canvas_2d(
                     continue;
                 }
                 let pg = &cache.pieces[pidx];
+                if !type_vis.piece_visible(pg.is_road) {
+                    continue;
+                }
                 if !point_in_padded_aabb((pg.min_x, pg.min_y, pg.max_x, pg.max_y), hp_world.x, hp_world.y, pad_world) {
                     continue;
                 }
@@ -470,6 +485,9 @@ pub fn draw_canvas_2d(
                 continue;
             }
             let pg = &cache.pieces[pidx];
+            if !type_vis.piece_visible(pg.is_road) {
+                continue;
+            }
             if !aabb_intersects(
                 (pg.min_x, pg.min_y, pg.max_x, pg.max_y),
                 view_min_x,
@@ -583,7 +601,7 @@ pub fn draw_canvas_2d(
         }
 
         // Building door / trackside dock connectors (green = free, blue = docked same height, yellow = height mismatch)
-        for &(dx, dy, door_state) in &cache.visible_doors {
+        for &(dx, dy, door_state) in cache.visible_doors.iter().filter(|_| type_vis.models) {
             let sp = camera.world_to_screen(rect, dx, dy);
             if !conn_clip.contains(sp) {
                 continue;

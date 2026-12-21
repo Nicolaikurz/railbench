@@ -115,6 +115,17 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                 dirty_settings |= ui.checkbox(&mut app.show_connectors, if is_de { "Verbinder anzeigen" } else { "Show Connectors" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_rulers, if is_de { "Lineale & Koordinatengitter" } else { "Rulers & Grid" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_wood_plates, if is_de { "Holzplatten in 2D/3D rendern" } else { "Render Wood Plates in 2D/3D" }).changed();
+                dirty_settings |= ui
+                    .checkbox(
+                        &mut app.show_vehicles_without_route,
+                        if is_de { "Fahrzeuge auf ausgeblendeter Trasse darstellen" } else { "Show Vehicles on Hidden Routes" },
+                    )
+                    .on_hover_text(if is_de {
+                        "Ja: Loks, Wagen und Autos bleiben sichtbar, auch wenn Gleise bzw. Strassen ausgeblendet sind.\nNein: Fahrzeuge werden zusammen mit ihrer Trasse ausgeblendet."
+                    } else {
+                        "On: locomotives, wagons and cars stay visible when tracks/roads are hidden.\nOff: vehicles are hidden together with their route."
+                    })
+                    .changed();
                 dirty_settings |= ui.checkbox(&mut app.show_right_sidebar, if is_de { "Schwebendes Ebenen-Menue rechts sichtbar" } else { "Floating Layers Menu (Right)" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.bars_locked, if is_de { "Leisten / Seitenleisten sperren" } else { "Lock Sidebar & Panel Sizes" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.low_gpu_mode, if is_de { "Energiesparmodus (Low-GPU)" } else { "Low-GPU Power Saving Mode" }).changed();

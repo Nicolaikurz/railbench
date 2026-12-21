@@ -41,16 +41,28 @@ pub(super) fn find_canvas_object_at(
     layer_protection: bool,
     scope: crate::SelectionScope,
 ) -> Option<String> {
+    // Hidden object types (object type panel) are never hit.
+    let vis = cache.type_vis;
+    let building = || {
+        vis.models
+            .then(|| find_building_at(layout, wp, layer_protection))
+            .flatten()
+    };
+    let terrain = || {
+        vis.terrain
+            .then(|| find_terrain_at(layout, wp, layer_protection))
+            .flatten()
+    };
     match scope {
         crate::SelectionScope::Tracks | crate::SelectionScope::Roads => {
             find_piece_at_scoped(layout, cache, catalogs, wp, piece_tol, layer_protection, scope)
         }
-        crate::SelectionScope::Buildings => find_building_at(layout, wp, layer_protection),
-        crate::SelectionScope::Terrain => find_terrain_at(layout, wp, layer_protection),
+        crate::SelectionScope::Buildings => building(),
+        crate::SelectionScope::Terrain => terrain(),
         crate::SelectionScope::Boards => None,
-        crate::SelectionScope::All => find_building_at(layout, wp, layer_protection)
+        crate::SelectionScope::All => building()
             .or_else(|| find_piece_at(layout, cache, wp, piece_tol, layer_protection))
-            .or_else(|| find_terrain_at(layout, wp, layer_protection)),
+            .or_else(terrain),
     }
 }
 
@@ -82,7 +94,7 @@ pub(super) fn find_piece_at_scoped(
             .layer_flags
             .get(lid)
             .map_or_else(|| is_layer_editable(layout, Some(lid)), |&(_, e)| e);
-        if !editable {
+        if !editable || !cache.piece_type_visible(idx) {
             continue;
         }
         let g = &cache.pieces[idx];

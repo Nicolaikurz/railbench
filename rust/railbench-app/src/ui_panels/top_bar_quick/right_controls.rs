@@ -101,6 +101,37 @@ pub(super) fn draw_right_utility_buttons(
 
     // Right-aligned utilities (matches TS toolbar-right: DE/EN, Collab, Theme, Layers)
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // Objekttypen-Panel (rechts neben dem Ebenen-Button); Warnfarbe, solange ein Typ ausgeblendet ist
+        let any_hidden = !app.object_type_vis.all_visible();
+        let ot_tip = match (is_de, any_hidden) {
+            (true, false) => "Objekttypen ein-/ausblenden",
+            (true, true) => "Objekttypen ein-/ausblenden (Typen ausgeblendet)",
+            (false, false) => "Show/hide object types",
+            (false, true) => "Show/hide object types (some types hidden)",
+        };
+        let ot_resp = icon_button_sized(
+            ui,
+            if any_hidden { Icon::EyeOff } else { Icon::Eye },
+            egui::vec2(30.0, TB_H),
+            app.show_object_types_panel,
+            p.toolbar_btn,
+            p.primary_hover,
+            p.primary,
+            Color32::WHITE,
+            ot_tip,
+        );
+        if any_hidden {
+            // Hinweispunkt wie beim laufenden Fahrbetrieb: mindestens ein Objekttyp ist ausgeblendet
+            ui.painter().circle_filled(
+                ot_resp.rect.right_top() + egui::vec2(-6.0, 6.0),
+                3.0,
+                Color32::from_rgb(251, 191, 36),
+            );
+        }
+        if ot_resp.clicked() {
+            app.show_object_types_panel = !app.show_object_types_panel;
+            app.save_current_settings();
+        }
         if tb_icon(ui, p, Icon::Layers, app.show_right_sidebar, t.layers_title) {
             app.show_right_sidebar = !app.show_right_sidebar;
             app.save_current_settings();

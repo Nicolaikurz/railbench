@@ -514,6 +514,8 @@ pub(crate) struct CachedPieceGeom {
     pub(super) catalog_idx: Option<(usize, usize)>,
     pub(super) branches: Vec<Vec<Vec2>>,
     pub(super) hit_shape: PieceHitShape,
+    /// Street piece (catalog `is_road`); used by the object-type visibility filter.
+    pub(super) is_road: bool,
     pub(super) min_x: f64,
     pub(super) min_y: f64,
     pub(super) max_x: f64,

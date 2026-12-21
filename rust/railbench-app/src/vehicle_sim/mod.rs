@@ -395,6 +395,13 @@ pub struct VehicleSimState {
     next_seq: u64,
     mesh_3d_version: u64,
     cached_mesh_3d: Option<CachedVehicleMesh3D>,
+    /// Render-only filter (object type panel): hide rail / road vehicles in 2D and 3D.
+    /// Has no effect on the simulation.
+    pub hide_rail_vehicles: bool,
+    pub hide_road_vehicles: bool,
+    /// Render-only: hide level-crossing decorations (deck, gates, lights) because tracks or
+    /// roads are hidden. Crossing logic and gate states keep running.
+    pub hide_level_crossings: bool,
     rigid_vehicle_protos: HashMap<RigidVehicleProtoKey, RigidVehicleProtoVal>,
     pose_mesh_cache: HashMap<u64, (Vec<Vertex3D>, Vec<u32>)>,
 }
@@ -655,6 +662,26 @@ impl VehicleSimState {
                     &self.transfer_offsets_mm,
                 );
             }
+        }
+    }
+
+    /// Sets the render-only vehicle filter from the visible domains `(rail, road)`.
+    pub fn set_render_filter(&mut self, show_rail: bool, show_road: bool) {
+        self.hide_rail_vehicles = !show_rail;
+        self.hide_road_vehicles = !show_road;
+    }
+
+    /// Hides/shows level-crossing decorations (render only).
+    pub fn set_level_crossings_rendered(&mut self, rendered: bool) {
+        self.hide_level_crossings = !rendered;
+    }
+
+    /// True if vehicles of this kind are drawn (render filter only, simulation unaffected).
+    #[inline]
+    pub fn is_kind_rendered(&self, kind: VehicleKind) -> bool {
+        match kind.domain() {
+            VehicleDomain::Rail => !self.hide_rail_vehicles,
+            VehicleDomain::Road => !self.hide_road_vehicles,
         }
     }
 

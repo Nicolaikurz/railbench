@@ -545,25 +545,25 @@ mod tests {
         let (mro, mrd) = cam.screen_to_ray(rect, cam.world_to_screen(rect, [94.0, 25.0, -140.0]).unwrap());
 
         assert_eq!(
-            pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Tracks).as_deref(),
+            pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Tracks, crate::object_types::ObjectTypeVisibility::default()).as_deref(),
             Some("track-pick")
         );
-        assert!(pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Tracks).is_none());
-        assert!(pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Tracks).is_none());
+        assert!(pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Tracks, crate::object_types::ObjectTypeVisibility::default()).is_none());
+        assert!(pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Tracks, crate::object_types::ObjectTypeVisibility::default()).is_none());
 
         assert_eq!(
-            pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Roads).as_deref(),
+            pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Roads, crate::object_types::ObjectTypeVisibility::default()).as_deref(),
             Some("road-pick")
         );
-        assert!(pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Roads).is_none());
-        assert!(pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Roads).is_none());
+        assert!(pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Roads, crate::object_types::ObjectTypeVisibility::default()).is_none());
+        assert!(pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Roads, crate::object_types::ObjectTypeVisibility::default()).is_none());
 
         assert_eq!(
-            pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Buildings).as_deref(),
+            pick_3d_object_scoped(mro, mrd, &layout, &catalogs, true, crate::SelectionScope::Buildings, crate::object_types::ObjectTypeVisibility::default()).as_deref(),
             Some("m-station")
         );
-        assert!(pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Buildings).is_none());
-        assert!(pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Buildings).is_none());
+        assert!(pick_3d_object_scoped(tro, trd, &layout, &catalogs, true, crate::SelectionScope::Buildings, crate::object_types::ObjectTypeVisibility::default()).is_none());
+        assert!(pick_3d_object_scoped(rro, rrd, &layout, &catalogs, true, crate::SelectionScope::Buildings, crate::object_types::ObjectTypeVisibility::default()).is_none());
     }
 
     #[test]

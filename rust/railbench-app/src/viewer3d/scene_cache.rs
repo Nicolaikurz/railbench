@@ -141,7 +141,7 @@ pub(super) fn compute_submesh_signatures(
     };
     let mut layer_h_map: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
     let mut has_tight_plates = false;
-    let mut h_boards = fnv1a_u64(h_env, &[opts.show_wood_plates as u8]);
+    let mut h_boards = fnv1a_u64(h_env, &[opts.show_wood_plates as u8, opts.show_boards as u8]);
     for b in boards {
         h_boards = fnv1a_u64(h_boards, b.style.as_bytes());
     }

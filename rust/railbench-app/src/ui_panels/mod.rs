@@ -325,6 +325,8 @@ mod bom_tab;
 #[allow(unused_imports)]
 use bom_tab::*;
 mod right_sidebar;
+mod object_types_panel;
+pub use object_types_panel::draw_object_types_panel;
 mod selection_bar;
 #[allow(unused_imports)]
 use right_sidebar::*;

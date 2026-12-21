@@ -55,6 +55,7 @@ pub fn handle_3d_edit_interaction(
 ) -> (bool, Edit3DOutput) {
     let mut out = Edit3DOutput::default();
     let can_build = edit.enabled;
+    let type_vis = edit.type_vis;
     if !can_build {
         edit.dragging_selection = false;
         edit.dragging_vertical = false;
@@ -172,7 +173,7 @@ pub fn handle_3d_edit_interaction(
             .filter(|hp| rect.contains(*hp))
             .and_then(|hp| {
                 let (ro, rd) = camera.screen_to_ray(rect, hp);
-                pick_3d_object_scoped(ro, rd, layout, catalogs, layer_protection, selection_scope)
+                pick_3d_object_scoped(ro, rd, layout, catalogs, layer_protection, selection_scope, type_vis)
             })
     } else {
         None
@@ -256,6 +257,7 @@ pub fn handle_3d_edit_interaction(
                 catalogs,
                 layer_protection,
                 selection_scope,
+                type_vis,
             ) {
                 let expand_ids = expand_3d_group_ids(
                     layout,
@@ -320,6 +322,7 @@ pub fn handle_3d_edit_interaction(
                     catalogs,
                     layer_protection,
                     selection_scope,
+                    type_vis,
                 );
                 if let Some(hit_id) = picked {
                     if !selected.contains(&hit_id) {

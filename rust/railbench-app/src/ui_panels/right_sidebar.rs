@@ -2,7 +2,7 @@ use super::*;
 
 /// Frameless ghost icon button used inside the lightweight floating Layers panel.
 #[allow(clippy::too_many_arguments)]
-fn ghost_icon_btn(
+pub(super) fn ghost_icon_btn(
     ui: &mut egui::Ui,
     icon: Icon,
     size: egui::Vec2,
@@ -349,6 +349,7 @@ pub fn draw_right_sidebar(ctx: &egui::Context, app: &mut RailbenchApp, viewport_
             let mut req_edit = false;
             let mut req_delete = false;
             let mut req_heights = false;
+            let mut req_object_types = false;
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
@@ -432,6 +433,24 @@ pub fn draw_right_sidebar(ctx: &egui::Context, app: &mut RailbenchApp, viewport_
                     if h_r.clicked() {
                         req_heights = true;
                     }
+
+                    // Object types panel toggle (warning tint while any type is hidden)
+                    let any_hidden = !app.object_type_vis.all_visible();
+                    let ot_r = ghost_icon_btn(
+                        ui,
+                        if any_hidden { Icon::EyeOff } else { Icon::Eye },
+                        bar_btn_sz,
+                        app.show_object_types_panel,
+                        true,
+                        Color32::from_rgba_unmultiplied(p.primary.r(), p.primary.g(), p.primary.b(), if app.dark_mode { 46 } else { 32 }),
+                        hover_wash,
+                        if any_hidden { p.text_warning } else { sub_col },
+                        if any_hidden { p.text_warning } else { p.primary },
+                        if is_de { "Objekttypen ein-/ausblenden" } else { "Show/hide object types" },
+                    );
+                    if ot_r.clicked() {
+                        req_object_types = true;
+                    }
                 });
             });
 
@@ -448,6 +467,10 @@ pub fn draw_right_sidebar(ctx: &egui::Context, app: &mut RailbenchApp, viewport_
             }
             if req_heights {
                 app.show_height_dialog = true;
+            }
+            if req_object_types {
+                app.show_object_types_panel = !app.show_object_types_panel;
+                app.save_current_settings();
             }
             if req_delete {
                 if app.count_items_on_layer(&cur_active_id) > 0 {

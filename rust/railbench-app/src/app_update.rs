@@ -57,6 +57,7 @@ impl eframe::App for RailbenchApp {
 
         // Floating layers panel & dialogs overlay on top of the full-width 2D/3D viewport
         draw_right_sidebar(ctx, self, viewport_rect);
+        draw_object_types_panel(ctx, self, viewport_rect);
         draw_dialogs(ctx, self);
 
         // Separate OS Window: Unified Drive, 3D Cab View & Signal Box (Stellwerk)
@@ -277,6 +278,15 @@ impl RailbenchApp {
             self.cad_tools.nem_cache_version = self.layout_version;
         }
 
+        // Render-only vehicle filter from the object type panel (simulation is unaffected)
+        let (show_rail_vehicles, show_road_vehicles) = self
+            .object_type_vis
+            .vehicle_domains_visible(self.show_vehicles_without_route);
+        self.vehicle_sim
+            .set_render_filter(show_rail_vehicles, show_road_vehicles);
+        // Level crossings belong to both a track and a road: hidden as soon as either is hidden
+        self.vehicle_sim
+            .set_level_crossings_rendered(self.object_type_vis.tracks && self.object_type_vis.roads);
         self.vehicle_sim
             .sync_level_crossings(&self.layout, &self.catalogs, self.layout_version);
         self.vehicle_sim
@@ -352,6 +362,33 @@ impl RailbenchApp {
         }
     }
 
+    /// Drops selected objects whose object type is hidden, so invisible items can never be
+    /// moved, rotated or deleted by accident.
+    fn filter_selection_by_type_visibility(&mut self) {
+        let vis = self.object_type_vis;
+        if vis.layout_all_visible() || self.selected.is_empty() {
+            return;
+        }
+        let catalogs = &self.catalogs;
+        let mut hidden: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for p in &self.layout.pieces {
+            if self.selected.contains(&p.id) && !vis.allows_piece(catalogs, p) {
+                hidden.insert(p.id.as_str());
+            }
+        }
+        for m in self.layout.models.as_deref().unwrap_or(&[]) {
+            if self.selected.contains(&m.id) && !vis.allows_model(m) {
+                hidden.insert(m.id.as_str());
+            }
+        }
+        if !hidden.is_empty() {
+            let hidden: Vec<String> = hidden.into_iter().map(str::to_string).collect();
+            for id in hidden {
+                self.selected.remove(&id);
+            }
+        }
+    }
+
     fn draw_central_viewport(&mut self, ctx: &egui::Context) -> egui::Rect {
         let sim_for_canvas = self.power_sim_cache.as_ref().and_then(|(_, s)| {
             if self.power_sim_enabled || (s.is_two_wire && s.has_short_circuit) {
@@ -366,6 +403,7 @@ impl RailbenchApp {
             .show(ctx, |ui| {
                 let selection_scope = SelectionScope::from_sidebar_tab(self.sidebar_tab);
                 self.filter_selection_by_scope(selection_scope);
+                self.filter_selection_by_type_visibility();
                 if self.is_3d_mode {
                     self.render_3d_central_viewport(ctx, ui, selection_scope);
                 } else {
@@ -392,6 +430,7 @@ impl RailbenchApp {
             self.pending_fit_view = false;
         }
         self.ensure_mesh_3d();
+        self.edit_3d.type_vis = self.object_type_vis;
         self.gpu_3d_resident = true;
         let sc_pts = self.current_short_circuit_points();
         let vehicles_mesh = self
@@ -553,6 +592,7 @@ impl RailbenchApp {
             &mut self.dragging_board,
             &mut self.board_snap_guides,
             self.show_wood_plates,
+            self.object_type_vis,
             self.sidebar_tab == SidebarTab::Board,
             selection_scope,
             &mut self.sketcher,

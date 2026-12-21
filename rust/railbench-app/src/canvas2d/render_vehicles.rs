@@ -302,7 +302,8 @@ pub(super) fn draw_vehicles_2d(
     if vehicle_sim.vehicles.is_empty() {
         return;
     }
-    let poses = vehicle_sim.all_render_poses(scale);
+    let mut poses = vehicle_sim.all_render_poses(scale);
+    poses.retain(|p| vehicle_sim.is_kind_rendered(p.kind));
     for pair in poses.windows(2) {
         if pair[0].vehicle_id == pair[1].vehicle_id {
             let r0 = pair[0].heading_deg.to_radians();

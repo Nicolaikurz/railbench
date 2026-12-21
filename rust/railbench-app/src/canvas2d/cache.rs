@@ -33,6 +33,8 @@ pub struct Canvas2DCache {
     pub(super) baseboards: Vec<CachedBaseboard2D>,
     pub(super) layer_plates_built: bool,
     pub(super) layer_plates: HashMap<String, Vec<CachedLayerPlate2D>>,
+    /// Object-type visibility for the current frame (set by `draw_canvas_2d`).
+    pub type_vis: crate::object_types::ObjectTypeVisibility,
 }
 
 pub(super) fn compute_layout_cache_sig(layout: &Layout, layout_version: u64) -> u64 {
@@ -93,6 +95,14 @@ pub(super) fn compute_layout_cache_sig(layout: &Layout, layout_version: u64) -> 
 }
 
 impl Canvas2DCache {
+    /// True when the cached piece at `idx` belongs to a visible object type (track/road).
+    #[inline]
+    pub(super) fn piece_type_visible(&self, idx: usize) -> bool {
+        self.pieces
+            .get(idx)
+            .is_none_or(|g| self.type_vis.piece_visible(g.is_road))
+    }
+
     pub(crate) fn model_top_mesh(&self, idx: usize) -> Option<&CachedModelTopMesh2D> {
         self.model_top_meshes.get(idx).map(|arc| arc.as_ref())
     }
@@ -223,6 +233,7 @@ impl Canvas2DCache {
                 min_y = piece.transform.y;
                 max_y = piece.transform.y;
             }
+            let is_road = entry.is_some_and(|e| e.is_road == Some(true) || e.road_width.is_some());
             let pad = if entry.and_then(|e| e.is_road).unwrap_or(false) {
                 entry.and_then(|e| e.road_width).unwrap_or(68.0) * 0.5 + 36.0
             } else {
@@ -232,6 +243,7 @@ impl Canvas2DCache {
                 catalog_idx,
                 branches,
                 hit_shape,
+                is_road,
                 min_x: min_x - pad,
                 min_y: min_y - pad,
                 max_x: max_x + pad,

@@ -942,3 +942,39 @@ fn alpenland_demo_bottom_loop_drives_without_jumping_layers() {
     assert!(visited_piece5, "expected loco to traverse layer-0 piece-5");
     assert!(reached_piece24, "expected loco to reach layer-0 piece-24");
 }
+
+#[test]
+fn render_filter_hides_vehicles_without_touching_simulation() {
+    let cats = builtin_catalogs();
+    let e24188 = find_entry(&cats, "24188").unwrap();
+    let p1 = create_piece("t1".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+    let p2 = create_piece("t2".into(), e24188, Transform { x: 188.3, y: 0.0, rotation: 0.0 }, None);
+    let mut layout = make_test_layout(vec![p1, p2]);
+    update_layout_connections(&mut layout, 4.0, 35.0, 1.0);
+
+    let mut sim = VehicleSimState::default();
+    sim.spawn_vehicle(&layout, &cats, VehicleKind::Br243, Some("t1")).unwrap();
+    assert!(sim.is_kind_rendered(VehicleKind::Br243));
+    let (_, full) = sim.get_or_build_vehicles_mesh_3d("H0").expect("mesh built");
+    assert!(full.triangle_count() > 0);
+
+    // Hide rail vehicles: road kinds stay rendered, the loco mesh disappears
+    sim.set_render_filter(false, true);
+    assert!(!sim.is_kind_rendered(VehicleKind::Br243));
+    assert!(!sim.is_kind_rendered(VehicleKind::PassengerCoach));
+    assert!(sim.is_kind_rendered(VehicleKind::Sedan));
+    assert!(sim.get_or_build_vehicles_mesh_3d("H0").is_none_or(|(_, m)| m.triangle_count() < full.triangle_count()));
+
+    // Simulation still advances while hidden
+    let x0 = sim.vehicles[0].cached_poses[0].x;
+    sim.vehicles[0].throttle = 0.8;
+    sim.running = true;
+    for _ in 0..10 {
+        sim.step(0.05, &layout, &cats);
+    }
+    assert_ne!(sim.vehicles[0].cached_poses[0].x, x0, "hidden vehicle must keep driving");
+
+    // Show again -> mesh is back
+    sim.set_render_filter(true, true);
+    assert!(sim.get_or_build_vehicles_mesh_3d("H0").is_some());
+}
