@@ -95,12 +95,11 @@ pub(super) fn draw_track_props_dialog(ctx: &egui::Context, app: &mut RailbenchAp
                     format!("{:.1} mm ({})", entry.and_then(|e| e.gauge).unwrap_or(16.5), app.layout.scale),
                 );
                 row(if is_de { "Ebene:" } else { "Layer:" }, layer_name.to_string());
-                let h_txt = if slope_pct > 0.05 {
-                    format!("{h0:.0} mm -> {h1:.0} mm ({slope_pct:.1}%)")
-                } else {
-                    format!("{h0:.0} mm -> {h1:.0} mm")
-                };
-                row(if is_de { "Hoehe (Start/Ende):" } else { "Height (Start/End):" }, h_txt);
+                row(if is_de { "Starthoehe:" } else { "Start Height:" }, format!("{h0:.1} mm"));
+                row(if is_de { "Endhoehe:" } else { "End Height:" }, format!("{h1:.1} mm"));
+                if slope_pct > 0.05 {
+                    row(if is_de { "Steigung:" } else { "Gradient:" }, format!("{slope_pct:.1} %"));
+                }
                 row(
                     if is_de { "Offene Enden:" } else { "Open Ends:" },
                     format!("{open_ends} / {}", piece.connectors.len()),
