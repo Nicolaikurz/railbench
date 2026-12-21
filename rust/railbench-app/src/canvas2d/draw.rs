@@ -37,6 +37,7 @@ pub fn draw_canvas_2d(
     board_snap_guides: &mut Vec<BaseboardSnapGuide>,
     show_wood_plates: bool,
     type_vis: crate::object_types::ObjectTypeVisibility,
+    overlap_picker_enabled: bool,
     board_edit_enabled: bool,
     selection_scope: crate::SelectionScope,
     sketcher: &mut BoardSketcherState,
@@ -89,6 +90,7 @@ pub fn draw_canvas_2d(
     cache.ensure_fresh(layout, catalogs, layout_version);
     cache.type_vis = type_vis;
     let show_wood_plates = show_wood_plates && type_vis.boards;
+    cache.overlap_picker_enabled = overlap_picker_enabled;
 
     let view_pad_world = (48.0 / camera.zoom.max(0.04)) as f64;
     let view_tl = camera.screen_to_world(rect, rect.min);
@@ -966,6 +968,25 @@ pub fn draw_canvas_2d(
             rotation_step,
             &mut interaction,
         );
+    }
+
+    // Selection list for overlapping tracks/roads (opened by a click in primary_click)
+    if overlap_picker::draw_overlap_picker(
+        ui,
+        rect,
+        &response,
+        &painter,
+        layout,
+        cache,
+        catalogs,
+        camera,
+        selected,
+        layer_protection,
+        selection_scope,
+        is_de,
+        dark_mode,
+    ) {
+        ui.ctx().request_repaint();
     }
 
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("railbench_is_de"), is_de));

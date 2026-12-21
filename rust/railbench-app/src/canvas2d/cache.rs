@@ -9,6 +9,8 @@ pub(super) use super::terrain_maps::{
 
 #[derive(Default)]
 pub struct Canvas2DCache {
+    /// Option "Auswahlliste bei überlagerten Gleisen/Straßen" for the current frame.
+    pub overlap_picker_enabled: bool,
     pub(super) version: u64,
     pub(super) sig: u64,
     pub(super) initialized: bool,

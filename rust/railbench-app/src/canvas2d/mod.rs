@@ -616,6 +616,7 @@ pub use render_models::{is_layer_editable_with_protection};
 pub mod bg_image;
 mod render_vehicles;
 mod snapping;
+mod overlap_picker;
 #[allow(unused_imports)]
 use snapping::*;
 #[allow(unused_imports)]

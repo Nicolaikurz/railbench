@@ -593,6 +593,7 @@ impl RailbenchApp {
             &mut self.board_snap_guides,
             self.show_wood_plates,
             self.object_type_vis,
+            self.overlap_picker_2d,
             self.sidebar_tab == SidebarTab::Board,
             selection_scope,
             &mut self.sketcher,

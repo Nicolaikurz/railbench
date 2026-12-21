@@ -126,6 +126,23 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                         "On: locomotives, wagons and cars stay visible when tracks/roads are hidden.\nOff: vehicles are hidden together with their route."
                     })
                     .changed();
+                dirty_settings |= ui
+                    .checkbox(
+                        &mut app.overlap_picker_2d,
+                        if is_de {
+                            "Auswahlliste bei überlagerten Gleisen/Straßen (2D)"
+                        } else {
+                            "Selection List for Overlapping Tracks/Roads (2D)"
+                        },
+                    )
+                    .on_hover_text(if is_de {
+                        "Liegen Gleise oder Straßen in x- und y-Richtung zu mindestens 60 % übereinander, \
+                         erscheint beim Anklicken eine Liste mit Beschreibung und Höhe, aus der das Objekt gewählt wird."
+                    } else {
+                        "When tracks or roads overlap by at least 60 % in x and y, clicking shows a list \
+                         with description and height to pick the object from."
+                    })
+                    .changed();
                 dirty_settings |= ui.checkbox(&mut app.show_right_sidebar, if is_de { "Schwebendes Ebenen-Menue rechts sichtbar" } else { "Floating Layers Menu (Right)" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.bars_locked, if is_de { "Leisten / Seitenleisten sperren" } else { "Lock Sidebar & Panel Sizes" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.low_gpu_mode, if is_de { "Energiesparmodus (Low-GPU)" } else { "Low-GPU Power Saving Mode" }).changed();

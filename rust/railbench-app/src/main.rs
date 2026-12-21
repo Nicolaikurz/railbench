@@ -267,6 +267,8 @@ pub struct RailbenchApp {
     pub show_object_types_panel: bool,
     /// "Fahrzeuge auf ausgeblendeter Trasse darstellen": keep vehicles visible when their tracks/roads are hidden.
     pub show_vehicles_without_route: bool,
+    /// 2D: show a selection list when tracks/roads overlap by >= 60 % in x and y.
+    pub overlap_picker_2d: bool,
     pub sketcher: board_tools::BoardSketcherState,
     pub model_scale: String,
     pub models_search: String,
@@ -416,6 +418,7 @@ impl Default for RailbenchApp {
             object_type_vis: object_types::ObjectTypeVisibility::default(),
             show_object_types_panel: false,
             show_vehicles_without_route: false,
+            overlap_picker_2d: true,
             sketcher: board_tools::BoardSketcherState::default(),
             model_scale: "H0".into(),
             models_search: String::new(),

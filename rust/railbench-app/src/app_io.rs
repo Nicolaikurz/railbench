@@ -170,6 +170,7 @@ impl RailbenchApp {
         app.object_type_vis = s.object_type_vis;
         app.show_object_types_panel = s.show_object_types_panel;
         app.show_vehicles_without_route = s.show_vehicles_without_route;
+        app.overlap_picker_2d = s.overlap_picker_2d;
         app.rotation_step = s.rotation_step;
         app.rotation_snap_locked = s.rotation_snap_locked;
         app.power_sim_enabled = s.power_sim_enabled;
@@ -288,6 +289,7 @@ impl RailbenchApp {
         self.app_settings.object_type_vis = self.object_type_vis;
         self.app_settings.show_object_types_panel = self.show_object_types_panel;
         self.app_settings.show_vehicles_without_route = self.show_vehicles_without_route;
+        self.app_settings.overlap_picker_2d = self.overlap_picker_2d;
         self.app_settings.rotation_step = self.rotation_step;
         self.app_settings.rotation_snap_locked = self.rotation_snap_locked;
         self.app_settings.power_sim_enabled = self.power_sim_enabled;
@@ -345,6 +347,7 @@ impl RailbenchApp {
         self.object_type_vis = self.app_settings.object_type_vis;
         self.show_object_types_panel = self.app_settings.show_object_types_panel;
         self.show_vehicles_without_route = self.app_settings.show_vehicles_without_route;
+        self.overlap_picker_2d = self.app_settings.overlap_picker_2d;
         self.rotation_step = self.app_settings.rotation_step;
         self.bars_locked = self.app_settings.bars_locked;
         self.low_gpu_mode = self.app_settings.low_gpu_mode;

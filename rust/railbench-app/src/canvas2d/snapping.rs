@@ -75,12 +75,28 @@ pub(super) fn find_piece_at_scoped(
     layer_protection: bool,
     scope: crate::SelectionScope,
 ) -> Option<String> {
+    pieces_hit_at(layout, cache, catalogs, wp, tolerance, layer_protection, scope)
+        .into_iter()
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| layout.pieces[i].id.clone())
+}
+
+/// All selectable pieces under `wp` as `(piece index, hit distance²)`, in layout order.
+/// Same hit rules as a normal click (layer protection, editable layers, selection scope).
+pub(super) fn pieces_hit_at(
+    layout: &Layout,
+    cache: &Canvas2DCache,
+    catalogs: &[Catalog],
+    wp: Vec2,
+    tolerance: f64,
+    layer_protection: bool,
+    scope: crate::SelectionScope,
+) -> Vec<(usize, f64)> {
+    let mut hits = Vec::new();
     if !scope.allows_any_piece() {
-        return None;
+        return hits;
     }
     let tol_sq = tolerance * tolerance;
-    let mut best_idx: Option<usize> = None;
-    let mut best_d_sq = f64::INFINITY;
     let active_lid = layout.active_layer_id.as_deref().unwrap_or("layer-1");
     for (idx, p) in layout.pieces.iter().enumerate() {
         if scope != crate::SelectionScope::All && !scope.allows_piece(catalogs, p) {
@@ -97,16 +113,18 @@ pub(super) fn find_piece_at_scoped(
         if !editable || !cache.piece_type_visible(idx) {
             continue;
         }
-        let g = &cache.pieces[idx];
+        let Some(g) = cache.pieces.get(idx) else {
+            continue;
+        };
         if !point_in_padded_aabb((g.min_x, g.min_y, g.max_x, g.max_y), wp.x, wp.y, tolerance) {
             continue;
         }
+        let mut best_d_sq = f64::INFINITY;
         for branch in &g.branches {
             for w in branch.windows(2) {
                 let d_sq = point_to_segment_dist_sq(wp, w[0], w[1]);
                 if d_sq <= tol_sq && d_sq < best_d_sq {
                     best_d_sq = d_sq;
-                    best_idx = Some(idx);
                 }
             }
         }
@@ -140,10 +158,91 @@ pub(super) fn find_piece_at_scoped(
         };
         if inside_shape && area_d_sq < best_d_sq {
             best_d_sq = area_d_sq;
-            best_idx = Some(idx);
+        }
+        if best_d_sq.is_finite() {
+            hits.push((idx, best_d_sq));
         }
     }
-    best_idx.map(|i| layout.pieces[i].id.clone())
+    hits
+}
+
+/// Minimum share (per axis) by which two pieces must cover each other to count as overlapping.
+pub(crate) const OVERLAP_PICK_MIN_RATIO: f64 = 0.6;
+
+/// Visual footprint (axis-aligned) of a cached piece: centre lines widened by half the track/road
+/// width. The cache AABB itself carries a generous hit padding and would overstate overlaps.
+pub(super) fn piece_footprint_aabb(cache: &Canvas2DCache, catalogs: &[Catalog], idx: usize) -> Option<(f64, f64, f64, f64)> {
+    let g = cache.pieces.get(idx)?;
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for pt in g.branches.iter().flatten() {
+        min_x = min_x.min(pt.x);
+        min_y = min_y.min(pt.y);
+        max_x = max_x.max(pt.x);
+        max_y = max_y.max(pt.y);
+    }
+    if let PieceHitShape::Circle { cx, cy, radius } = g.hit_shape {
+        min_x = min_x.min(cx - radius);
+        min_y = min_y.min(cy - radius);
+        max_x = max_x.max(cx + radius);
+        max_y = max_y.max(cy + radius);
+    }
+    if !min_x.is_finite() {
+        return Some((g.min_x, g.min_y, g.max_x, g.max_y));
+    }
+    let entry = g
+        .catalog_idx
+        .and_then(|(ci, ei)| catalogs.get(ci).and_then(|c| c.entries.get(ei)));
+    let half_w = match entry {
+        Some(e) if e.is_road == Some(true) => e.road_width.unwrap_or(68.0) * 0.5,
+        Some(e) => e.gauge.unwrap_or(16.5) * 0.9,
+        None => 15.0,
+    };
+    Some((min_x - half_w, min_y - half_w, max_x + half_w, max_y + half_w))
+}
+
+/// True when one footprint lies at least `min_ratio` inside the other in x AND in y,
+/// i.e. at least one of the two pieces is covered by >= 60 % on both axes.
+/// (A track lying on a wider road counts; a right-angle crossing does not.)
+pub(crate) fn footprints_overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64), min_ratio: f64) -> bool {
+    let ov_x = (a.2.min(b.2) - a.0.max(b.0)).max(0.0);
+    let ov_y = (a.3.min(b.3) - a.1.max(b.1)).max(0.0);
+    let covered = |f: (f64, f64, f64, f64)| -> bool {
+        ov_x / (f.2 - f.0).max(1e-6) >= min_ratio && ov_y / (f.3 - f.1).max(1e-6) >= min_ratio
+    };
+    covered(a) || covered(b)
+}
+
+/// Pieces under `wp` that overlap the closest hit by >= 60 % in x and y (closest hit first).
+/// Returns an empty list when there is nothing to choose between (0 or 1 candidate).
+pub(super) fn find_overlapping_pieces_at(
+    layout: &Layout,
+    cache: &Canvas2DCache,
+    catalogs: &[Catalog],
+    wp: Vec2,
+    tolerance: f64,
+    layer_protection: bool,
+    scope: crate::SelectionScope,
+) -> Vec<String> {
+    let mut hits = pieces_hit_at(layout, cache, catalogs, wp, tolerance, layer_protection, scope);
+    if hits.len() < 2 {
+        return Vec::new();
+    }
+    hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let Some(top_fp) = piece_footprint_aabb(cache, catalogs, hits[0].0) else {
+        return Vec::new();
+    };
+    let mut out = vec![layout.pieces[hits[0].0].id.clone()];
+    for &(idx, _) in &hits[1..] {
+        if piece_footprint_aabb(cache, catalogs, idx)
+            .is_some_and(|fp| footprints_overlap(top_fp, fp, OVERLAP_PICK_MIN_RATIO))
+        {
+            out.push(layout.pieces[idx].id.clone());
+        }
+    }
+    if out.len() < 2 {
+        out.clear();
+    }
+    out
 }
 
 pub(super) fn find_piece_at(
