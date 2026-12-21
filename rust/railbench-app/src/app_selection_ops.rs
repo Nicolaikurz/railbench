@@ -183,9 +183,22 @@ impl RailbenchApp {
                 moved += 1;
             }
         }
+        // Unterbau boxes keep hanging below the plate of the new layer (same gap)
+        let underfloor_gaps: HashMap<String, f64> = self
+            .layout
+            .models
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .filter(|m| self.selected.contains(&m.id) && crate::model_tools::is_underfloor_model(m))
+            .map(|m| (m.id.clone(), crate::model_tools::underfloor_gap(&self.layout, m).max(0.0)))
+            .collect();
         if let Some(models) = &mut self.layout.models {
             for m in models {
-                if self.selected.contains(&m.id) {
+                if self.selected.contains(&m.id) && underfloor_gaps.contains_key(&m.id) {
+                    m.layer_id = Some(target_layer_id.to_string());
+                    moved += 1;
+                } else if self.selected.contains(&m.id) {
                     if flatten_to_layer {
                         m.elevation = None;
                     } else {
@@ -199,6 +212,16 @@ impl RailbenchApp {
                     }
                     m.layer_id = Some(target_layer_id.to_string());
                     moved += 1;
+                }
+            }
+        }
+        if !underfloor_gaps.is_empty() {
+            let snapshot = self.layout.clone();
+            if let Some(models) = &mut self.layout.models {
+                for m in models.iter_mut() {
+                    if let Some(&gap) = underfloor_gaps.get(&m.id) {
+                        m.elevation = Some(crate::model_tools::underfloor_elevation(&snapshot, m, gap));
+                    }
                 }
             }
         }

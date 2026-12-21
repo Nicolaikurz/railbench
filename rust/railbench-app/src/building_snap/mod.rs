@@ -348,13 +348,14 @@ pub fn preview_selected_model_snap(
         .collect();
     let visible_models: Vec<Model3D> = models
         .iter()
-        .filter(|m| is_layer_visible(layout, m.layer_id.as_deref()))
+        .filter(|m| is_layer_visible(layout, m.layer_id.as_deref()) && !crate::model_tools::is_underfloor_model(m))
         .cloned()
         .collect();
 
     let mut fallback_diff: Option<(Vec2, Vec2, bool)> = None;
     for m in models {
-        if !selected.contains(&m.id) {
+        // Unterbau boxes keep their exact position (e.g. right under a turnout)
+        if !selected.contains(&m.id) || crate::model_tools::is_underfloor_model(m) {
             continue;
         }
         if let Some((_snapped_tr, target_pt, same_level)) = find_model_snap_for_model(
@@ -401,7 +402,7 @@ pub fn snap_selected_models(layout: &mut Layout, catalogs: &[Catalog], selected:
         .as_ref()
         .map(|ms| {
             ms.iter()
-                .filter(|m| is_layer_visible(layout, m.layer_id.as_deref()))
+                .filter(|m| is_layer_visible(layout, m.layer_id.as_deref()) && !crate::model_tools::is_underfloor_model(m))
                 .cloned()
                 .collect()
         })
@@ -412,7 +413,8 @@ pub fn snap_selected_models(layout: &mut Layout, catalogs: &[Catalog], selected:
 
     let mut snapped_any = false;
     for m in models.iter_mut() {
-        if !selected.contains(&m.id) {
+        // Unterbau boxes keep their exact position (e.g. right under a turnout)
+        if !selected.contains(&m.id) || crate::model_tools::is_underfloor_model(m) {
             continue;
         }
         if let Some((snapped_tr, _, true)) = find_model_snap_for_model(

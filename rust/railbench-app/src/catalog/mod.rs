@@ -438,6 +438,7 @@ pub fn create_piece(id: String, entry: &CatalogEntry, tr: Transform, layer_id: O
         has_bridge: None,
         has_tunnel: None,
         has_sidewalk: None,
+        car_group: None,
         custom_name: None,
         custom_length: None,
         custom_radius: None,

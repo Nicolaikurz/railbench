@@ -419,7 +419,10 @@ impl Canvas2DCache {
                     .push((min_x - 32.0, min_y - 32.0, max_x + 32.0, max_y + 32.0));
 
                 let lid = m.layer_id.as_deref().unwrap_or("layer-1");
-                let target_map = if matches!(m.builtin_id.as_deref(), Some("ground-terrain") | Some("mountain")) {
+                // Unterbau boxes lie below the plywood -> drawn under the tracks like ground models
+                let target_map = if matches!(m.builtin_id.as_deref(), Some("ground-terrain") | Some("mountain"))
+                    || crate::model_tools::is_underfloor_model(m)
+                {
                     &mut self.layer_ground_models
                 } else {
                     &mut self.layer_top_models
