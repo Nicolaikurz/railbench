@@ -13,6 +13,10 @@ pub fn draw_left_sidebar(ctx: &egui::Context, app: &mut RailbenchApp) {
         .unwrap_or(min_w)
         .clamp(min_w, 520.0);
 
+    let tabs_in_sidebar = ctx
+        .data(|d| d.get_temp::<bool>(egui::Id::new(SIDEBAR_TABS_IN_LEFT_PANEL_KEY)))
+        .unwrap_or(false);
+
     let panel_resp = egui::SidePanel::left("left_sidebar")
         .default_width(init_w)
         .width_range(min_w..=520.0)
@@ -24,6 +28,12 @@ pub fn draw_left_sidebar(ctx: &egui::Context, app: &mut RailbenchApp) {
                 .stroke(Stroke::new(1.0_f32, p.border_main)),
         )
         .show(ctx, |ui| {
+            if tabs_in_sidebar {
+                draw_sidebar_header_tabs(ui, app, p);
+                ui.add_space(6.0);
+                ui.separator();
+                ui.add_space(4.0);
+            }
             match app.sidebar_tab {
                 SidebarTab::Tracks => draw_catalog_tab(ui, app, false),
                 SidebarTab::Roads => draw_catalog_tab(ui, app, true),
@@ -41,6 +51,57 @@ pub fn draw_left_sidebar(ctx: &egui::Context, app: &mut RailbenchApp) {
         app.app_settings.left_sidebar_width = Some(cur_w);
         app.save_current_settings();
     }
+}
+
+fn draw_sidebar_header_tabs(
+    ui: &mut egui::Ui,
+    app: &mut RailbenchApp,
+    p: crate::theme::RailbenchPalette,
+) {
+    let t = tr(app.lang);
+    let rows: [[(SidebarTab, &str, Option<crate::KeyAction>); 3]; 2] = [
+        [
+            (SidebarTab::Tracks, t.tab_tracks, Some(crate::KeyAction::TabTracks)),
+            (SidebarTab::Roads, t.tab_roads, Some(crate::KeyAction::TabRoads)),
+            (SidebarTab::Models, t.tab_models, Some(crate::KeyAction::TabModels)),
+        ],
+        [
+            (SidebarTab::Terrain, t.tab_terrain, None),
+            (SidebarTab::Board, t.tab_board, None),
+            (SidebarTab::Bom, t.tab_bom, None),
+        ],
+    ];
+    Frame::new()
+        .fill(p.bg_card)
+        .stroke(Stroke::new(1.0_f32, p.border_main))
+        .corner_radius(CornerRadius::same(7))
+        .inner_margin(Margin::same(3))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for row in rows {
+                ui.columns(3, |cols| {
+                    for (col_idx, (tab, lbl, key_act)) in row.into_iter().enumerate() {
+                        let active = app.sidebar_tab == tab;
+                        let fill = if active { p.primary_hover } else { Color32::TRANSPARENT };
+                        let txt_col = if active { Color32::WHITE } else { p.text_sub };
+                        let mut resp = cols[col_idx].add_sized(
+                            [cols[col_idx].available_width(), 24.0],
+                            egui::Button::new(RichText::new(lbl).strong().size(11.0).color(txt_col))
+                                .fill(fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(5)),
+                        );
+                        if let Some(ka) = key_act {
+                            let k = app.app_settings.effective_key(ka);
+                            resp = resp.on_hover_text(format!("{lbl} ({k})"));
+                        }
+                        if resp.clicked() {
+                            app.sidebar_tab = tab;
+                        }
+                    }
+                });
+            }
+        });
 }
 
 pub(crate) fn road_width_mm_for_scale(scale: &str) -> u32 {
