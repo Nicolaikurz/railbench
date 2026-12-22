@@ -20,7 +20,7 @@ An overview of the native Rust RAILbench window and what each menu, toolbar butt
 |---|---|
 | **Menu & Quick Toolbar** (top) | Dropdown menus, sidebar tab register, file/edit actions, CAD tools, color/voltage/3D/Drive toggles, language, collaboration, theme |
 | **Left sidebar** | Catalogs and editors for **Tracks**, **Streets**, **3D** models, **Terrain**, **Table**, and **Part List**. Toggle with <kbd>B</kbd>. Active tab also scopes canvas selection and dragging (`Tracks`, `Streets`, `3D`, `Terrain`, `Table`) |
-| **Canvas / 3D Viewport** | 2D millimetric CAD area (or native `wgpu` 3D view, <kbd>3</kbd>). Zoom: mouse wheel / `+`/`-` · Pan: right/middle mouse drag · Fit view: <kbd>Ctrl</kbd>+<kbd>0</kbd> |
+| **Canvas / 3D Viewport** | 2D millimetric CAD area (or native `wgpu` 3D view, <kbd>3</kbd>). Zoom: mouse wheel / `+`/`-` · Pan: right/middle mouse drag · Mac trackpad / Magic Mouse in 3D: scroll (two fingers) pans, pinch or <kbd>Cmd</kbd> + scroll zooms, <kbd>Option</kbd> + scroll orbits · Fit view: <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | **Right sidebar** | Layers manager (decks, elevation, visibility, lock) and **Heights / Ramp...** button. Toggle with <kbd>Shift</kbd>+<kbd>B</kbd> |
 | **Selection bar** (bottom center) | Appears when items are selected: count, group indicator `[G]`, layer dropdown, height, angle, flex-track properties, and quick accessory toggles |
 

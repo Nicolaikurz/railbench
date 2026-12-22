@@ -437,6 +437,28 @@ impl Camera3D {
         ]
     }
 
+    /// Orbits around the target by a pointer or scroll delta in screen points.
+    pub fn orbit_by_screen_delta(&mut self, d: egui::Vec2) {
+        self.yaw -= d.x * 0.0065;
+        self.pitch = (self.pitch + d.y * 0.0065).clamp(-1.48, 1.48);
+    }
+
+    /// Moves the target across the table plane so the scene follows a screen-space delta.
+    pub fn pan_by_screen_delta(&mut self, d: egui::Vec2) {
+        let speed = self.distance * 0.0012;
+        let rx = self.yaw.cos();
+        let rz = -self.yaw.sin();
+        let fx = -self.yaw.sin();
+        let fz = -self.yaw.cos();
+        self.target[0] -= (rx * d.x - fx * d.y) * speed;
+        self.target[2] -= (rz * d.x - fz * d.y) * speed;
+    }
+
+    /// Scales the distance to the target (`< 1.0` moves closer) within the zoom limits.
+    pub fn zoom_by_distance_factor(&mut self, factor: f32) {
+        self.distance = (self.distance * factor).clamp(60.0, 25000.0);
+    }
+
     pub fn fit_layout(&mut self, layout: &Layout) {
         let mut min_x = f32::INFINITY;
         let mut max_x = f32::NEG_INFINITY;
@@ -756,6 +778,7 @@ pub use gpu::{
     init_wgpu_3d_resources, is_wgpu_renderer_active, release_wgpu_3d_resources,
     set_wgpu_renderer_active,
 };
+mod nav_gestures;
 mod viewport;
 #[allow(unused_imports)]
 use viewport::*;
