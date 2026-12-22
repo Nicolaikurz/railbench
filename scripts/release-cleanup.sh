@@ -86,15 +86,19 @@ compile_linux_rust_binary() {
 
     ensure_rust_target "$RUST_TARGET"
 
-    if [ "$HOST_ARCH" = "$TARGET_ARCH" ]; then
-        cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
-    elif command -v cargo-zigbuild &> /dev/null && command -v zig &> /dev/null; then
+    local GLIBC_VER="${RAILBENCH_LINUX_GLIBC:-2.31}"
+    if command -v cargo-zigbuild &> /dev/null && command -v zig &> /dev/null && { [ "$HOST_ARCH" != "$TARGET_ARCH" ] || { [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; }; }; then
         local ZIG_TARGET="$RUST_TARGET"
-        local GLIBC_VER="${RAILBENCH_LINUX_GLIBC:-2.31}"
         if [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; then
             ZIG_TARGET="${RUST_TARGET}.${GLIBC_VER}"
         fi
+        echo "• Building $ZIG_TARGET with cargo-zigbuild (glibc-compatible)..."
         cargo zigbuild --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$ZIG_TARGET"
+    elif [ "$HOST_ARCH" = "$TARGET_ARCH" ]; then
+        if [ "$GLIBC_VER" != "none" ] && [[ "$RUST_TARGET" == *-gnu ]]; then
+            echo "⚠️  cargo-zigbuild/zig not found — linking against host glibc (may fail on SteamOS / Flatpak / older distros)."
+        fi
+        cargo build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
     elif command -v "${TARGET_ARCH}-linux-gnu-gcc" &> /dev/null; then
         local GCC_BIN="${TARGET_ARCH}-linux-gnu-gcc"
         if [ "$TARGET_ARCH" = "aarch64" ]; then
@@ -109,6 +113,32 @@ compile_linux_rust_binary() {
         cross build --release --manifest-path "$PROJECT_ROOT/rust/Cargo.toml" -p railbench-app --target "$RUST_TARGET"
     else
         print_linux_cross_compile_help "$RUST_TARGET" "$TARGET_ARCH"
+        return 1
+    fi
+}
+
+# Verifies that an ELF binary does not require a glibc symbol newer than MAX_GLIBC (e.g. 2.38).
+# Prevents shipping Flatpaks/AppImages built on rolling distros (glibc 2.43/2.44) that fail on
+# SteamOS / Freedesktop runtimes.
+verify_linux_glibc_max() {
+    local BIN_PATH="$1"
+    local MAX_GLIBC="${2:-2.38}"
+    if ! command -v readelf &> /dev/null; then
+        return 0
+    fi
+    local HIGHEST
+    HIGHEST="$(readelf --version-info "$BIN_PATH" 2>/dev/null \
+        | grep -oE 'GLIBC_[0-9]+\.[0-9]+' \
+        | sed 's/GLIBC_//' \
+        | sort -V \
+        | tail -n1 || true)"
+    if [ -z "$HIGHEST" ]; then
+        return 0
+    fi
+    echo "• Verified $BIN_PATH max required GLIBC: ${HIGHEST} (limit: ${MAX_GLIBC})"
+    if [ "$(printf '%s\n%s\n' "$MAX_GLIBC" "$HIGHEST" | sort -V | tail -n1)" != "$MAX_GLIBC" ]; then
+        echo "❌ $BIN_PATH requires GLIBC_${HIGHEST}, which exceeds the limit GLIBC_${MAX_GLIBC}!" >&2
+        echo "   Install cargo-zigbuild + zig so release binaries target glibc 2.31 (compatible with SteamOS & Flatpak)." >&2
         return 1
     fi
 }

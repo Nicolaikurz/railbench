@@ -66,7 +66,7 @@ impl GuideImage {
     }
 }
 
-const HELP_TAB_LABELS_DE: [&str; 11] = [
+const HELP_TAB_LABELS_DE: [&str; 12] = [
     "Erste Schritte",
     "Bildanleitung",
     "Ebenen & Hoehen",
@@ -78,9 +78,10 @@ const HELP_TAB_LABELS_DE: [&str; 11] = [
     "Tastaturkuerzel",
     "Gleiskatalog (JSON)",
     "Über Railbench & Gleise",
+    "Lizenz (GNU GPLv3)",
 ];
 
-const HELP_TAB_LABELS_EN: [&str; 11] = [
+const HELP_TAB_LABELS_EN: [&str; 12] = [
     "Getting Started",
     "Visual Guide",
     "Layers & Heights",
@@ -92,7 +93,10 @@ const HELP_TAB_LABELS_EN: [&str; 11] = [
     "Keyboard Shortcuts",
     "Track Catalog (JSON)",
     "About & Systems",
+    "License (GNU GPLv3)",
 ];
+
+const GNU_GPL_V3_LICENSE: &str = include_str!("../../../../../LICENSE");
 
 const EXAMPLE_H0_CATALOG_JSON: &str = r#"{
   "id": "custom-h0-example",
@@ -471,11 +475,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_eleven_help_tabs_have_localized_labels() {
-        assert_eq!(HELP_TAB_LABELS_DE.len(), 11);
-        assert_eq!(HELP_TAB_LABELS_EN.len(), 11);
+    fn all_twelve_help_tabs_have_localized_labels_and_embedded_gpl_license() {
+        assert_eq!(HELP_TAB_LABELS_DE.len(), 12);
+        assert_eq!(HELP_TAB_LABELS_EN.len(), 12);
         assert!(HELP_TAB_LABELS_DE.iter().all(|s| !s.trim().is_empty()));
         assert!(HELP_TAB_LABELS_EN.iter().all(|s| !s.trim().is_empty()));
+        assert!(GNU_GPL_V3_LICENSE.contains("GNU GENERAL PUBLIC LICENSE"));
+        assert!(GNU_GPL_V3_LICENSE.contains("Version 3, 29 June 2007"));
     }
 
     #[test]
@@ -554,7 +560,7 @@ mod tests {
             let expected_modal_w = 900.0_f32.min((vw * 0.96).max(460.0));
             let expected_modal_h = 640.0_f32.min((vh * 0.90).max(380.0));
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(vw, vh));
-            for tab in 0u8..=10 {
+            for tab in 0u8..=11 {
                 app.help_tab = tab;
                 app.show_help_dialog = true;
                 for _ in 0..2 {

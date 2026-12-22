@@ -865,6 +865,28 @@ impl VehicleSimState {
         }
     }
 
+    pub fn remove_wagon_at(
+        &mut self,
+        vehicle_id: &str,
+        wagon_idx: usize,
+        layout: &Layout,
+        catalogs: &[Catalog],
+    ) {
+        if let Some(v) = self.vehicles.iter_mut().find(|v| v.id == vehicle_id) {
+            if wagon_idx < v.coupled_cars.len() {
+                v.coupled_cars.remove(wagon_idx);
+                recompute_vehicle_poses(
+                    v,
+                    layout,
+                    catalogs,
+                    &self.turnout_states,
+                    &self.turntable_angles_deg,
+                    &self.transfer_offsets_mm,
+                );
+            }
+        }
+    }
+
     /// Sets the render-only vehicle filter from the visible domains `(rail, road)`.
     pub fn set_render_filter(&mut self, show_rail: bool, show_road: bool) {
         self.hide_rail_vehicles = !show_rail;

@@ -116,6 +116,7 @@ build_arch() {
     cp "$PROJECT_ROOT/rust/target/$RUST_TARGET/release/railbench-app" "$STAGE_DIR/railbench"
     chmod +x "$STAGE_DIR/railbench"
     strip_linux_binary "$STAGE_DIR/railbench" "$FLATPAK_ARCH"
+    verify_linux_glibc_max "$STAGE_DIR/railbench" "${RAILBENCH_FLATPAK_MAX_GLIBC:-2.38}"
 
     echo ""
     echo "=== 3. Ensuring Freedesktop Flatpak runtime ($FLATPAK_ARCH) is present ==="

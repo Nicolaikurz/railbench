@@ -23,6 +23,8 @@ pub(super) struct CabActions {
     clear_all: bool,
     focus_pt: Option<(f64, f64)>,
     add_wagon: Option<(String, VehicleKind)>,
+    remove_last_wagon_id: Option<String>,
+    remove_wagon_at: Option<(String, usize)>,
     uncouple_at: Option<(String, usize)>,
     couple_nearby_id: Option<String>,
     trigger_uncoupler: Option<String>,
@@ -220,8 +222,11 @@ pub fn draw_cab_view_window(ctx: &egui::Context, app: &mut RailbenchApp) {
                 }
             });
 
-        let needs_ui_refresh =
-            actions.clear_all || actions.remove_id.is_some() || actions.spawn.is_some();
+        let needs_ui_refresh = actions.clear_all
+            || actions.remove_id.is_some()
+            || actions.spawn.is_some()
+            || actions.remove_last_wagon_id.is_some()
+            || actions.remove_wagon_at.is_some();
         apply_cab_actions(app, actions);
 
         if needs_ui_refresh {
@@ -635,6 +640,14 @@ fn apply_cab_actions(app: &mut RailbenchApp, actions: CabActions) {
     }
     if let Some((vid, wk)) = actions.add_wagon {
         app.vehicle_sim.add_wagon(&vid, wk, &app.layout, &app.catalogs);
+    }
+    if let Some(vid) = actions.remove_last_wagon_id {
+        app.vehicle_sim
+            .remove_last_wagon(&vid, &app.layout, &app.catalogs);
+    }
+    if let Some((vid, idx)) = actions.remove_wagon_at {
+        app.vehicle_sim
+            .remove_wagon_at(&vid, idx, &app.layout, &app.catalogs);
     }
     if let Some((vid, split_idx)) = actions.uncouple_at {
         app.vehicle_sim

@@ -1054,7 +1054,7 @@ fn group_wagons_couple_follow_curve_and_survive_save_restore() {
     let mut pieces = Vec::new();
     let mut t = Transform { x: 0.0, y: 0.0, rotation: 0.0 };
     for k in 0..6 {
-        let p = create_piece(format!("c{k}"), curve, t.clone(), Some("layer-1".into()));
+        let p = create_piece(format!("c{k}"), curve, t, Some("layer-1".into()));
         let c = p.connectors[1].clone();
         t = Transform { x: c.x, y: c.y, rotation: c.angle };
         pieces.push(p);
@@ -1093,4 +1093,22 @@ fn group_wagons_couple_follow_curve_and_survive_save_restore() {
     let mut restored = VehicleSimState::default();
     restored.restore_saved_state(&saved, &layout, &cats);
     assert_eq!(restored.vehicles[0].coupled_cars, train.to_vec());
+
+    // Delete last wagon and delete specific wagon by index
+    restored.remove_last_wagon(&id, &layout, &cats);
+    assert_eq!(restored.vehicles[0].coupled_cars.len(), 5);
+    assert_eq!(restored.vehicles[0].coupled_cars.last(), Some(&VehicleKind::FreightCarB));
+    restored.remove_wagon_at(&id, 1, &layout, &cats);
+    assert_eq!(
+        restored.vehicles[0].coupled_cars,
+        vec![
+            VehicleKind::PassengerCoachA,
+            VehicleKind::PassengerCoachC,
+            VehicleKind::FreightCarA,
+            VehicleKind::FreightCarB,
+        ]
+    );
+    // Out-of-bounds index is a safe no-op
+    restored.remove_wagon_at(&id, 99, &layout, &cats);
+    assert_eq!(restored.vehicles[0].coupled_cars.len(), 4);
 }

@@ -374,7 +374,7 @@ pub(super) fn render_tab_advanced(
         }
 
         // 10: About & Track Systems
-        _ => {
+        10 => {
             let about_title = if is_de {
                 "Ueber Railbench & Gleissysteme"
             } else {
@@ -472,6 +472,71 @@ pub(super) fn render_tab_advanced(
                 .size(11.0)
                 .color(p.text_muted),
             );
+        }
+
+        // 11: GNU GPLv3 License (embedded verbatim from repository LICENSE)
+        _ => {
+            render_section_header(
+                ui,
+                p,
+                if is_de {
+                    "Lizenz — GNU General Public License v3 (GPLv3)"
+                } else {
+                    "License — GNU General Public License v3 (GPLv3)"
+                },
+                if is_de {
+                    "RAILbench ist freie Software unter der **GNU General Public License Version 3** (oder neuer). Der vollstaendige, unveraenderte Lizenztext ist direkt in der Anwendung eingebettet:"
+                } else {
+                    "RAILbench is free software licensed under the **GNU General Public License Version 3** (or later). The complete verbatim license text is built directly into the application:"
+                },
+            );
+
+            ui.horizontal(|ui| {
+                let copy_lbl = if is_de {
+                    "Lizenztext kopieren"
+                } else {
+                    "Copy License Text"
+                };
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(copy_lbl)
+                                .strong()
+                                .size(11.5)
+                                .color(Color32::WHITE),
+                        )
+                        .fill(p.primary_hover)
+                        .corner_radius(CornerRadius::same(6)),
+                    )
+                    .clicked()
+                {
+                    ui.ctx().copy_text(GNU_GPL_V3_LICENSE.to_string());
+                }
+            });
+            ui.add_space(8.0);
+
+            Frame::new()
+                .fill(p.bg_input)
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::same(12))
+                .stroke(Stroke::new(1.0_f32, p.border_main))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    egui::ScrollArea::vertical()
+                        .id_salt("help_gpl_license_scroll")
+                        .max_height(340.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(GNU_GPL_V3_LICENSE)
+                                        .monospace()
+                                        .size(10.5)
+                                        .color(p.text_main),
+                                )
+                                .wrap(),
+                            );
+                        });
+                });
         }
     }
 }

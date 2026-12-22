@@ -147,7 +147,7 @@ pub fn draw_canvas_2d(
     }
 
     // 2C. Legacy layout-level continuous heightfield fallback (only when layout.layers is empty/None)
-    if let Some(ref hf_map) = cache.heightfield_map.as_ref().filter(|_| type_vis.terrain) {
+    if let Some(hf_map) = cache.heightfield_map.as_ref().filter(|_| type_vis.terrain) {
         super::terrain_maps::draw_heightfield_map_2d(&painter, rect, camera, hf_map, false);
     }
 

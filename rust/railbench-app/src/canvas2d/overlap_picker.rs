@@ -33,10 +33,6 @@ pub(super) fn close_overlap_picker(ctx: &egui::Context) {
     ctx.data_mut(|d| d.remove::<OverlapPickerState>(picker_id()));
 }
 
-pub(super) fn overlap_picker_open(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<OverlapPickerState>(picker_id()).is_some())
-}
-
 /// Selects `id` like a normal canvas click: expands to its group unless Alt is held,
 /// Shift adds/removes instead of replacing the selection.
 #[allow(clippy::too_many_arguments)]

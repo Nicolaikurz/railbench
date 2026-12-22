@@ -468,6 +468,7 @@ fn interpolate_radius_table(row: &[Option<u8>; 26], radius: f64) -> Option<f64> 
 /// One row of the NEM 102 table (mm).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Nem102Profile {
+    #[allow(dead_code)]
     pub name: &'static str,
     pub gauge: f64,
     pub bl1: f64,
