@@ -918,3 +918,28 @@ fn car_drives_around_roundabout_island_without_crossing_center() {
         "car must circle around the central island (r=44 mm), not cut across it (min_d={min_dist_to_island_center:.1})"
     );
 }
+
+#[test]
+fn hidden_level_crossing_lights_are_not_rendered_but_crossing_logic_keeps_running() {
+    let cats = builtin_catalogs();
+    let straight = find_entry(&cats, "24188").unwrap();
+    let road = find_entry(&cats, "ST-BUS").expect("H0 straight street ST-BUS");
+    let t0 = create_piece("t0".into(), straight, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, Some("layer-1".into()));
+    let t1 = create_piece("t1".into(), straight, Transform { x: 188.3, y: 0.0, rotation: 0.0 }, Some("layer-1".into()));
+    let r0 = create_piece("r0".into(), road, Transform { x: 94.0, y: -90.0, rotation: 90.0 }, Some("layer-1".into()));
+    let layout = make_test_layout(vec![t0, t1, r0]);
+
+    let mut sim = VehicleSimState::default();
+    sim.sync_level_crossings(&layout, &cats, 1);
+    sim.cycle_crossing_override(0, &layout, &cats); // force closed -> flashing lights
+    assert!(sim.has_closed_crossing());
+    let (_, lit) = sim.get_or_build_vehicles_mesh_3d("H0").expect("crossing lights mesh");
+    assert!(lit.triangle_count() > 0);
+
+    sim.set_level_crossings_rendered(false);
+    assert!(sim.get_or_build_vehicles_mesh_3d("H0").is_none(), "hidden crossing must not render lights");
+    assert!(sim.has_closed_crossing(), "crossing state must be unaffected by the render filter");
+
+    sim.set_level_crossings_rendered(true);
+    assert!(sim.get_or_build_vehicles_mesh_3d("H0").is_some());
+}

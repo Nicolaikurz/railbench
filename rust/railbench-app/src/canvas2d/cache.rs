@@ -1,5 +1,5 @@
 use super::*;
-
+use std::panic::{self, AssertUnwindSafe};
 use super::top_view_mesh::{build_model_top_view_mesh_2d, build_special_piece_top_view_mesh_2d};
 
 pub(super) use super::terrain_maps::{
@@ -9,6 +9,8 @@ pub(super) use super::terrain_maps::{
 
 #[derive(Default)]
 pub struct Canvas2DCache {
+    /// Option "Auswahlliste bei überlagerten Gleisen/Straßen" for the current frame.
+    pub overlap_picker_enabled: bool,
     pub(super) version: u64,
     pub(super) sig: u64,
     pub(super) initialized: bool,
@@ -33,6 +35,8 @@ pub struct Canvas2DCache {
     pub(super) baseboards: Vec<CachedBaseboard2D>,
     pub(super) layer_plates_built: bool,
     pub(super) layer_plates: HashMap<String, Vec<CachedLayerPlate2D>>,
+    /// Object-type visibility for the current frame (set by `draw_canvas_2d`).
+    pub type_vis: crate::object_types::ObjectTypeVisibility,
 }
 
 pub(super) fn compute_layout_cache_sig(layout: &Layout, layout_version: u64) -> u64 {
@@ -93,6 +97,14 @@ pub(super) fn compute_layout_cache_sig(layout: &Layout, layout_version: u64) -> 
 }
 
 impl Canvas2DCache {
+    /// True when the cached piece at `idx` belongs to a visible object type (track/road).
+    #[inline]
+    pub(super) fn piece_type_visible(&self, idx: usize) -> bool {
+        self.pieces
+            .get(idx)
+            .is_none_or(|g| self.type_vis.piece_visible(g.is_road))
+    }
+
     pub(crate) fn model_top_mesh(&self, idx: usize) -> Option<&CachedModelTopMesh2D> {
         self.model_top_meshes.get(idx).map(|arc| arc.as_ref())
     }
@@ -223,6 +235,7 @@ impl Canvas2DCache {
                 min_y = piece.transform.y;
                 max_y = piece.transform.y;
             }
+            let is_road = entry.is_some_and(|e| e.is_road == Some(true) || e.road_width.is_some());
             let pad = if entry.and_then(|e| e.is_road).unwrap_or(false) {
                 entry.and_then(|e| e.road_width).unwrap_or(68.0) * 0.5 + 36.0
             } else {
@@ -232,6 +245,7 @@ impl Canvas2DCache {
                 catalog_idx,
                 branches,
                 hit_shape,
+                is_road,
                 min_x: min_x - pad,
                 min_y: min_y - pad,
                 max_x: max_x + pad,
@@ -426,7 +440,10 @@ impl Canvas2DCache {
                     .push((min_x - 32.0, min_y - 32.0, max_x + 32.0, max_y + 32.0));
 
                 let lid = m.layer_id.as_deref().unwrap_or("layer-1");
-                let target_map = if matches!(m.builtin_id.as_deref(), Some("ground-terrain") | Some("mountain")) {
+                // Unterbau boxes lie below the plywood -> drawn under the tracks like ground models
+                let target_map = if matches!(m.builtin_id.as_deref(), Some("ground-terrain") | Some("mountain"))
+                    || crate::model_tools::is_underfloor_model(m)
+                {
                     &mut self.layer_ground_models
                 } else {
                     &mut self.layer_top_models
@@ -738,6 +755,7 @@ impl Canvas2DCache {
                         let centroid = poly_centroid(&poly);
                         cached_list.push(CachedLayerPlate2D {
                             style: plate.style.as_deref().unwrap_or("plywood").to_string(),
+                            id: Some(plate.id.clone()),
                             name: plate.name.clone(),
                             centroid,
                             is_table_mode: false,
@@ -772,6 +790,7 @@ impl Canvas2DCache {
                     let centroid = poly_centroid(&poly);
                     cached_list.push(CachedLayerPlate2D {
                         style: style.clone(),
+                        id: None,
                         name: None,
                         centroid,
                         is_table_mode: true,

@@ -419,7 +419,7 @@ pub(super) fn render_tab_basics(
                 vec![
                     HelpCard {
                         title: "Volle 360°/180° Kamera & CAD ViewCube",
-                        body: "- **Linke Maustaste**: Freie Rundumsicht inkl. Blick **unter den Tisch** fuer Schattenbahnhoefe.\n- **Rechte/Mittlere Maustaste**: Verschieben (Pan) · **Mausrad / +/-**: Zoom.\n- **ViewCube**: Klicken Sie direkt auf `Vorne`, `Hinten`, `Links`, `Rechts`, `Oben`, `Unten` oder die Isometrie-Ecken.",
+                        body: "- **Linke Maustaste**: Freie Rundumsicht inkl. Blick **unter den Tisch** fuer Schattenbahnhoefe.\n- **Rechte/Mittlere Maustaste**: Verschieben (Pan) · **Mausrad / +/-**: Zoom.\n- **Mac-Trackpad / Magic Mouse**: Scrollen (zwei Finger) = Pan · Pinch oder `Cmd` + Scrollen = Zoom · `Option` + Scrollen = Orbit.\n- **ViewCube**: Klicken Sie direkt auf `Vorne`, `Hinten`, `Links`, `Rechts`, `Oben`, `Unten` oder die Isometrie-Ecken.",
                     },
                     HelpCard {
                         title: "Direkt in 3D bearbeiten (`3D Bearbeiten`)",
@@ -450,7 +450,7 @@ pub(super) fn render_tab_basics(
                 vec![
                     HelpCard {
                         title: "Full 360/180 Camera & CAD ViewCube",
-                        body: "- **Left Drag**: Free orbit anywhere, including **underneath the baseboard** for staging yards.\n- **Right / Middle Drag**: Pan · **Wheel / +/-**: Zoom.\n- **ViewCube**: Click `Front`, `Back`, `Left`, `Right`, `Top`, `Bottom`, or isometric corners.",
+                        body: "- **Left Drag**: Free orbit anywhere, including **underneath the baseboard** for staging yards.\n- **Right / Middle Drag**: Pan · **Wheel / +/-**: Zoom.\n- **Mac Trackpad / Magic Mouse**: Scroll (two fingers) = pan · Pinch or `Cmd` + scroll = zoom · `Option` + scroll = orbit.\n- **ViewCube**: Click `Front`, `Back`, `Left`, `Right`, `Top`, `Bottom`, or isometric corners.",
                     },
                     HelpCard {
                         title: "Direct 3D Editing (`Edit 3D`)",

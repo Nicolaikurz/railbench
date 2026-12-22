@@ -281,7 +281,10 @@ impl RailbenchApp {
 
             if open_help { self.show_help_dialog = true; }
             if do_deselect {
-                if self.show_help_dialog {
+                if self.sketch_vertex_dialog.is_some() {
+                    // Esc closes only the coordinate dialog, shape editing continues
+                    self.sketch_vertex_dialog = None;
+                } else if self.show_help_dialog {
                     self.show_help_dialog = false;
                 } else if self.measure_mode {
                     if self.measure_points.is_some() {

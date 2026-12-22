@@ -939,3 +939,31 @@ fn canvas_cache_ramp_elevation_sort_is_total_order_and_draws_roads_below_tracks(
 }
 
 
+
+#[test]
+fn hidden_object_types_are_not_hit_in_2d() {
+    let cats = builtin_catalogs();
+    let rail_entry = find_entry(&cats, "24188").unwrap();
+    let road_entry = cats
+        .iter()
+        .flat_map(|c| c.entries.iter())
+        .find(|e| e.is_road == Some(true) && e.kind == "straight")
+        .expect("road straight entry");
+    let rail = create_piece("rail".into(), rail_entry, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+    let road = create_piece("road".into(), road_entry, Transform { x: 0.0, y: 600.0, rotation: 0.0 }, None);
+    let layout = make_layout_with_pieces(vec![rail, road]);
+    let mut cache = Canvas2DCache::default();
+    cache.ensure_fresh(&layout, &cats, 1);
+    let rail_pt = Vec2 { x: 50.0, y: 0.0 };
+    let road_pt = Vec2 { x: 50.0, y: 600.0 };
+    assert_eq!(find_piece_at(&layout, &cache, rail_pt, 20.0, false).as_deref(), Some("rail"));
+    assert_eq!(find_piece_at(&layout, &cache, road_pt, 20.0, false).as_deref(), Some("road"));
+
+    cache.type_vis.tracks = false;
+    assert!(find_piece_at(&layout, &cache, rail_pt, 20.0, false).is_none());
+    assert_eq!(find_piece_at(&layout, &cache, road_pt, 20.0, false).as_deref(), Some("road"));
+
+    cache.type_vis = crate::object_types::ObjectTypeVisibility { roads: false, ..Default::default() };
+    assert_eq!(find_piece_at(&layout, &cache, rail_pt, 20.0, false).as_deref(), Some("rail"));
+    assert!(find_piece_at(&layout, &cache, road_pt, 20.0, false).is_none());
+}

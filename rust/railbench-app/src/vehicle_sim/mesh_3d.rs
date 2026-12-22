@@ -22,6 +22,9 @@ impl VehicleSimState {
         let mut h = DefaultHasher::new();
         scale.hash(&mut h);
         self.crossing_closed.hash(&mut h);
+        self.hide_rail_vehicles.hash(&mut h);
+        self.hide_road_vehicles.hash(&mut h);
+        self.hide_level_crossings.hash(&mut h);
         if self.has_closed_crossing() {
             let phase = ((self.crossing_flash_time * 2.4) as u64) & 1;
             phase.hash(&mut h);
@@ -76,7 +79,7 @@ impl VehicleSimState {
         &mut self,
         scale: &str,
     ) -> Option<(u64, Arc<SceneMesh3D>)> {
-        if self.vehicles.is_empty() && !self.has_closed_crossing() {
+        if self.vehicles.is_empty() && (!self.has_closed_crossing() || self.hide_level_crossings) {
             self.cached_mesh_3d = None;
             self.pose_mesh_cache.clear();
             return None;
@@ -110,6 +113,9 @@ impl VehicleSimState {
         let mut active_pose_keys = HashSet::<u64>::new();
 
         for p in self.vehicles.iter().flat_map(|v| v.cached_poses.iter()) {
+            if !self.is_kind_rendered(p.kind) {
+                continue;
+            }
             let (y_off, extra_pitch) = if p.kind.domain() == VehicleDomain::Rail {
                 (RAIL_TOP_Y_MM, 0.0)
             } else {
@@ -254,13 +260,15 @@ impl VehicleSimState {
                 .retain(|k, _| instanced_groups.contains_key(k));
         }
 
-        level_crossings::push_level_crossing_lights_3d(
-            &mut verts,
-            &mut idxs,
-            &self.level_crossings,
-            &self.crossing_closed,
-            self.crossing_flash_time,
-        );
+        if !self.hide_level_crossings {
+            level_crossings::push_level_crossing_lights_3d(
+                &mut verts,
+                &mut idxs,
+                &self.level_crossings,
+                &self.crossing_closed,
+                self.crossing_flash_time,
+            );
+        }
 
         let mut scene_mesh = SceneMesh3D::from_raw(verts, idxs);
         scene_mesh.instanced_tracks = instanced_groups
@@ -288,6 +296,9 @@ impl VehicleSimState {
         let mut verts = Vec::with_capacity(pose_count * 2048);
         let mut idxs = Vec::with_capacity(pose_count * 3600);
         for p in self.vehicles.iter().flat_map(|v| v.cached_poses.iter()) {
+            if !self.is_kind_rendered(p.kind) {
+                continue;
+            }
             let (y_off, extra_pitch) = if p.kind.domain() == VehicleDomain::Rail {
                 (RAIL_TOP_Y_MM, 0.0)
             } else {
@@ -339,13 +350,15 @@ impl VehicleSimState {
                 );
             }
         }
-        level_crossings::push_level_crossing_lights_3d(
-            &mut verts,
-            &mut idxs,
-            &self.level_crossings,
-            &self.crossing_closed,
-            self.crossing_flash_time,
-        );
+        if !self.hide_level_crossings {
+            level_crossings::push_level_crossing_lights_3d(
+                &mut verts,
+                &mut idxs,
+                &self.level_crossings,
+                &self.crossing_closed,
+                self.crossing_flash_time,
+            );
+        }
         (verts, idxs)
     }
 }

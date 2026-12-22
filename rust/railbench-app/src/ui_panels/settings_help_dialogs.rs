@@ -112,9 +112,45 @@ pub(super) fn draw_settings_dialog(ctx: &egui::Context, app: &mut RailbenchApp) 
                 dirty_settings |= ui.checkbox(&mut app.rotation_snap_locked, if is_de { "Drehschritt sperren (Fixiert)" } else { "Lock Rotation Snap Angle" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.power_sim_enabled, if is_de { "Stromanalyse-Overlay standardmaessig aktiv" } else { "Enable Power Overlay by Default" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_labels, if is_de { "Artikelnummern anzeigen" } else { "Show Track Labels" }).changed();
+                dirty_settings |= ui
+                    .checkbox(&mut app.show_plate_names, if is_de { "Plattennamen anzeigen" } else { "Show Plate Names" })
+                    .on_hover_text(if is_de {
+                        "Zeigt die Namen der Ebenen-Platten im 2D-Plan als Schild, wie die Artikelnummern der Gleise."
+                    } else {
+                        "Shows the names of layer plates in the 2D plan as label pills, like track article numbers."
+                    })
+                    .changed();
                 dirty_settings |= ui.checkbox(&mut app.show_connectors, if is_de { "Verbinder anzeigen" } else { "Show Connectors" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_rulers, if is_de { "Lineale & Koordinatengitter" } else { "Rulers & Grid" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.show_wood_plates, if is_de { "Holzplatten in 2D/3D rendern" } else { "Render Wood Plates in 2D/3D" }).changed();
+                dirty_settings |= ui
+                    .checkbox(
+                        &mut app.show_vehicles_without_route,
+                        if is_de { "Fahrzeuge auf ausgeblendeter Trasse darstellen" } else { "Show Vehicles on Hidden Routes" },
+                    )
+                    .on_hover_text(if is_de {
+                        "Ja: Loks, Wagen und Autos bleiben sichtbar, auch wenn Gleise bzw. Strassen ausgeblendet sind.\nNein: Fahrzeuge werden zusammen mit ihrer Trasse ausgeblendet."
+                    } else {
+                        "On: locomotives, wagons and cars stay visible when tracks/roads are hidden.\nOff: vehicles are hidden together with their route."
+                    })
+                    .changed();
+                dirty_settings |= ui
+                    .checkbox(
+                        &mut app.overlap_picker_2d,
+                        if is_de {
+                            "Auswahlliste bei überlagerten Gleisen/Straßen (2D)"
+                        } else {
+                            "Selection List for Overlapping Tracks/Roads (2D)"
+                        },
+                    )
+                    .on_hover_text(if is_de {
+                        "Liegen Gleise oder Straßen in x- und y-Richtung zu mindestens 60 % übereinander, \
+                         erscheint beim Anklicken eine Liste mit Beschreibung und Höhe, aus der das Objekt gewählt wird."
+                    } else {
+                        "When tracks or roads overlap by at least 60 % in x and y, clicking shows a list \
+                         with description and height to pick the object from."
+                    })
+                    .changed();
                 dirty_settings |= ui.checkbox(&mut app.show_right_sidebar, if is_de { "Schwebendes Ebenen-Menue rechts sichtbar" } else { "Floating Layers Menu (Right)" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.bars_locked, if is_de { "Leisten / Seitenleisten sperren" } else { "Lock Sidebar & Panel Sizes" }).changed();
                 dirty_settings |= ui.checkbox(&mut app.low_gpu_mode, if is_de { "Energiesparmodus (Low-GPU)" } else { "Low-GPU Power Saving Mode" }).changed();

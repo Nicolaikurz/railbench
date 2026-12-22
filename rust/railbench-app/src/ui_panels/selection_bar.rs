@@ -166,6 +166,30 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                             let mut m_elev = model.elevation.unwrap_or(0.0);
                             let mut m_scale = model.scale.unwrap_or(1.0);
                             let mut m_rot = model.transform.rotation;
+                            // Unterbau boxes: edit the gap below the plate instead of the raw Z
+                            let all_underfloor = app.layout.models.as_deref().unwrap_or(&[]).iter()
+                                .filter(|m| app.selected.contains(&m.id))
+                                .all(crate::model_tools::is_underfloor_model);
+                            if all_underfloor {
+                                let mut gap = crate::model_tools::underfloor_gap(&app.layout, model).max(0.0);
+                                ui.label(RichText::new(if is_de { "unter Platte:" } else { "below plate:" }).size(11.0).color(p.text_muted))
+                                    .on_hover_text(if is_de {
+                                        "Abstand von der Plattenunterseite bis zur Oberkante des Quaders"
+                                    } else {
+                                        "Gap from the underside of the plate to the top of the box"
+                                    });
+                                if ui.add(egui::DragValue::new(&mut gap).range(0.0..=500.0).speed(1.0).suffix(" mm")).changed() {
+                                    let snapshot = app.layout.clone();
+                                    if let Some(ms) = &mut app.layout.models {
+                                        for m in ms {
+                                            if app.selected.contains(&m.id) {
+                                                m.elevation = Some(crate::model_tools::underfloor_elevation(&snapshot, m, gap));
+                                            }
+                                        }
+                                    }
+                                    app.mark_layout_dirty();
+                                }
+                            } else {
                             ui.label(RichText::new("Z:").size(11.0).color(p.text_muted));
                             if ui.add(egui::DragValue::new(&mut m_elev).speed(1.0).suffix(" mm")).changed() {
                                 if let Some(ms) = &mut app.layout.models {
@@ -177,12 +201,20 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                                 }
                                 app.mark_layout_dirty();
                             }
+                            }
                             ui.label(RichText::new("Scale:").size(11.0).color(p.text_muted));
                             if ui.add(egui::DragValue::new(&mut m_scale).range(0.1..=20.0).speed(0.05).suffix("x")).changed() {
+                                let snapshot = app.layout.clone();
                                 if let Some(ms) = &mut app.layout.models {
                                     for m in ms {
                                         if app.selected.contains(&m.id) {
+                                            // keep Unterbau boxes attached below the plate while scaling
+                                            let gap = crate::model_tools::is_underfloor_model(m)
+                                                .then(|| crate::model_tools::underfloor_gap(&snapshot, m).max(0.0));
                                             m.scale = Some(m_scale);
+                                            if let Some(gap) = gap {
+                                                m.elevation = Some(crate::model_tools::underfloor_elevation(&snapshot, m, gap));
+                                            }
                                         }
                                     }
                                 }
@@ -629,6 +661,98 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                         }
                         if has_iso_any && toggle_pill_tri(ui, "↔", false, false, Color32::from_rgb(185, 28, 28), if is_de { "Isoliertes Gleisende wechseln" } else { "Cycle isolated track end" }) {
                             app.cycle_selected_isolator_connector();
+                        }
+
+                        // Car group (NEM 103 / 112): compact "Wagen C ^" popover next to the isolators
+                        {
+                            use crate::cad_tools::CarGroup;
+                            let gauge = crate::catalog::find_entry(&app.catalogs, &sample.catalog_id)
+                                .and_then(|e| e.gauge)
+                                .unwrap_or(16.5);
+                            let groups: Vec<CarGroup> = selected_pieces.iter().map(|pc| CarGroup::of_piece(pc)).collect();
+                            let uniform = groups.first().copied().filter(|g| groups.iter().all(|x| x == g));
+                            let cg_popup_id = egui::Id::new("sel_bar_car_group_popup");
+                            let cg_open = ui.memory(|m| m.is_popup_open(cg_popup_id));
+                            let cg_lbl = match uniform {
+                                Some(g) => format!("{} {}   ", if is_de { "Wagen" } else { "Cars" }, g.letter()),
+                                None => format!("{} {}   ", if is_de { "Wagen" } else { "Cars" }, "A/B/C"),
+                            };
+                            let cg_custom = uniform != Some(CarGroup::DEFAULT);
+                            let cg_border = if cg_custom || cg_open { Color32::from_rgb(124, 58, 237) } else { p.border_main };
+                            let cg_fill = if cg_custom { Color32::from_rgba_unmultiplied(124, 58, 237, 40) } else { p.bg_input };
+                            let cg_resp = ui
+                                .add(
+                                    egui::Button::new(RichText::new(cg_lbl).strong().size(11.0).color(p.text_sub))
+                                        .fill(cg_fill)
+                                        .stroke(Stroke::new(1.0_f32, cg_border))
+                                        .corner_radius(CornerRadius::same(9)),
+                                )
+                                .on_hover_text(if is_de {
+                                    "Wagengruppe nach NEM 103/112: längste Drehgestellwagen, die hier fahren dürfen (Standard A)"
+                                } else {
+                                    "Car group (NEM 103/112): longest bogie cars allowed here (default A)"
+                                });
+                            if ui.is_rect_visible(cg_resp.rect) {
+                                crate::icons::paint_chevron(
+                                    ui.painter(),
+                                    egui::pos2(cg_resp.rect.max.x - 9.0, cg_resp.rect.center().y),
+                                    crate::icons::ChevronDir::Up,
+                                    2.7,
+                                    p.text_sub,
+                                );
+                            }
+                            if cg_resp.clicked() {
+                                ui.memory_mut(|m| m.toggle_popup(cg_popup_id));
+                            }
+                            egui::popup::popup_above_or_below_widget(
+                                ui,
+                                cg_popup_id,
+                                &cg_resp,
+                                egui::AboveOrBelow::Above,
+                                egui::PopupCloseBehavior::CloseOnClickOutside,
+                                |ui| {
+                                    ui.set_min_width(250.0);
+                                    ui.label(
+                                        RichText::new(if is_de { "Wagengruppe (NEM 103 / 112)" } else { "Car group (NEM 103 / 112)" })
+                                            .strong()
+                                            .size(11.0)
+                                            .color(p.text_main),
+                                    );
+                                    ui.label(
+                                        RichText::new(if is_de {
+                                            "Längste Drehgestellwagen auf diesen Gleisen. Bestimmt Lichtraum-Erweiterung und Gleisabstand im Bogen."
+                                        } else {
+                                            "Longest bogie cars on these tracks. Sets clearance widening and track spacing in curves."
+                                        })
+                                        .size(10.0)
+                                        .color(p.text_muted),
+                                    );
+                                    ui.add_space(2.0);
+                                    for g in CarGroup::ALL {
+                                        let all = groups.iter().all(|x| *x == g);
+                                        let any = groups.iter().any(|x| *x == g);
+                                        let len = g.max_model_length_mm(gauge);
+                                        let proto = match g {
+                                            CarGroup::A => "20,0",
+                                            CarGroup::B => "24,2",
+                                            CarGroup::C => "27,2",
+                                        };
+                                        let std = if g == CarGroup::DEFAULT {
+                                            if is_de { " · Standard" } else { " · default" }
+                                        } else {
+                                            ""
+                                        };
+                                        let lbl = if is_de {
+                                            format!("{}: bis {proto} m (Modell {len:.0} mm){std}", g.letter())
+                                        } else {
+                                            format!("{}: up to {} m (model {len:.0} mm){std}", g.letter(), proto.replace(',', "."))
+                                        };
+                                        if toggle_pill_tri(ui, &lbl, all, any, Color32::from_rgb(124, 58, 237), &lbl) {
+                                            app.set_selected_car_group(g);
+                                        }
+                                    }
+                                },
+                            );
                         }
 
                         // Compact Catenary popover trigger (opens above bar; reveals Feeder/Isolator when Catenary active)

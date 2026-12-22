@@ -14,6 +14,7 @@ mod i18n;
 mod icons;
 mod macos_menu;
 mod model_tools;
+mod object_types;
 mod models3d_mesh;
 mod perf_monitor;
 mod power_sim;
@@ -61,7 +62,7 @@ use crate::power_sim::{simulate_layout_power, PowerSimResult};
 use crate::ramp_tools::{RampProfile, RampSelectionState, RampShape};
 use crate::settings::{AppSettings, KeyAction, KeyCategory, StartupAction};
 use crate::ui_panels::{
-    default_layer, draw_dialogs, draw_floating_selection_bar, draw_left_sidebar, draw_right_sidebar,
+    default_layer, draw_dialogs, draw_floating_selection_bar, draw_left_sidebar, draw_object_types_panel, draw_right_sidebar,
     draw_top_bars,
 };
 use crate::viewer3d::{
@@ -222,6 +223,12 @@ pub struct RailbenchApp {
     pub lang: Lang,
     pub color_mode: ColorMode,
     pub show_labels: bool,
+    /// Show the names of layer plates in 2D as label pills (like track article numbers).
+    pub show_plate_names: bool,
+    /// Plate clicked in the plate list of the "Platte" tab: (layer id, plate id), highlighted in 2D.
+    pub selected_plate: Option<(String, String)>,
+    /// Coordinate dialog for a double-clicked editable shape vertex.
+    pub sketch_vertex_dialog: Option<board_tools::SketchVertexDialog>,
     pub show_connectors: bool,
     pub show_rulers: bool,
     pub snapping_enabled: bool,
@@ -262,6 +269,12 @@ pub struct RailbenchApp {
     pub dragging_board: Option<(String, railbench_core::types::Vec2, f64, f64)>,
     pub board_snap_guides: Vec<board_tools::BaseboardSnapGuide>,
     pub show_wood_plates: bool,
+    pub object_type_vis: object_types::ObjectTypeVisibility,
+    pub show_object_types_panel: bool,
+    /// "Fahrzeuge auf ausgeblendeter Trasse darstellen": keep vehicles visible when their tracks/roads are hidden.
+    pub show_vehicles_without_route: bool,
+    /// 2D: show a selection list when tracks/roads overlap by >= 60 % in x and y.
+    pub overlap_picker_2d: bool,
     pub sketcher: board_tools::BoardSketcherState,
     pub model_scale: String,
     pub models_search: String,
@@ -274,7 +287,7 @@ pub struct RailbenchApp {
     pub time_of_day: f32,
     pub day_night_speed: f32,
     pub last_3d_frame_time: Option<std::time::Instant>,
-    pub mesh_3d_key: (u64, bool, u8, bool, u8, usize, u64, bool),
+    pub mesh_3d_key: (u64, bool, u8, bool, u8, usize, u64, bool, u8),
     pub scene_3d_cache: viewer3d::Scene3DCache,
     pub edit_3d: viewer3d::Edit3DState,
     pub cad_tools: cad_tools::CadToolsState,
@@ -368,6 +381,9 @@ impl Default for RailbenchApp {
             lang: Lang::De,
             color_mode: ColorMode::Types,
             show_labels: true,
+            show_plate_names: true,
+            selected_plate: None,
+            sketch_vertex_dialog: None,
             show_connectors: true,
             show_rulers: true,
             snapping_enabled: true,
@@ -408,6 +424,10 @@ impl Default for RailbenchApp {
             dragging_board: None,
             board_snap_guides: Vec::new(),
             show_wood_plates: true,
+            object_type_vis: object_types::ObjectTypeVisibility::default(),
+            show_object_types_panel: false,
+            show_vehicles_without_route: false,
+            overlap_picker_2d: true,
             sketcher: board_tools::BoardSketcherState::default(),
             model_scale: "H0".into(),
             models_search: String::new(),
@@ -420,7 +440,7 @@ impl Default for RailbenchApp {
             time_of_day: 14.0,
             day_night_speed: 1.0,
             last_3d_frame_time: None,
-            mesh_3d_key: (u64::MAX, true, 0, true, 0, 0, 0, false),
+            mesh_3d_key: (u64::MAX, true, 0, true, 0, 0, 0, false, 0),
             scene_3d_cache: viewer3d::Scene3DCache::default(),
             edit_3d: viewer3d::Edit3DState::default(),
             cad_tools: cad_tools::CadToolsState::default(),

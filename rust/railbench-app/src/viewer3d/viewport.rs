@@ -111,7 +111,8 @@ pub fn draw_viewport_3d(
         && response.clicked_by(egui::PointerButton::Primary)
     {
         if let Some(hp) = ui.input(|i| i.pointer.interact_pos()).or_else(|| response.interact_pointer_pos()) {
-            if rect.contains(hp) {
+            // Signals are track accessories: not clickable while tracks are hidden
+            if rect.contains(hp) && edit.state.type_vis.tracks {
                 edit_out.cycle_signal_piece =
                     pick_3d_signal_at_screen(edit.layout, edit.catalogs, camera, rect, hp);
             }
@@ -123,31 +124,21 @@ pub fn draw_viewport_3d(
     if (!consumed_primary_drag && response.dragged_by(egui::PointerButton::Primary))
         || (sculpt_mode && !shift_held && response.dragged_by(egui::PointerButton::Secondary))
     {
-        let d = response.drag_delta();
-        camera.yaw -= d.x * 0.0065;
-        camera.pitch = (camera.pitch + d.y * 0.0065).clamp(-1.48, 1.48);
+        camera.orbit_by_screen_delta(response.drag_delta());
     }
     // Pan (right or middle drag; Shift+right or middle drag while sculpting)
     if response.dragged_by(egui::PointerButton::Middle)
         || ((!sculpt_mode || shift_held) && response.dragged_by(egui::PointerButton::Secondary))
     {
-        let d = response.drag_delta();
-        let speed = camera.distance * 0.0012;
-        let rx = camera.yaw.cos();
-        let rz = -camera.yaw.sin();
-        let fx = -camera.yaw.sin();
-        let fz = -camera.yaw.cos();
-        camera.target[0] -= (rx * d.x - fx * d.y) * speed;
-        camera.target[2] -= (rz * d.x - fz * d.y) * speed;
+        camera.pan_by_screen_delta(response.drag_delta());
     }
-    // Zoom (scroll)
-    if !consumed_scroll && response.hovered() {
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll.abs() > 0.01 {
-            let factor = (1.0 - scroll * 0.0018).clamp(0.75, 1.35);
-            camera.distance = (camera.distance * factor).clamp(60.0, 25000.0);
-        }
-    }
+    // Mouse wheel: zoom. Mac trackpad: two fingers pan, Option + two fingers orbit, pinch zoom
+    super::nav_gestures::apply_scroll_and_pinch(
+        ui.ctx(),
+        camera,
+        sculpt_mode,
+        !consumed_scroll && response.hovered(),
+    );
 
     let ppp = ui.ctx().pixels_per_point();
     let res_scale = if low_gpu_mode { 0.75_f32 } else { 1.0_f32 };
@@ -418,6 +409,12 @@ pub fn draw_viewport_3d(
                             "Ziehen/Klick '+' : Gleis bauen • Klick: Auswaehlen • Alt+Ziehen: Hoehe • Leer: Orbit"
                         } else {
                             "Drag/Click '+': Add Track • Click: Select • Alt+Drag: Height • Empty: Orbit"
+                        }
+                    } else if cfg!(target_os = "macos") {
+                        if is_de {
+                            "LMB / Option+2 Finger: Orbit  •  RMB / 2 Finger: Pan  •  Rad / Pinch: Zoom"
+                        } else {
+                            "LMB / Option+2 Fingers: Orbit  •  RMB / 2 Fingers: Pan  •  Wheel / Pinch: Zoom"
                         }
                     } else {
                         "LMB: Orbit  •  RMB: Pan  •  Wheel: Zoom"

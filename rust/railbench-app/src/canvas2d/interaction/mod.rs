@@ -200,10 +200,11 @@ pub(super) fn handle_canvas_interaction(
                 sketcher.compute_snapped_point(raw, &refs, disable_snap)
             });
 
+        let keys_free = !sketcher.keys_suspended && !ui.ctx().wants_keyboard_input();
         let (enter_pressed, backspace_pressed) = ui.input(|i| {
             (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Backspace),
+                keys_free && i.key_pressed(egui::Key::Enter),
+                keys_free && i.key_pressed(egui::Key::Backspace),
             )
         });
         if backspace_pressed && sketcher.mode == SketchMode::Poly {
@@ -391,6 +392,15 @@ pub(super) fn handle_canvas_interaction(
                 }
                 if response.drag_stopped_by(egui::PointerButton::Primary) {
                     sketcher.dragging_vertex = None;
+                }
+                // Double-click on a vertex: enter its coordinates in a dialog
+                if response.double_clicked_by(egui::PointerButton::Primary) {
+                    if let Some(sp) = response.interact_pointer_pos() {
+                        interaction.edit_sketch_vertex = sketcher
+                            .edit_points
+                            .iter()
+                            .position(|pt| sp.distance(camera.world_to_screen(rect, pt.x, pt.y)) <= 14.0);
+                    }
                 }
                 if response.clicked_by(egui::PointerButton::Secondary) && sketcher.edit_points.len() > 3 {
                     if let Some(sp) = response.interact_pointer_pos() {

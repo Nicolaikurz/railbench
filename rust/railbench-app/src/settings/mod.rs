@@ -154,10 +154,15 @@ pub struct AppSettings {
     pub layer_protection: bool,
     pub color_mode: String,
     pub show_labels: bool,
+    pub show_plate_names: bool,
     pub show_connectors: bool,
     pub show_rulers: bool,
     pub show_wood_plates: bool,
     pub show_right_sidebar: bool,
+    pub object_type_vis: crate::object_types::ObjectTypeVisibility,
+    pub show_object_types_panel: bool,
+    pub show_vehicles_without_route: bool,
+    pub overlap_picker_2d: bool,
     pub rotation_step: f64,
     pub rotation_snap_locked: bool,
     pub power_sim_enabled: bool,
@@ -197,10 +202,15 @@ impl Default for AppSettings {
             layer_protection: true,
             color_mode: "types".into(),
             show_labels: true,
+            show_plate_names: true,
             show_connectors: true,
             show_rulers: true,
             show_wood_plates: true,
             show_right_sidebar: true,
+            object_type_vis: crate::object_types::ObjectTypeVisibility::default(),
+            show_object_types_panel: false,
+            show_vehicles_without_route: false,
+            overlap_picker_2d: true,
             rotation_step: 30.0,
             rotation_snap_locked: false,
             power_sim_enabled: false,
@@ -588,10 +598,21 @@ impl AppSettings {
         root.insert("layer_protection".into(), Value::Bool(self.layer_protection));
         root.insert("color_mode".into(), Value::String(self.color_mode.clone()));
         root.insert("show_labels".into(), Value::Bool(self.show_labels));
+        root.insert("show_plate_names".into(), Value::Bool(self.show_plate_names));
         root.insert("show_connectors".into(), Value::Bool(self.show_connectors));
         root.insert("show_rulers".into(), Value::Bool(self.show_rulers));
         root.insert("show_wood_plates".into(), Value::Bool(self.show_wood_plates));
         root.insert("show_right_sidebar".into(), Value::Bool(self.show_right_sidebar));
+        {
+            let mut vis = Map::new();
+            for kind in crate::object_types::ObjectTypeKind::ALL {
+                vis.insert(kind.settings_key().into(), Value::Bool(self.object_type_vis.get(kind)));
+            }
+            root.insert("object_type_visibility".into(), Value::Object(vis));
+        }
+        root.insert("show_object_types_panel".into(), Value::Bool(self.show_object_types_panel));
+        root.insert("show_vehicles_without_route".into(), Value::Bool(self.show_vehicles_without_route));
+        root.insert("overlap_picker_2d".into(), Value::Bool(self.overlap_picker_2d));
         root.insert("rotation_step".into(), Value::from(self.rotation_step));
         root.insert("rotation_snap_locked".into(), Value::Bool(self.rotation_snap_locked));
         root.insert("power_sim_enabled".into(), Value::Bool(self.power_sim_enabled));
@@ -707,6 +728,9 @@ impl AppSettings {
         if let Some(v) = map.get("show_labels").and_then(|v| v.as_bool()) {
             s.show_labels = v;
         }
+        if let Some(v) = map.get("show_plate_names").and_then(|v| v.as_bool()) {
+            s.show_plate_names = v;
+        }
         if let Some(v) = map.get("show_connectors").and_then(|v| v.as_bool()) {
             s.show_connectors = v;
         }
@@ -718,6 +742,22 @@ impl AppSettings {
         }
         if let Some(v) = map.get("show_right_sidebar").and_then(|v| v.as_bool()) {
             s.show_right_sidebar = v;
+        }
+        if let Some(vis) = map.get("object_type_visibility").and_then(|v| v.as_object()) {
+            for kind in crate::object_types::ObjectTypeKind::ALL {
+                if let Some(b) = vis.get(kind.settings_key()).and_then(|v| v.as_bool()) {
+                    s.object_type_vis.set(kind, b);
+                }
+            }
+        }
+        if let Some(v) = map.get("show_object_types_panel").and_then(|v| v.as_bool()) {
+            s.show_object_types_panel = v;
+        }
+        if let Some(v) = map.get("show_vehicles_without_route").and_then(|v| v.as_bool()) {
+            s.show_vehicles_without_route = v;
+        }
+        if let Some(v) = map.get("overlap_picker_2d").and_then(|v| v.as_bool()) {
+            s.overlap_picker_2d = v;
         }
         if let Some(v) = map.get("rotation_step").and_then(|v| v.as_f64()) {
             if v > 0.0 && v <= 180.0 {

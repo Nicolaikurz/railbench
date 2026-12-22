@@ -1,7 +1,9 @@
+mod group_wagons;
 mod wagons_road;
 
 use super::*;
 
+use group_wagons::{build_group_coach, build_group_freight, GroupFreightStyle};
 use wagons_road::{
     build_car_bus, build_car_sedan, build_car_truck, build_wagon_freight, build_wagon_passenger,
 };
@@ -73,6 +75,26 @@ pub(crate) fn push_vehicle_3d(
                 mallet_articulation_rad: 0.0,
             },
         );
+        return;
+    }
+    if let Some(kind) = crate::vehicle_sim::VehicleKind::from_id(kind_id).filter(|k| k.wagon_group().is_some()) {
+        let def = kind.def();
+        let nom = [def.length_h0_mm as f32, def.height_h0_mm as f32, def.width_h0_mm as f32];
+        let pivot_half = def.bogie_half_span_h0_mm as f32;
+        if kind.is_passenger_coach() {
+            let mid_doors = kind == crate::vehicle_sim::VehicleKind::PassengerCoachA;
+            build_group_coach(
+                verts, idxs, origin, heading_rad, pitch_rad, size, gauge_mm, livery, headlights_on, nom[0], pivot_half,
+                mid_doors,
+            );
+        } else {
+            let style = match kind {
+                crate::vehicle_sim::VehicleKind::FreightCarA => GroupFreightStyle::SlidingWall,
+                crate::vehicle_sim::VehicleKind::FreightCarB => GroupFreightStyle::Stake,
+                _ => GroupFreightStyle::Container,
+            };
+            build_group_freight(verts, idxs, origin, heading_rad, pitch_rad, size, gauge_mm, livery, nom, pivot_half, style);
+        }
         return;
     }
     match kind_id {

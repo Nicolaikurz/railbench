@@ -406,11 +406,17 @@ impl RailbenchApp {
             }
         }
 
+        // Unterbau boxes hang directly below the plywood of the active layer
+        let underfloor = model_tools::is_underfloor_model(&model);
+        if underfloor {
+            model.elevation = Some(model_tools::underfloor_elevation(&self.layout, &model, 0.0));
+        }
+
         let name = model.name.clone();
         self.layout.models.get_or_insert_with(Vec::new).push(model);
         self.selected.clear();
         self.selected.insert(id);
-        if self.snapping_enabled {
+        if self.snapping_enabled && !underfloor {
             crate::building_snap::snap_selected_models(&mut self.layout, &self.catalogs, &self.selected);
         }
         self.mark_layout_dirty();

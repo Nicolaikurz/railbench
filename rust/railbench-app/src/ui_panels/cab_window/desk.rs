@@ -1,4 +1,5 @@
 use super::*;
+use crate::vehicle_sim::WagonGroup;
 
 pub(super) fn draw_cab_control_desk(
     vp_ctx: &egui::Context,
@@ -637,17 +638,57 @@ fn draw_active_vehicle_card(
                     .color(p.text_muted),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(if is_de { "+ Güter" } else { "+ Freight" })
-                        .clicked()
-                    {
-                        actions.add_wagon = Some((v.id.clone(), VehicleKind::FreightCar));
-                    }
-                    if ui
-                        .small_button(if is_de { "+ Person" } else { "+ Coach" })
-                        .clicked()
-                    {
-                        actions.add_wagon = Some((v.id.clone(), VehicleKind::PassengerCoach));
+                    for (is_freight, label) in [
+                        (true, if is_de { "+ Güter ⏷" } else { "+ Freight ⏷" }),
+                        (false, if is_de { "+ Person ⏷" } else { "+ Coach ⏷" }),
+                    ] {
+                        ui.menu_button(RichText::new(label).size(11.0), |ui| {
+                            ui.set_min_width(230.0);
+                            let std_kind =
+                                if is_freight { VehicleKind::FreightCar } else { VehicleKind::PassengerCoach };
+                            let mut choices = vec![std_kind];
+                            for g in WagonGroup::ALL {
+                                choices.push(if is_freight { g.freight_kind() } else { g.passenger_kind() });
+                            }
+                            for wk in choices {
+                                let def = wk.def();
+                                let name = if is_de { def.name_de } else { def.name_en };
+                                let resp = ui.button(name).on_hover_text(match wk.wagon_group() {
+                                    Some(g) => {
+                                        if is_de {
+                                            format!(
+                                                "NEM 103 Wagengruppe {}: Kasten ≤ {:.1} m, Drehzapfenabstand ≤ {:.1} m\nH0: {:.0} mm über Puffer, Drehzapfen {:.1} mm",
+                                                g.letter(),
+                                                g.max_body_length_m(),
+                                                g.max_pivot_distance_m(),
+                                                def.length_h0_mm,
+                                                def.bogie_half_span_h0_mm * 2.0
+                                            )
+                                        } else {
+                                            format!(
+                                                "NEM 103 car group {}: body ≤ {:.1} m, bogie pivots ≤ {:.1} m\nH0: {:.0} mm over buffers, pivots {:.1} mm",
+                                                g.letter(),
+                                                g.max_body_length_m(),
+                                                g.max_pivot_distance_m(),
+                                                def.length_h0_mm,
+                                                def.bogie_half_span_h0_mm * 2.0
+                                            )
+                                        }
+                                    }
+                                    None => {
+                                        if is_de {
+                                            format!("Standardwagen: {:.0} mm über Puffer", def.length_h0_mm)
+                                        } else {
+                                            format!("Standard car: {:.0} mm over buffers", def.length_h0_mm)
+                                        }
+                                    }
+                                });
+                                if resp.clicked() {
+                                    actions.add_wagon = Some((v.id.clone(), wk));
+                                    ui.close_menu();
+                                }
+                            }
+                        });
                     }
                 });
             });
@@ -657,11 +698,7 @@ fn draw_active_vehicle_card(
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                         for (ci, wk) in v.coupled_cars.iter().enumerate() {
-                            let short = match wk {
-                                VehicleKind::PassengerCoach => if is_de { "Pers." } else { "Coach" },
-                                VehicleKind::FreightCar => if is_de { "Güter" } else { "Frt" },
-                                _ => "Car",
-                            };
+                            let short = wk.short_label(is_de);
                             if ui
                                 .add(
                                     egui::Button::new(

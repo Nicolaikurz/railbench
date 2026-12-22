@@ -101,6 +101,8 @@ impl Camera2D {
 
 #[derive(Default)]
 pub struct CanvasInteraction {
+    /// Editable shape vertex that was double-clicked (open the coordinate dialog).
+    pub edit_sketch_vertex: Option<usize>,
     pub hover_world: Option<Vec2>,
     pub changed: bool,
     pub push_undo: bool,
@@ -514,6 +516,8 @@ pub(crate) struct CachedPieceGeom {
     pub(super) catalog_idx: Option<(usize, usize)>,
     pub(super) branches: Vec<Vec<Vec2>>,
     pub(super) hit_shape: PieceHitShape,
+    /// Street piece (catalog `is_road`); used by the object-type visibility filter.
+    pub(super) is_road: bool,
     pub(super) min_x: f64,
     pub(super) min_y: f64,
     pub(super) max_x: f64,
@@ -539,6 +543,8 @@ pub(super) struct CachedBaseboard2D {
 
 pub(super) struct CachedLayerPlate2D {
     pub(super) style: String,
+    /// Plate id (None for the automatic table-mode plate of a layer).
+    pub(super) id: Option<String>,
     pub(super) name: Option<String>,
     pub(super) centroid: Vec2,
     pub(super) is_table_mode: bool,
@@ -614,6 +620,7 @@ pub use render_models::{is_layer_editable_with_protection};
 pub mod bg_image;
 mod render_vehicles;
 mod snapping;
+mod overlap_picker;
 #[allow(unused_imports)]
 use snapping::*;
 #[allow(unused_imports)]

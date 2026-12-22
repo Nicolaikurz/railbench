@@ -635,6 +635,9 @@ pub(crate) fn push_builtin_model_3d_with_glass(
         Some("platform") | Some("bahnsteig") => build_platform(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("skyscraper") => build_skyscraper(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("industry-building") => build_industry_building(verts, idxs, origin, rot_rad, [w, h, d]),
+        Some("underfloor-motor") => build_underfloor_motor(verts, idxs, origin, rot_rad, [w, h, d]),
+        Some("cable-duct") => build_cable_duct(verts, idxs, origin, rot_rad, [w, h, d]),
+        Some("underfloor-box") => build_underfloor_box(verts, idxs, origin, rot_rad, [w, h, d]),
         Some(
             id @ ("loco-br243"
             | "loco-br96"
@@ -659,6 +662,9 @@ use service_buildings::*;
 mod signals_and_scenery;
 #[allow(unused_imports)]
 use signals_and_scenery::*;
+mod underfloor;
+#[allow(unused_imports)]
+use underfloor::*;
 mod vehicles;
 #[allow(unused_imports)]
 pub(crate) use vehicles::push_vehicle_3d;

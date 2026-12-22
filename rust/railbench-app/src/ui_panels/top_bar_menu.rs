@@ -393,6 +393,12 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                         .checkbox(&mut app.show_wood_plates, if is_de { "Holzplatten anzeigen" } else { "Show Wood Plates" })
                         .changed();
                     view_changed |= ui.checkbox(&mut app.show_right_sidebar, format!("{} (Shift+B)", t.layers_title)).changed();
+                    view_changed |= ui
+                        .checkbox(
+                            &mut app.show_object_types_panel,
+                            if is_de { "Objekttypen (Sichtbarkeit)" } else { "Object Types (Visibility)" },
+                        )
+                        .changed();
                     ui.checkbox(&mut app.power_sim_enabled, format!("{} (P)", t.volt_btn));
                     view_changed |= ui.checkbox(&mut app.perf_monitor.visible, "Hardware Monitor (F3)").changed();
                     view_changed |= ui

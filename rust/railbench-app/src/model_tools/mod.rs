@@ -56,7 +56,8 @@ pub struct BuiltinModelDef {
     pub height: f64,
 }
 
-/// Complete catalog of 16 builtin 3D buildings, railway structures, and foliage matching `src/core/models-3d.ts`.
+/// Catalog of builtin 3D buildings, railway structures, foliage (matching `src/core/models-3d.ts`)
+/// and the "Unterbau" boxes below the baseboard.
 pub const BUILTIN_MODELS: &[BuiltinModelDef] = &[
     BuiltinModelDef {
         id: "station",
@@ -245,12 +246,87 @@ pub const BUILTIN_MODELS: &[BuiltinModelDef] = &[
         depth: 160.0,
         height: 110.0,
     },
+    // --- Unterbau: boxes hanging below the plywood (shown dashed in 2D, checked by NEM 102) ---
+    BuiltinModelDef {
+        id: "underfloor-motor",
+        name_de: "Unterflurantrieb",
+        name_en: "Under-Table Point Motor",
+        category: "underfloor",
+        desc_de: "Weichenantrieb unter der Platte (Quader, hängt an der Plattenunterseite).",
+        desc_en: "Point motor below the baseboard (box hanging from the underside of the plate).",
+        width: 70.0,
+        depth: 40.0,
+        height: 50.0,
+    },
+    BuiltinModelDef {
+        id: "cable-duct",
+        name_de: "Kabelkanal",
+        name_en: "Cable Duct",
+        category: "underfloor",
+        desc_de: "Kabelkanal unter der Platte (Quader, hängt an der Plattenunterseite).",
+        desc_en: "Cable duct below the baseboard (box hanging from the underside of the plate).",
+        width: 400.0,
+        depth: 30.0,
+        height: 25.0,
+    },
+    BuiltinModelDef {
+        id: "underfloor-box",
+        name_de: "Unterbau-Quader",
+        name_en: "Under-Table Box",
+        category: "underfloor",
+        desc_de: "Beliebiger Quader unter der Platte, z. B. Decoder, Verteiler, Rahmen.",
+        desc_en: "Any box below the baseboard, e.g. decoder, distribution board, frame.",
+        width: 100.0,
+        depth: 80.0,
+        height: 40.0,
+    },
 ];
 
 #[cfg(test)]
 pub fn find_builtin_def(id: &str) -> Option<&'static BuiltinModelDef> {
     let norm = if id == "bahnsteig" { "platform" } else { id };
     BUILTIN_MODELS.iter().find(|m| m.id == norm)
+}
+
+/// Builtin ids of the "Unterbau" boxes that hang below the plywood of their layer.
+pub const UNDERFLOOR_BUILTIN_IDS: [&str; 3] = ["underfloor-motor", "cable-duct", "underfloor-box"];
+
+pub fn is_underfloor_builtin(id: &str) -> bool {
+    UNDERFLOOR_BUILTIN_IDS.contains(&id)
+}
+
+pub fn is_underfloor_model(m: &Model3D) -> bool {
+    m.builtin_id.as_deref().is_some_and(is_underfloor_builtin)
+}
+
+/// Thickness of the plate under the tracks of a layer (0 when the layer has no plate).
+pub fn layer_plate_thickness(layout: &railbench_core::types::Layout, layer_id: Option<&str>) -> f64 {
+    let lid = layer_id.unwrap_or("layer-1");
+    layout
+        .layers
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .find(|l| l.id == lid)
+        .filter(|l| {
+            l.wood_plate_mode.as_deref().is_some_and(|m| m != "none")
+                || l.plates.as_ref().is_some_and(|p| !p.is_empty())
+        })
+        .map_or(0.0, |l| l.wood_plate_thickness_mm.unwrap_or(12.0))
+}
+
+/// Elevation (box bottom relative to the layer) that puts the top of an underfloor box
+/// `gap_below_plate` mm below the underside of its layer's plate.
+pub fn underfloor_elevation(layout: &railbench_core::types::Layout, m: &Model3D, gap_below_plate: f64) -> f64 {
+    let h = m.height * m.scale.unwrap_or(1.0);
+    -(layer_plate_thickness(layout, m.layer_id.as_deref()) + gap_below_plate.max(0.0) + h)
+}
+
+/// Current gap between the plate underside and the top of an underfloor box (inverse of
+/// `underfloor_elevation`).
+pub fn underfloor_gap(layout: &railbench_core::types::Layout, m: &Model3D) -> f64 {
+    let h = m.height * m.scale.unwrap_or(1.0);
+    -(m.elevation.unwrap_or(0.0) + h) - layer_plate_thickness(layout, m.layer_id.as_deref())
 }
 
 pub fn create_scaled_builtin_model(

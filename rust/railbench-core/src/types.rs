@@ -157,6 +157,10 @@ pub struct TrackPiece {
     pub has_tunnel: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_sidewalk: Option<bool>,
+    /// Longest bogie-car group allowed on this track for the clearance checks (NEM 103 / 112):
+    /// "A", "B" or "C". `None` means the default group A.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub car_group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

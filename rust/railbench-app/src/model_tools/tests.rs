@@ -7,7 +7,7 @@ fn scale_conversion_matches_ts_ratios() {
     assert_eq!(parse_scale_code("LGB"), "G");
     assert!((scale_factor_from_h0("H0") - 1.0).abs() < 1e-6);
     assert!((scale_factor_from_h0("N") - 87.0 / 160.0).abs() < 1e-6);
-    assert_eq!(BUILTIN_MODELS.len(), 17);
+    assert_eq!(BUILTIN_MODELS.len(), 20);
     let st = find_builtin_def("station").unwrap();
     let n_st = create_scaled_builtin_model(st, "N", false);
     assert!((n_st.width - 174.0).abs() < 0.2);
@@ -263,4 +263,54 @@ fn glb_textured_triangle_decodes_uvs_and_embedded_png_texture() {
     assert_eq!(tri.color, [1.0, 1.0, 1.0]);
     assert!((tri.roughness - 0.42).abs() < 1e-5);
     assert!((tri.metallic - 0.25).abs() < 1e-5);
+}
+
+
+#[test]
+fn underfloor_boxes_hang_below_the_layer_plate() {
+    let mut layout = crate::make_empty_layout();
+    let mut l = crate::ui_panels::default_layer();
+    l.id = "deck".into();
+    l.height_mm = Some(100.0);
+    l.wood_plate_mode = Some("table".into());
+    l.wood_plate_thickness_mm = Some(12.0);
+    layout.layers = Some(vec![l]);
+    let def = BUILTIN_MODELS.iter().find(|d| d.id == "underfloor-motor").unwrap();
+    assert_eq!(def.category, "underfloor");
+    let mut m = create_scaled_builtin_model(def, "H0", true);
+    m.layer_id = Some("deck".into());
+    assert!(is_underfloor_model(&m));
+    assert_eq!(layer_plate_thickness(&layout, Some("deck")), 12.0);
+    // top flush with the plate underside: bottom = -(12 + 50)
+    assert_eq!(underfloor_elevation(&layout, &m, 0.0), -62.0);
+    m.elevation = Some(underfloor_elevation(&layout, &m, 5.0));
+    assert_eq!(m.elevation, Some(-67.0));
+    assert!((underfloor_gap(&layout, &m) - 5.0).abs() < 1e-9);
+    // a layer without plate: the box hangs right below track level
+    assert_eq!(layer_plate_thickness(&layout, Some("missing")), 0.0);
+}
+
+#[test]
+fn underfloor_meshes_fill_exactly_their_box() {
+    for id in UNDERFLOOR_BUILTIN_IDS {
+        let def = BUILTIN_MODELS.iter().find(|d| d.id == id).unwrap();
+        let mut m = create_scaled_builtin_model(def, "H0", true);
+        m.width = 120.0;
+        m.depth = 60.0;
+        m.height = 40.0;
+        let (mut v, mut i) = (Vec::new(), Vec::new());
+        crate::models3d_mesh::push_builtin_model_3d(&mut v, &mut i, &m, 0.0);
+        assert!(!i.is_empty(), "{id}");
+        let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for vert in &v {
+            for k in 0..3 {
+                mn[k] = mn[k].min(vert.pos[k]);
+                mx[k] = mx[k].max(vert.pos[k]);
+            }
+        }
+        // within the box (generic box edge may overhang 1 %), base at 0, top at the height
+        assert!(mn[0] >= -60.0 * 1.03 && mx[0] <= 60.0 * 1.03, "{id} x {mn:?} {mx:?}");
+        assert!(mn[2] >= -30.0 * 1.03 && mx[2] <= 30.0 * 1.03, "{id} z {mn:?} {mx:?}");
+        assert!(mn[1].abs() < 0.01 && (mx[1] - 40.0).abs() < 0.01, "{id} y {mn:?} {mx:?}");
+    }
 }

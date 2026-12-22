@@ -656,6 +656,12 @@ fn draw_board_subplates_page(
                     "Show Wood Plates (2D/3D)"
                 },
             );
+            if ui
+                .checkbox(&mut app.show_plate_names, if is_de { "Plattennamen anzeigen" } else { "Show Plate Names" })
+                .changed()
+            {
+                app.save_current_settings();
+            }
             ui.add_space(4.0);
 
             let ref_board = boards_snapshot
@@ -664,6 +670,9 @@ fn draw_board_subplates_page(
                 .or_else(|| boards_snapshot.first())
                 .cloned();
             let mut plate_sketch_req: Option<(String, String, Option<String>, SketchMode, bool)> = None;
+            // Plate clicked in this list -> highlighted in the 2D plan (like a selected track)
+            let selected_plate = app.selected_plate.clone();
+            let mut select_plate_req: Option<(String, String)> = None;
 
             if let Some(layers) = app.layout.layers.as_mut() {
                 for layer in layers.iter_mut() {
@@ -731,59 +740,90 @@ fn draw_board_subplates_page(
                         if let Some(plates) = layer.plates.as_mut() {
                             for (pi, plate) in plates.iter_mut().enumerate() {
                                 let pid = plate.id.clone();
-                                ui.separator();
-                                ui.horizontal(|ui| {
-                                    let pname = plate.name.get_or_insert_with(|| pid.clone());
-                                    *changed |= ui.add(egui::TextEdit::singleline(pname).desired_width(105.0)).changed();
-                                    if ui.small_button(if is_de { "Wie Tisch" } else { "Fit" }).clicked() {
-                                        if let Some(ref tb) = ref_board {
-                                            board_tools::copy_board_shape_to_plate(tb, plate);
-                                            *changed = true;
-                                        }
-                                    }
-                                    if ui.small_button(if is_de { "Bearb." } else { "Edit" }).clicked() {
-                                        plate_sketch_req = Some((lid.clone(), cur_id.to_string(), Some(pid.clone()), SketchMode::Edit, false));
-                                    }
-                                    if ui.small_button(if is_de { "Entf." } else { "Del" }).clicked() {
-                                        del_plate_idx = Some(pi);
-                                    }
-                                });
-                                let pshape = plate.shape.get_or_insert_with(|| "rect".into()).clone();
-                                ui.horizontal(|ui| {
-                                    ui.label(if is_de { "Form:" } else { "Shape:" });
-                                    egui::ComboBox::from_id_salt(format!("plate_shape_{pid}"))
-                                        .width(105.0)
-                                        .selected_text(pshape.as_str())
-                                        .show_ui(ui, |ui| {
-                                            for s in ["rect", "l-shape", "u-shape", "t-shape", "triangle", "custom"] {
-                                                if ui.selectable_label(pshape.as_str() == s, s).clicked() {
-                                                    plate.shape = Some(s.into());
-                                                    board_tools::apply_plate_shape_defaults(plate);
-                                                    *changed = true;
-                                                }
+                                let is_sel = selected_plate
+                                    .as_ref()
+                                    .is_some_and(|(l, p)| *l == lid && *p == pid);
+                                ui.add_space(2.0);
+                                let block = Frame::new()
+                                    .fill(if is_sel {
+                                        egui::Color32::from_rgba_unmultiplied(56, 189, 248, 34)
+                                    } else {
+                                        egui::Color32::TRANSPARENT
+                                    })
+                                    .stroke(Stroke::new(
+                                        if is_sel { 1.4_f32 } else { 1.0_f32 },
+                                        if is_sel { egui::Color32::from_rgb(56, 189, 248) } else { p.border_main },
+                                    ))
+                                    .corner_radius(CornerRadius::same(6))
+                                    .inner_margin(Margin::same(5))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        let pname = plate.name.get_or_insert_with(|| pid.clone());
+                                        *changed |= ui.add(egui::TextEdit::singleline(pname).desired_width(105.0)).changed();
+                                        if ui.small_button(if is_de { "Wie Tisch" } else { "Fit" }).clicked() {
+                                            if let Some(ref tb) = ref_board {
+                                                board_tools::copy_board_shape_to_plate(tb, plate);
+                                                *changed = true;
                                             }
-                                        });
-                                    if ui.small_button(if is_de { "Neu zeichnen" } else { "Redraw" }).clicked() {
-                                        plate_sketch_req = Some((lid.clone(), cur_id.to_string(), Some(pid.clone()), SketchMode::Poly, false));
-                                    }
-                                });
-                                ui.horizontal(|ui| {
-                                    ui.label(if is_de { "B:" } else { "W:" });
-                                    *changed |= ui.add(egui::DragValue::new(&mut plate.width).range(100.0..=15000.0).speed(10.0)).changed();
-                                    ui.label(if is_de { "T:" } else { "D:" });
-                                    *changed |= ui.add(egui::DragValue::new(&mut plate.depth).range(100.0..=10000.0).speed(10.0)).changed();
-                                });
-                                ui.horizontal(|ui| {
-                                    let px = plate.x.get_or_insert(0.0);
-                                    ui.label("X:");
-                                    *changed |= ui.add(egui::DragValue::new(px).speed(10.0)).changed();
-                                    let py = plate.y.get_or_insert(0.0);
-                                    ui.label("Y:");
-                                    *changed |= ui.add(egui::DragValue::new(py).speed(10.0)).changed();
-                                    let pt = plate.thickness_mm.get_or_insert(12.0);
-                                    ui.label(if is_de { "St:" } else { "T:" });
-                                    *changed |= ui.add(egui::DragValue::new(pt).range(3.0..=40.0).speed(0.5)).changed();
-                                });
+                                        }
+                                        if ui.small_button(if is_de { "Bearb." } else { "Edit" }).clicked() {
+                                            plate_sketch_req = Some((lid.clone(), cur_id.to_string(), Some(pid.clone()), SketchMode::Edit, false));
+                                        }
+                                        if ui.small_button(if is_de { "Entf." } else { "Del" }).clicked() {
+                                            del_plate_idx = Some(pi);
+                                        }
+                                    });
+                                    let pshape = plate.shape.get_or_insert_with(|| "rect".into()).clone();
+                                    ui.horizontal(|ui| {
+                                        ui.label(if is_de { "Form:" } else { "Shape:" });
+                                        egui::ComboBox::from_id_salt(format!("plate_shape_{pid}"))
+                                            .width(105.0)
+                                            .selected_text(pshape.as_str())
+                                            .show_ui(ui, |ui| {
+                                                for s in ["rect", "l-shape", "u-shape", "t-shape", "triangle", "custom"] {
+                                                    if ui.selectable_label(pshape.as_str() == s, s).clicked() {
+                                                        plate.shape = Some(s.into());
+                                                        board_tools::apply_plate_shape_defaults(plate);
+                                                        *changed = true;
+                                                    }
+                                                }
+                                            });
+                                        if ui.small_button(if is_de { "Neu zeichnen" } else { "Redraw" }).clicked() {
+                                            plate_sketch_req = Some((lid.clone(), cur_id.to_string(), Some(pid.clone()), SketchMode::Poly, false));
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label(if is_de { "B:" } else { "W:" });
+                                        *changed |= ui.add(egui::DragValue::new(&mut plate.width).range(100.0..=15000.0).speed(10.0)).changed();
+                                        ui.label(if is_de { "T:" } else { "D:" });
+                                        *changed |= ui.add(egui::DragValue::new(&mut plate.depth).range(100.0..=10000.0).speed(10.0)).changed();
+                                    });
+                                    ui.horizontal(|ui| {
+                                        let px = plate.x.get_or_insert(0.0);
+                                        ui.label("X:");
+                                        *changed |= ui.add(egui::DragValue::new(px).speed(10.0)).changed();
+                                        let py = plate.y.get_or_insert(0.0);
+                                        ui.label("Y:");
+                                        *changed |= ui.add(egui::DragValue::new(py).speed(10.0)).changed();
+                                        let pt = plate.thickness_mm.get_or_insert(12.0);
+                                        ui.label(if is_de { "St:" } else { "T:" });
+                                        *changed |= ui.add(egui::DragValue::new(pt).range(3.0..=40.0).speed(0.5)).changed();
+                                    });
+                                    })
+                                    .response;
+                                // Any click inside the block (also on its fields) marks the plate
+                                if ui.rect_contains_pointer(block.rect) && ui.input(|i| i.pointer.primary_clicked()) {
+                                    select_plate_req = Some((lid.clone(), pid.clone()));
+                                }
+                                if !is_sel && ui.rect_contains_pointer(block.rect) {
+                                    ui.painter().rect_stroke(
+                                        block.rect,
+                                        CornerRadius::same(6),
+                                        Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(56, 189, 248, 120)),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                }
                             }
                         }
                         if let Some(di) = del_plate_idx {
@@ -797,7 +837,27 @@ fn draw_board_subplates_page(
                 }
             }
 
+            if let Some(sel) = select_plate_req {
+                app.selected_plate = Some(sel);
+            }
+            // Forget the highlight when the plate no longer exists (deleted / undo)
+            if let Some((sl, sp)) = app.selected_plate.clone() {
+                let exists = app
+                    .layout
+                    .layers
+                    .as_ref()
+                    .and_then(|ls| ls.iter().find(|l| l.id == sl))
+                    .and_then(|l| l.plates.as_ref())
+                    .is_some_and(|ps| ps.iter().any(|p| p.id == sp));
+                if !exists {
+                    app.selected_plate = None;
+                }
+            }
+
             if let Some((lid, bid, pid, mode, create_new)) = plate_sketch_req {
+                if let Some(pid) = pid.clone() {
+                    app.selected_plate = Some((lid.clone(), pid));
+                }
                 app.is_3d_mode = false;
                 app.terrain_brush.set_active(false, None, None);
                 app.sketcher.start_plate_sketch(&app.layout, mode, lid, bid, pid, create_new);

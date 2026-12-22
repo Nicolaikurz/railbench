@@ -65,7 +65,7 @@ pub fn update_scene_3d_cache(
                     ls.iter().find(|l| l.height_mm.unwrap_or(0.0).abs() < 1e-6)
                 });
                 let table_visible = table_layer.is_none_or(|l| l.visible);
-                if table_visible {
+                if table_visible && opts.show_boards {
                     for b in boards_ref {
                         let poly = board_tools::get_baseboard_polygon(b);
                         if poly.len() < 3 {
