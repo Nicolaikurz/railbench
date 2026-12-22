@@ -68,6 +68,7 @@ fn lit_models_emit_emissive_and_night_window_materials() {
         "town-house",
         "apartment-house",
         "signal-box",
+        "christmas-tree",
         "platform-lamp",
         "light-signal",
         "skyscraper",
@@ -109,7 +110,7 @@ fn lit_models_emit_emissive_and_night_window_materials() {
 
 #[test]
 fn curved_models_have_non_axis_aligned_normals() {
-    for id in ["water-tower", "pine-tree", "deciduous-tree", "diesel-fuel-station", "platform-lamp", "industry-building"] {
+    for id in ["water-tower", "pine-tree", "christmas-tree", "deciduous-tree", "diesel-fuel-station", "platform-lamp", "industry-building"] {
         let def = crate::model_tools::find_builtin_def(id).unwrap();
         let m = mk_model(Some(id), def.width, def.depth, def.height);
         let mut verts = Vec::new();
@@ -361,5 +362,24 @@ fn engine_shed_and_roundhouse_emit_transparent_roofs_in_3d() {
             solid_verts.iter().any(|v| v.pos[1] >= 105.0),
             "{id} solid roof pass must still build the roof above y=105"
         );
+    }
+}
+
+#[test]
+fn christmas_tree_is_20_m_high_in_every_scale_and_decorated() {
+    let def = crate::model_tools::find_builtin_def("christmas-tree").unwrap();
+    assert_eq!(def.category, "nature", "listed with the other trees");
+    for (scale, ratio) in [("H0", 87.0_f64), ("TT", 120.0), ("N", 160.0), ("G", 22.5)] {
+        let m = crate::model_tools::create_scaled_builtin_model(def, scale, false);
+        let (mut verts, mut idxs) = (Vec::new(), Vec::new());
+        push_builtin_model_3d(&mut verts, &mut idxs, &m, 0.0);
+        let top = verts.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max) as f64;
+        let bottom = verts.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min);
+        assert!((top * ratio / 1000.0 - 20.0).abs() < 0.1, "{scale}: {:.2} m", top * ratio / 1000.0);
+        assert!(bottom.abs() < 0.1, "stands on the ground");
+        // nothing sticks out of the footprint used for the clearance check
+        let half = (m.width * 0.5) as f32 + 0.1;
+        assert!(verts.iter().all(|v| v.pos[0].abs() <= half && v.pos[2].abs() <= half), "{scale}");
+        assert!(idxs.len() / 3 < 15_000, "{} triangles", idxs.len() / 3);
     }
 }

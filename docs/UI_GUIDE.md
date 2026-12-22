@@ -47,7 +47,7 @@ Help & Feature Guide... (<kbd>F1</kbd>) · Visual Guide: Menus & UI · Keyboard 
 |---|---|
 | **Tracks** | 23 track systems (H0, TT, N, Z, 0, 1, G) with search, favorites, and categories. Click to append or drag onto the canvas; scopes canvas selection/editing to track pieces |
 | **Streets** | Generic street pieces for H0–G; scopes canvas selection/editing to road pieces |
-| **3D** | 16 built-in procedural 3D models (Station, Signal Box, Engine Shed & Roundhouse with transparent roofs in 3D, Coaling & Diesel Fueling Stations, Water Tower, Turntable, Trees, etc.) plus `.glb`/`.gltf` import; scopes selection/editing to 3D models |
+| **3D** | 16 built-in procedural 3D models (Station, Signal Box, Engine Shed & Roundhouse with transparent roofs in 3D, Coaling & Diesel Fueling Stations, Water Tower, Turntable, Trees, a decorated 20 m Christmas Tree, etc.) plus `.glb`/`.gltf` import; scopes selection/editing to 3D models |
 | **Terrain** | Unified **Terrain Brush** (Heightfield sculpt Raise/Lower/Smooth/Flatten/Grade + Biome Paint + Erase) and **Mountain Generator** with automatic 3D tunnels. Clips strictly to table/plate polygons |
 | **Table** | Parametric multi-board benchwork (`Rect`, `L`, `U`, `T`, `Triangle`) + **2D CAD Sketcher** (`Poly`, `Rect`, `Edit`) for freeform boards and layer plates |
 | **Part List** | Compact Part List listing only the currently **used items** and their **article numbers** (with category tabs + one-click **PDF** and **CSV** export) |
