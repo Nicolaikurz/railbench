@@ -29,3 +29,4 @@ fn make_layout_with_pieces(pieces: Vec<TrackPiece>) -> Layout {
 
 mod cache_and_snapping;
 mod editing_and_terrain;
+mod overlap_picker;

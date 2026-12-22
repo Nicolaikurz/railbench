@@ -160,6 +160,26 @@ impl RailbenchApp {
         self.mark_layout_dirty();
     }
 
+    /// Sets the NEM 103/112 car group (longest bogie cars allowed) on all selected tracks.
+    pub fn set_selected_car_group(&mut self, group: crate::cad_tools::CarGroup) {
+        let value = group.to_piece_value();
+        let changed = self.layout.pieces.iter().any(|p| {
+            self.selected.contains(&p.id)
+                && !crate::catalog::is_road_id(&self.catalogs, &p.catalog_id)
+                && p.car_group != value
+        });
+        if !changed {
+            return;
+        }
+        self.push_undo();
+        for p in self.layout.pieces.iter_mut() {
+            if self.selected.contains(&p.id) && !crate::catalog::is_road_id(&self.catalogs, &p.catalog_id) {
+                p.car_group = value.clone();
+            }
+        }
+        self.mark_layout_dirty();
+    }
+
     pub fn toggle_selected_isolator(&mut self) {
         let matching_ids: Vec<String> = self
             .layout

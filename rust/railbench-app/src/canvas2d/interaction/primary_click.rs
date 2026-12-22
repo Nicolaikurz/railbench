@@ -429,45 +429,49 @@ pub(super) fn handle_ramp_and_primary_click(
                 );
                 let shift = ui.input(|i| i.modifiers.shift);
                 let alt = ui.input(|i| i.modifiers.alt);
-                if !shift {
+                if hit.is_none() && !shift {
                     selected.clear();
                 }
-                if let Some(id) = hit {
-                    let group_ids: Vec<String> = if !alt {
-                        layout
-                            .pieces
-                            .iter()
-                            .find(|p| p.id == id)
-                            .and_then(|p| p.group_id.clone())
-                            .map(|gid| {
-                                layout
-                                    .pieces
-                                    .iter()
-                                    .filter(|p| {
-                                        p.group_id.as_deref() == Some(gid.as_str())
-                                            && selection_scope.allows_piece(catalogs, p)
-                                            && is_layer_editable_with_protection(
-                                                layout,
-                                                p.layer_id.as_deref(),
-                                                layer_protection,
-                                            )
-                                    })
-                                    .map(|p| p.id.clone())
-                                    .collect()
-                            })
-                            .unwrap_or_else(|| vec![id.clone()])
-                    } else {
-                        vec![id.clone()]
-                    };
-                    if shift && selected.contains(&id) {
-                        for gid in &group_ids {
-                            selected.remove(gid);
-                        }
-                    } else {
-                        for gid in group_ids {
-                            selected.insert(gid);
-                        }
+                let tol = 22.0 / (camera.zoom as f64).max(0.25);
+                // Several tracks/roads lying on top of each other (>= 60 % in x and y):
+                // offer a selection list instead of silently taking the closest one.
+                let overlap_candidates = match hit.as_deref() {
+                    Some(id) if cache.overlap_picker_enabled && cache.piece_id_to_idx.contains_key(id) => {
+                        let c = find_overlapping_pieces_at(
+                            layout,
+                            cache,
+                            catalogs,
+                            wp,
+                            tol,
+                            layer_protection,
+                            selection_scope,
+                        );
+                        if c.first().map(String::as_str) == Some(id) { c } else { Vec::new() }
                     }
+                    _ => Vec::new(),
+                };
+                if overlap_candidates.len() >= 2 {
+                    super::super::overlap_picker::open_overlap_picker(
+                        ui.ctx(),
+                        super::super::overlap_picker::OverlapPickerState {
+                            world: wp,
+                            candidates: overlap_candidates,
+                            shift,
+                            alt,
+                            opened_pass: ui.ctx().cumulative_pass_nr(),
+                        },
+                    );
+                } else if let Some(id) = hit {
+                    super::super::overlap_picker::apply_click_selection(
+                        layout,
+                        catalogs,
+                        selected,
+                        &id,
+                        shift,
+                        alt,
+                        layer_protection,
+                        selection_scope,
+                    );
                 } else if board_edit_enabled && selection_scope == crate::SelectionScope::Boards {
                     if let Some((bid, _)) = find_board_drag_hit(
                         board_edit_enabled,

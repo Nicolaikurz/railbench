@@ -393,8 +393,11 @@ pub(super) fn draw_model_2d(
     let is_custom_glb = m.file_data.is_some() || matches!(m.model_type.as_str(), "glb" | "gltf");
 
     let sel_stroke = Color32::from_rgb(56, 189, 248);
+    let is_underfloor = crate::model_tools::is_underfloor_model(m);
 
-    if is_ground {
+    if is_underfloor {
+        draw_underfloor_box_2d(painter, &spts, m, camera, is_sel, is_active_layer, sel_stroke);
+    } else if is_ground {
         let (mut outer_col, mut mid_col, mut inner_col, mut stroke_col) = match g_type {
             "water" => (
                 Color32::from_rgba_unmultiplied(14, 165, 233, 54),
@@ -710,6 +713,63 @@ pub(super) fn draw_model_2d(
             painter.galley(pill.min + pad, galley, txt_col);
         }
     }
+}
+
+/// Unterbau box (below the plywood): translucent fill, diagonal hatching and a dashed outline,
+/// so it reads as "hidden under the plate" in the top view.
+fn draw_underfloor_box_2d(
+    painter: &egui::Painter,
+    spts: &[Pos2],
+    m: &Model3D,
+    camera: &Camera2D,
+    is_sel: bool,
+    is_active_layer: bool,
+    sel_stroke: Color32,
+) {
+    let base = match m.builtin_id.as_deref() {
+        Some("underfloor-motor") => Color32::from_rgb(234, 88, 12),
+        Some("cable-duct") => Color32::from_rgb(100, 116, 139),
+        _ => Color32::from_rgb(124, 58, 237),
+    };
+    let a = if is_active_layer || is_sel { 1.0 } else { 0.55 };
+    let alpha = |v: f32| (v * a) as u8;
+    let fill = Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha(46.0));
+    painter.add(egui::Shape::convex_polygon(spts.to_vec(), fill, Stroke::NONE));
+
+    // hatching parallel to the box's first diagonal direction
+    let hatch = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha(110.0)));
+    let (p0, p1, p3) = (spts[0], spts[1], spts[3]);
+    let (u, v) = (p1 - p0, p3 - p0);
+    let spacing = 7.0_f32;
+    let n = ((u.length() + v.length()) / spacing).ceil().min(400.0) as usize;
+    for k in 1..n {
+        let t = k as f32 * spacing;
+        // line from a point on edge 0->1 (or 1->2) to a point on edge 0->3 (or 3->2)
+        let along = |dir: egui::Vec2, other: egui::Vec2, d: f32| -> Pos2 {
+            let l = dir.length().max(1e-3);
+            if d <= l {
+                p0 + dir * (d / l)
+            } else {
+                let lo = other.length().max(1e-3);
+                p0 + dir + other * ((d - l) / lo).min(1.0)
+            }
+        };
+        let a1 = along(u, v, t);
+        let b1 = along(v, u, t);
+        painter.line_segment([a1, b1], hatch);
+    }
+
+    // dashed outline
+    let outline_col = if is_sel {
+        sel_stroke
+    } else {
+        Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), alpha(230.0))
+    };
+    let mut ring = spts.to_vec();
+    ring.push(spts[0]);
+    let w = if is_sel { 2.2_f32 } else { 1.5_f32 };
+    let dash = (6.0 * camera.zoom.sqrt()).clamp(3.0, 8.0);
+    painter.extend(egui::Shape::dashed_line(&ring, Stroke::new(w, outline_col), dash, dash * 0.7));
 }
 
 pub(super) fn model_contains_point(m: &Model3D, wp: Vec2) -> bool {

@@ -53,7 +53,7 @@
       "gauge": 12
     },
     {
-      "id": "83103",
+      "id": "83105",
       "name": "Gerades Gleis G3 (43 mm)",
       "nameEn": "Straight Track G3 (43 mm)",
       "kind": "straight",
@@ -64,7 +64,7 @@
       "gauge": 12
     },
     {
-      "id": "83104",
+      "id": "83103",
       "name": "Gerades Gleis G4 (41,5 mm)",
       "nameEn": "Straight Track G4 (41.5 mm)",
       "kind": "straight",
@@ -75,7 +75,7 @@
       "gauge": 12
     },
     {
-      "id": "83105",
+      "id": "83104",
       "name": "Gerades Gleis G5 (36,5 mm)",
       "nameEn": "Straight Track G5 (36.5 mm)",
       "kind": "straight",
@@ -86,18 +86,18 @@
       "gauge": 12
     },
     {
-      "id": "83106",
-      "name": "Gerades Gleis G6 (31,5 mm)",
-      "nameEn": "Straight Track G6 (31.5 mm)",
+      "id": "83120",
+      "name": "Gerades Gleis G6 (21,3 mm)",
+      "nameEn": "Straight Track G6 (21.3 mm)",
       "kind": "straight",
       "category": "Geraden",
-      "description": "Kurzgerade G6, Länge 31,5 mm",
-      "descriptionEn": "Short Straight G6, Length 31.5 mm",
-      "length": 31.5,
+      "description": "Kurzgerade G6, Länge 21,3 mm",
+      "descriptionEn": "Short Straight G6, Length 21.3 mm",
+      "length": 21.3,
       "gauge": 12
     },
     {
-      "id": "83107",
+      "id": "83116",
       "name": "Gebogenes Gleis R01 / 30°",
       "nameEn": "Curved Track R01 / 30°",
       "kind": "curve",
@@ -106,18 +106,6 @@
       "descriptionEn": "Industrial curve R01 = 267 mm, Curve 30°",
       "radius": 267,
       "angle": 30,
-      "gauge": 12
-    },
-    {
-      "id": "83108",
-      "name": "Gebogenes Gleis R02 / 15°",
-      "nameEn": "Curved Track R02 / 15°",
-      "kind": "curve",
-      "category": "Bögen",
-      "description": "Industriekreis R02 = 267 mm, Bogen 15°",
-      "descriptionEn": "Industrial curve R02 = 267 mm, Curve 15°",
-      "radius": 267,
-      "angle": 15,
       "gauge": 12
     },
     {
@@ -133,7 +121,7 @@
       "gauge": 12
     },
     {
-      "id": "83110",
+      "id": "83106",
       "name": "Gebogenes Gleis R21 / 30°",
       "nameEn": "Curved Track R21 / 30°",
       "kind": "curve",
@@ -157,7 +145,7 @@
       "gauge": 12
     },
     {
-      "id": "83112",
+      "id": "83110",
       "name": "Gebogenes Gleis R12 / 15°",
       "nameEn": "Curved Track R12 / 15°",
       "kind": "curve",
@@ -169,7 +157,7 @@
       "gauge": 12
     },
     {
-      "id": "83113",
+      "id": "83107",
       "name": "Gebogenes Gleis R22 / 15°",
       "nameEn": "Curved Track R22 / 15°",
       "kind": "curve",
@@ -181,7 +169,7 @@
       "gauge": 12
     },
     {
-      "id": "83114",
+      "id": "83112",
       "name": "Gebogenes Gleis R32 / 15°",
       "nameEn": "Curved Track R32 / 15°",
       "kind": "curve",
@@ -205,14 +193,27 @@
       "gauge": 12
     },
     {
-      "id": "83120",
-      "name": "Gerades Gleis G6 kurz (21,3 mm)",
-      "nameEn": "Straight Track G6 short (21.3 mm)",
-      "kind": "straight",
-      "category": "Geraden",
-      "description": "Kurzes Passstück G6, Länge 21,3 mm",
-      "descriptionEn": "Short fitting piece G6, Length 21.3 mm",
-      "length": 21.3,
+      "id": "83113",
+      "name": "Gebogenes Gleis R14 / 7,5°",
+      "nameEn": "Curved Track R14 / 7.5°",
+      "kind": "curve",
+      "category": "Bögen",
+      "description": "Radius R14 = 310 mm, Bogen 7,5°",
+      "descriptionEn": "Radius R14 = 310 mm, Curve 7.5°",
+      "radius": 310,
+      "angle": 7.5,
+      "gauge": 12
+    },
+    {
+      "id": "83114",
+      "name": "Gebogenes Gleis R24 / 7,5°",
+      "nameEn": "Curved Track R24 / 7.5°",
+      "kind": "curve",
+      "category": "Bögen",
+      "description": "Radius R24 = 353 mm, Bogen 7,5°",
+      "descriptionEn": "Radius R24 = 353 mm, Curve 7.5°",
+      "radius": 353,
+      "angle": 7.5,
       "gauge": 12
     },
     {

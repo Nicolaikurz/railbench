@@ -623,8 +623,9 @@ pub(super) fn handle_primary_drag(
                             selected.clear();
                         }
                         if selection_scope.allows_any_piece() {
-                            for p in &layout.pieces {
+                            for (pidx, p) in layout.pieces.iter().enumerate() {
                                 if !selection_scope.allows_piece(catalogs, p)
+                                    || !cache.piece_type_visible(pidx)
                                     || !is_layer_editable_with_protection(
                                         layout,
                                         p.layer_id.as_deref(),
@@ -645,6 +646,7 @@ pub(super) fn handle_primary_drag(
                         if let Some(models) = &layout.models {
                             for m in models {
                                 if !selection_scope.allows_model(m)
+                                    || !cache.type_vis.allows_model(m)
                                     || !is_layer_editable_with_protection(
                                         layout,
                                         m.layer_id.as_deref(),

@@ -904,3 +904,41 @@ fn save_and_reload_layout_roundtrip_clears_dirty_and_preserves_pieces() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+
+#[test]
+fn placed_underfloor_box_hangs_below_plate_and_keeps_gap_on_layer_move() {
+    let mut app = RailbenchApp::default();
+    let mut upper = crate::ui_panels::default_layer();
+    upper.id = "deck".into();
+    upper.height_mm = Some(100.0);
+    upper.wood_plate_mode = Some("table".into());
+    upper.wood_plate_thickness_mm = Some(12.0);
+    let mut lower = crate::ui_panels::default_layer();
+    lower.id = "shadow".into();
+    lower.height_mm = Some(-120.0);
+    lower.wood_plate_mode = Some("table".into());
+    lower.wood_plate_thickness_mm = Some(18.0);
+    app.layout.layers.get_or_insert_with(Vec::new).extend([upper, lower]);
+    app.layout.active_layer_id = Some("deck".into());
+
+    let def = crate::model_tools::BUILTIN_MODELS.iter().find(|d| d.id == "cable-duct").unwrap();
+    let m = crate::model_tools::create_scaled_builtin_model(def, "H0", true);
+    app.place_model_instance(m);
+    let placed = app.layout.models.as_ref().unwrap().last().unwrap().clone();
+    assert_eq!(placed.layer_id.as_deref(), Some("deck"));
+    assert_eq!(placed.elevation, Some(-(12.0 + 25.0)), "top flush with the plate underside");
+
+    // give it a 4 mm gap, then move it to the shadow-station layer (18 mm plate)
+    let snapshot = app.layout.clone();
+    if let Some(ms) = &mut app.layout.models {
+        let m = ms.iter_mut().find(|m| m.id == placed.id).unwrap();
+        m.elevation = Some(crate::model_tools::underfloor_elevation(&snapshot, m, 4.0));
+    }
+    app.selected.clear();
+    app.selected.insert(placed.id.clone());
+    app.move_selected_to_layer_with_mode("shadow", true);
+    let moved = app.layout.models.as_ref().unwrap().iter().find(|m| m.id == placed.id).unwrap();
+    assert_eq!(moved.layer_id.as_deref(), Some("shadow"));
+    assert_eq!(moved.elevation, Some(-(18.0 + 4.0 + 25.0)), "{moved:?}");
+}

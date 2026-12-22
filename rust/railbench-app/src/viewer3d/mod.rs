@@ -146,6 +146,8 @@ pub enum Viewer3DEnv {
 #[derive(Debug, Clone)]
 pub struct Scene3DOptions {
     pub show_wood_plates: bool,
+    /// Object-type filter "Platte/Boards": when false, baseboards (tables) are not rendered.
+    pub show_boards: bool,
     pub env_mode: Viewer3DEnv,
     pub dark_mode: bool,
     pub color_mode: ColorMode,
@@ -163,6 +165,7 @@ impl Default for Scene3DOptions {
     fn default() -> Self {
         Self {
             show_wood_plates: true,
+            show_boards: true,
             env_mode: Viewer3DEnv::HallLandscape,
             dark_mode: true,
             color_mode: ColorMode::Off,

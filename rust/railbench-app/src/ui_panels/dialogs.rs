@@ -754,6 +754,10 @@ pub fn draw_dialogs(ctx: &egui::Context, app: &mut RailbenchApp) {
         draw_track_props_dialog(ctx, app);
     }
 
+    if app.sketch_vertex_dialog.is_some() {
+        draw_sketch_vertex_dialog(ctx, app);
+    }
+
     if app.show_replace_track_piece_id.is_some() {
         draw_replace_split_dialog(ctx, app);
     }

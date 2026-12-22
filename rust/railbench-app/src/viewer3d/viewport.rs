@@ -111,7 +111,8 @@ pub fn draw_viewport_3d(
         && response.clicked_by(egui::PointerButton::Primary)
     {
         if let Some(hp) = ui.input(|i| i.pointer.interact_pos()).or_else(|| response.interact_pointer_pos()) {
-            if rect.contains(hp) {
+            // Signals are track accessories: not clickable while tracks are hidden
+            if rect.contains(hp) && edit.state.type_vis.tracks {
                 edit_out.cycle_signal_piece =
                     pick_3d_signal_at_screen(edit.layout, edit.catalogs, camera, rect, hp);
             }

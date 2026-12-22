@@ -428,6 +428,7 @@ pub(super) fn draw_models_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
             ("buildings", "Gebäude", "Buildings"),
             ("railway", "Bahn", "Railway"),
             ("nature", "Natur", "Nature"),
+            ("underfloor", "Unterbau", "Under-table"),
             ("custom", "Eigene", "Custom"),
         ] {
             let lbl = if is_de { de_lbl } else { en_lbl };

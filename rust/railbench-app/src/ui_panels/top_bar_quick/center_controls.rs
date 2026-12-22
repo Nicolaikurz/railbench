@@ -250,9 +250,9 @@ pub(super) fn draw_snap_measure_and_cad(
                 .checkbox(
                     &mut app.cad_tools.nem_check_enabled,
                     if is_de_cad {
-                        "Lichtraumprofil NEM 102/103 pruefen"
+                        "NEM 102/103/112 pruefen"
                     } else {
-                        "Check NEM 102/103 Clearances"
+                        "Check NEM 102/103/112"
                     },
                 )
                 .changed()

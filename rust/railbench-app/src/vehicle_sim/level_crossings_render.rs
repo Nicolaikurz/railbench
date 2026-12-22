@@ -19,7 +19,7 @@ pub fn draw_level_crossings_2d(
     camera: &Camera2D,
     vehicle_sim: &VehicleSimState,
 ) {
-    if vehicle_sim.level_crossings.is_empty() {
+    if vehicle_sim.level_crossings.is_empty() || vehicle_sim.hide_level_crossings {
         return;
     }
     let pulse = 0.85 + 0.15 * (vehicle_sim.crossing_flash_time * 6.0).sin().abs();

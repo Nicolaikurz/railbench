@@ -18,6 +18,9 @@ use crate::canvas2d::Camera2D;
 pub enum ClearanceKind {
     VerticalHeadroom,
     HorizontalCurve,
+    /// A 3D object (box of the model) reaches into the NEM 102 clearance profile of a track.
+    /// `piece_a` is the track, `piece_b` the model id.
+    ObjectClearance,
 }
 
 #[derive(Debug, Clone)]
@@ -788,6 +791,379 @@ mod tests {
             violations.iter().any(|v| v.kind == ClearanceKind::HorizontalCurve),
             "expected NEM 103 horizontal clearance violation, got {violations:?}"
         );
+    }
+
+    fn clearance_model(id: &str, builtin: &str, x: f64, y: f64, rot: f64, w: f64, d: f64, h: f64, elev: f64) -> railbench_core::types::Model3D {
+        railbench_core::types::Model3D {
+            id: id.into(), name: id.into(), category: "buildings".into(),
+            transform: Transform { x, y, rotation: rot }, elevation: Some(elev), scale: None, layer_id: None,
+            width: w, depth: d, height: h, model_type: "builtin".into(), builtin_id: Some(builtin.into()),
+            mountain_style: None, mountain_path: None, ground_terrain_type: None, file_data: None, file_name: None,
+        }
+    }
+
+    /// One straight H0 track along x (0..188.3, y = 0) at `elev`, plus the given models.
+    fn object_check(elev: f64, catenary: bool, models: Vec<railbench_core::types::Model3D>) -> Vec<ClearanceViolation> {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut t = create_piece("track".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t.elevation = Some(Elevation { start: elev, end: elev });
+        t.has_catenary = Some(catenary);
+        layout.pieces = vec![t];
+        layout.models = Some(models);
+        check_nem_clearances(&layout, &catalogs)
+            .into_iter()
+            .filter(|v| v.kind == ClearanceKind::ObjectClearance)
+            .collect()
+    }
+
+    #[test]
+    fn segment_rect_distance_basics() {
+        use super::analysis::segment_rect_distance;
+        let v = |x: f64, y: f64| Vec2 { x, y };
+        assert_eq!(segment_rect_distance(v(-50.0, 0.0), v(50.0, 0.0), 10.0, 5.0).0, 0.0); // crosses
+        assert_eq!(segment_rect_distance(v(0.0, 0.0), v(50.0, 0.0), 10.0, 5.0).0, 0.0); // starts inside
+        assert!((segment_rect_distance(v(-50.0, 20.0), v(50.0, 20.0), 10.0, 5.0).0 - 15.0).abs() < 1e-9); // parallel
+        let (d, _) = segment_rect_distance(v(13.0, 9.0), v(30.0, 30.0), 10.0, 5.0); // nearest = corner
+        assert!((d - 5.0).abs() < 1e-9, "{d}");
+    }
+
+    #[test]
+    fn nem102_table_and_profile_shape_h0() {
+        use super::analysis::{nem102_half_width_at, nem102_max_half_width, nem102_profile_for_gauge};
+        let p = nem102_profile_for_gauge(16.5);
+        assert_eq!(p.name, "H0");
+        assert_eq!((p.bl1, p.bl2, p.bl3, p.hl1, p.hl3, p.hl4, p.bl4, p.hl5), (48.0, 32.0, 42.0, 11.0, 45.0, 59.0, 38.0, 65.0));
+        assert_eq!(nem102_profile_for_gauge(9.0).name, "N");
+        assert_eq!(nem102_profile_for_gauge(45.0).name, "I");
+        // stepped profile: BL3/2 below HL1, BL1/2 up to HL3, taper to BL2/2 at HL4, none above
+        assert_eq!(nem102_half_width_at(&p, false, 0.0, 5.0), Some(21.0));
+        assert_eq!(nem102_half_width_at(&p, false, 0.0, 20.0), Some(24.0));
+        assert_eq!(nem102_half_width_at(&p, false, 0.0, 52.0), Some(20.0));
+        assert_eq!(nem102_half_width_at(&p, false, 0.0, 59.0), Some(16.0));
+        assert_eq!(nem102_half_width_at(&p, false, 0.0, 60.0), None);
+        // with catenary: at least BL4/2 up to HL5
+        assert_eq!(nem102_half_width_at(&p, true, 0.0, 62.0), Some(19.0));
+        assert_eq!(nem102_half_width_at(&p, true, 0.0, 66.0), None);
+        // a box spanning several zones is judged by the widest part it reaches
+        assert_eq!(nem102_max_half_width(&p, false, 0.0, 2.0, 8.0), Some(21.0));
+        assert_eq!(nem102_max_half_width(&p, false, 0.0, 2.0, 30.0), Some(24.0));
+        assert_eq!(nem102_max_half_width(&p, false, 0.0, 52.0, 80.0), Some(20.0));
+        // curve widening applies below HL4, not in the pantograph area
+        assert_eq!(nem102_half_width_at(&p, false, 8.0, 20.0), Some(32.0));
+        assert_eq!(nem102_half_width_at(&p, true, 8.0, 62.0), Some(19.0));
+    }
+
+    #[test]
+    fn nem103_widening_per_car_group() {
+        use super::analysis::nem103_widening;
+        use CarGroup::*;
+        assert!((nem103_widening(16.5, 360.0, A) - 7.8).abs() < 1e-9); // between 350 (8) and 400 (7)
+        assert!((nem103_widening(16.5, 437.5, A) - 6.25).abs() < 1e-9); // R2 C-Gleis
+        assert_eq!((nem103_widening(16.5, 600.0, A), nem103_widening(16.5, 600.0, B), nem103_widening(16.5, 600.0, C)), (4.0, 6.0, 9.0));
+        assert_eq!(nem103_widening(16.5, 2000.0, C), 1.0);
+        // below the table the trend of the first two values continues
+        assert!((nem103_widening(16.5, 300.0, A) - 9.0).abs() < 1e-9); // 350: 8, 400: 7
+        assert!((nem103_widening(16.5, 360.0, C) - 13.8).abs() < 1e-9); // 450: 12, 500: 11
+        assert_eq!(nem103_widening(9.0, 175.0, A), 4.0); // N, first table value
+        assert_eq!(nem103_widening(64.0, 5000.0, C), 18.0); // II, above 4000: last value
+    }
+
+    #[test]
+    fn car_group_default_and_storage() {
+        let catalogs = builtin_catalogs();
+        let mut p = create_piece("t".into(), find_entry(&catalogs, "24188").unwrap(), Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        assert_eq!(CarGroup::of_piece(&p), CarGroup::A, "default is A");
+        assert_eq!(CarGroup::C.to_piece_value(), Some("C".to_string()));
+        assert_eq!(CarGroup::A.to_piece_value(), None, "default is not stored");
+        p.car_group = Some("B".into());
+        assert_eq!(CarGroup::of_piece(&p), CarGroup::B);
+        // survives the JSON file format
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains("\"carGroup\":\"B\""), "{json}");
+        let back: TrackPiece = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.car_group.as_deref(), Some("B"));
+    }
+
+    #[test]
+    fn object_on_or_too_close_to_track_is_reported() {
+        // House right on the track
+        let v = object_check(0.0, false, vec![clearance_model("house", "town-house", 94.0, 0.0, 0.0, 100.0, 80.0, 120.0, 0.0)]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].piece_a, "track");
+        assert_eq!(v[0].piece_b, "house");
+        assert!(v[0].actual_mm < 1e-6);
+        assert!(v[0].label.starts_with("NEM 102: house"), "{}", v[0].label);
+
+        // Wall 22 mm from the track centre (needs BL1/2 = 24) -> conflict; 26 mm -> fine
+        let v = object_check(0.0, false, vec![clearance_model("near", "town-house", 94.0, 22.0 + 40.0, 0.0, 100.0, 80.0, 120.0, 0.0)]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!((v[0].actual_mm - 22.0).abs() < 0.5 && (v[0].required_mm - 24.0).abs() < 1e-6, "{v:?}");
+        assert!(object_check(0.0, false, vec![clearance_model("ok", "town-house", 94.0, 26.0 + 40.0, 0.0, 100.0, 80.0, 120.0, 0.0)]).is_empty());
+
+        // Far away -> nothing
+        assert!(object_check(0.0, false, vec![clearance_model("far", "town-house", 94.0, 300.0, 0.0, 100.0, 80.0, 120.0, 0.0)]).is_empty());
+    }
+
+    #[test]
+    fn rotated_box_is_measured_in_its_own_orientation() {
+        // 200 x 20 box, centre 60 mm off the track; rotated 90 deg its long side points at the track
+        let flat = clearance_model("wall", "town-house", 94.0, 60.0, 0.0, 200.0, 20.0, 80.0, 0.0);
+        assert!(object_check(0.0, false, vec![flat]).is_empty(), "edge 50 mm away");
+        let turned = clearance_model("wall", "town-house", 94.0, 60.0, 90.0, 200.0, 20.0, 80.0, 0.0);
+        assert_eq!(object_check(0.0, false, vec![turned]).len(), 1, "reaches over the track");
+    }
+
+    #[test]
+    fn low_platform_may_come_closer_than_buildings() {
+        // Rail top (SO) is 9.6 mm above the track base. Platform 15 mm high -> 5.4 mm above SO,
+        // i.e. inside the lower part (< HL1 = 11): BL3/2 = 21 mm suffices.
+        let ok = clearance_model("bahnsteig", "platform", 94.0, 22.0 + 30.0, 0.0, 180.0, 60.0, 15.0, 0.0);
+        assert!(object_check(0.0, false, vec![ok]).is_empty());
+        let bad = clearance_model("bahnsteig", "platform", 94.0, 19.0 + 30.0, 0.0, 180.0, 60.0, 15.0, 0.0);
+        let v = object_check(0.0, false, vec![bad]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!((v[0].required_mm - 21.0).abs() < 1e-6, "{v:?}");
+        // A tall building at 22 mm is not in the lower part -> conflict 22 < 24
+        let tall = clearance_model("kiosk", "town-house", 94.0, 22.0 + 30.0, 0.0, 180.0, 60.0, 40.0, 0.0);
+        assert_eq!(object_check(0.0, false, vec![tall]).len(), 1);
+        // Anything not reaching above the rail top never touches the profile
+        let flat = clearance_model("flat", "platform", 94.0, 5.0 + 30.0, 0.0, 180.0, 60.0, 8.0, 0.0);
+        assert!(object_check(0.0, false, vec![flat]).is_empty());
+    }
+
+    #[test]
+    fn heights_bridge_taper_and_catenary() {
+        // Track on a bridge at 100 mm, 40 mm high house below it -> fine
+        assert!(object_check(100.0, false, vec![clearance_model("under", "town-house", 94.0, 0.0, 0.0, 80.0, 60.0, 40.0, 0.0)]).is_empty());
+        // Overhead structure starting 70 mm above the track base = 60.4 above SO:
+        // fine without catenary (HL4 59), a conflict with catenary (HL5 65)
+        let over = || clearance_model("over", "industry-building", 94.0, 0.0, 0.0, 80.0, 80.0, 30.0, 70.0);
+        assert!(object_check(0.0, false, vec![over()]).is_empty());
+        assert_eq!(object_check(0.0, true, vec![over()]).len(), 1);
+        // Overhanging sign from 50 mm above SO upwards: profile there is only ~21.1 mm wide
+        // (taper BL1 -> BL2), so 20 mm is a conflict and 22 mm is fine
+        let sign = |off: f64| clearance_model("sign", "industry-building", 94.0, off + 10.0, 0.0, 80.0, 20.0, 30.0, 50.0 + 9.6);
+        let v = object_check(0.0, false, vec![sign(20.0)]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!((v[0].required_mm - (24.0 - 8.0 * 5.0 / 14.0)).abs() < 1e-6, "{v:?}");
+        assert!(object_check(0.0, false, vec![sign(22.0)]).is_empty());
+    }
+
+    #[test]
+    fn exempt_models_are_not_checked() {
+        for id in ["engine-shed", "turntable-trainhall", "buffer-stop", "loco-br243", "mountain"] {
+            let v = object_check(0.0, false, vec![clearance_model(id, id, 94.0, 0.0, 0.0, 150.0, 80.0, 80.0, 0.0)]);
+            assert!(v.is_empty(), "{id}: {v:?}");
+        }
+        // A signal beside the track is checked like any other object
+        let sig = clearance_model("signal", "light-signal", 94.0, 20.0, 0.0, 10.0, 10.0, 60.0, 0.0);
+        assert_eq!(object_check(0.0, false, vec![sig]).len(), 1);
+    }
+
+    #[test]
+    fn one_conflict_per_object_even_beside_several_tracks() {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        // Two consecutive straights, a long building 15 mm beside both
+        layout.pieces = vec![
+            create_piece("t1".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None),
+            create_piece("t2".into(), e24188, Transform { x: 188.3, y: 0.0, rotation: 0.0 }, None),
+        ];
+        let mut long = clearance_model("hall", "industry-building", 188.3, 15.0 + 30.0, 0.0, 300.0, 60.0, 80.0, 0.0);
+        long.name = "Bekohlungsanlage (Dampflok)".into();
+        layout.models = Some(vec![long]);
+        let v: Vec<_> = check_nem_clearances(&layout, &catalogs)
+            .into_iter()
+            .filter(|v| v.kind == ClearanceKind::ObjectClearance)
+            .collect();
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].label, "NEM 102: Bekohlungsanlage 15<24mm");
+    }
+
+    /// R1 curve (24130, R = 360 mm) with a 10 x 10 pillar whose edge is `edge` mm outside the
+    /// curve's mid point; `group` = car group set on the track (None = default A).
+    fn curve_with_pillar(edge: f64, group: Option<&str>) -> Vec<ClearanceViolation> {
+        let catalogs = builtin_catalogs();
+        let e = find_entry(&catalogs, "24130").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut t = create_piece("curve".into(), e, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        t.car_group = group.map(str::to_string);
+        let branches = crate::export::sample_track_branches_world(&t, Some(e));
+        let pts = &branches[0];
+        let (m0, m1) = (pts[pts.len() / 2 - 1], pts[pts.len() / 2]);
+        let (dx, dy) = (m1.x - m0.x, m1.y - m0.y);
+        let len = dx.hypot(dy);
+        let (nx, ny) = (-dy / len, dx / len);
+        let off = edge + 5.0;
+        layout.pieces = vec![t];
+        layout.models = Some(vec![clearance_model("pillar", "industry-building", m1.x + nx * off, m1.y + ny * off, 0.0, 10.0, 10.0, 60.0, 0.0)]);
+        check_nem_clearances(&layout, &catalogs)
+            .into_iter()
+            .filter(|v| v.kind == ClearanceKind::ObjectClearance)
+            .collect()
+    }
+
+    #[test]
+    fn curved_track_uses_nem103_widening_of_its_car_group() {
+        // Group C: E = 13.8 (extrapolated) -> 24 + 13.8 = 37.8 mm
+        let v = curve_with_pillar(34.0, Some("C"));
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!((v[0].required_mm - 37.8).abs() < 1e-6, "{v:?}");
+        assert!(v[0].label.starts_with("NEM 102/103 (C): pillar"), "{}", v[0].label);
+        // Default A: the same pillar is fine (24 + 7.8 = 31.8), a closer one is not
+        assert!(curve_with_pillar(34.0, None).is_empty());
+        let v = curve_with_pillar(28.0, None);
+        assert!((v[0].required_mm - 31.8).abs() < 1e-6 && v[0].label.starts_with("NEM 102/103 (A)"), "{v:?}");
+    }
+
+    #[test]
+    fn nem112_track_distances_per_car_group() {
+        use super::analysis::{nem112_curve, nem112_straight};
+        use CarGroup::*;
+        assert_eq!(nem112_straight(16.5), 46.0);
+        assert_eq!(nem112_straight(9.0), 25.0);
+        assert!((nem112_curve(16.5, 360.0, A) - 54.6).abs() < 1e-9); // 350: 55, 400: 53
+        assert!((nem112_curve(16.5, 437.5, A) - 51.5).abs() < 1e-9); // 400: 53, 450: 51
+        assert_eq!((nem112_curve(16.5, 600.0, A), nem112_curve(16.5, 600.0, B), nem112_curve(16.5, 600.0, C)), (48.0, 52.0, 55.0));
+        assert_eq!(nem112_curve(16.5, 1200.0, C), 46.0);
+        assert!((nem112_curve(16.5, 360.0, C) - 64.6).abs() < 1e-9); // extrapolated: 450: 61, 500: 59
+        assert_eq!(nem112_curve(32.0, 700.0, A), 110.0); // 0
+    }
+
+    /// Two parallel H0 straights along x; `dy` apart (0 = crossing at right angles), the second
+    /// `dz` higher (track base).
+    fn two_tracks(dy: f64, dz: f64, upper_bridge: bool, lower_catenary: bool) -> Vec<ClearanceViolation> {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut lower = create_piece("lower".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        lower.elevation = Some(Elevation { start: 0.0, end: 0.0 });
+        lower.has_catenary = Some(lower_catenary);
+        let mut upper = if dy == 0.0 {
+            create_piece("upper".into(), e24188, Transform { x: 94.0, y: -94.0, rotation: 90.0 }, None)
+        } else {
+            create_piece("upper".into(), e24188, Transform { x: 0.0, y: dy, rotation: 0.0 }, None)
+        };
+        upper.elevation = Some(Elevation { start: dz, end: dz });
+        upper.has_bridge = Some(upper_bridge);
+        layout.pieces = vec![lower, upper];
+        check_nem_clearances(&layout, &catalogs)
+    }
+
+    #[test]
+    fn track_over_track_uses_nem102_clear_height() {
+        // Bridge 80 mm above: clear = 80 - 9.6 (rail top) - 15 (girder) = 55.4 < HL4 59
+        let v = two_tracks(0.0, 80.0, true, false);
+        assert!(v.iter().any(|x| x.kind == ClearanceKind::VerticalHeadroom && (x.required_mm - 59.0).abs() < 1e-9 && (x.actual_mm - 55.4).abs() < 0.01), "{v:?}");
+        assert!(v.iter().any(|x| x.label == "NEM 102: Höhe 55<59mm"), "{v:?}");
+        assert!(two_tracks(0.0, 85.0, true, false).iter().all(|x| x.kind != ClearanceKind::VerticalHeadroom));
+        // With catenary below: HL5 65 + 13 catenary construction height = 78
+        assert!(two_tracks(0.0, 85.0, true, true).iter().any(|x| x.kind == ClearanceKind::VerticalHeadroom && (x.required_mm - 78.0).abs() < 1e-9));
+        assert!(two_tracks(0.0, 105.0, true, true).iter().all(|x| x.kind != ClearanceKind::VerticalHeadroom));
+        // Raised track without bridge: nothing below it -> 70 mm gives clear 60.4 >= 59
+        assert!(two_tracks(0.0, 70.0, false, false).iter().all(|x| x.kind != ClearanceKind::VerticalHeadroom));
+    }
+
+    #[test]
+    fn upper_track_on_layer_plate_counts_plate_thickness() {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut l2 = crate::ui_panels::default_layer();
+        l2.id = "upper-layer".into();
+        l2.height_mm = Some(80.0);
+        l2.wood_plate_mode = Some("table".into());
+        l2.wood_plate_thickness_mm = Some(12.0);
+        let mut layers = layout.layers.clone().unwrap_or_default();
+        layers.push(l2);
+        layout.layers = Some(layers);
+        let lower = create_piece("lower".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        let upper = create_piece("upper".into(), e24188, Transform { x: 94.0, y: -94.0, rotation: 90.0 }, Some("upper-layer".into()));
+        layout.pieces = vec![lower, upper];
+        let v = check_nem_clearances(&layout, &catalogs);
+        assert!(v.iter().any(|x| x.kind == ClearanceKind::VerticalHeadroom && (x.actual_mm - 58.4).abs() < 0.01), "{v:?}");
+    }
+
+    #[test]
+    fn parallel_tracks_use_nem112_distance() {
+        let v = two_tracks(45.0, 0.0, false, false);
+        assert!(v.iter().any(|x| x.kind == ClearanceKind::HorizontalCurve && x.label == "NEM 112: 45<46mm"), "{v:?}");
+        assert!(two_tracks(47.0, 0.0, false, false).is_empty());
+    }
+
+    #[test]
+    fn track_pair_in_curve_uses_the_longer_car_group_of_both() {
+        let catalogs = builtin_catalogs();
+        let r1 = find_entry(&catalogs, "24130").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut inner = create_piece("inner".into(), r1, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        inner.car_group = Some("A".into());
+        // the same R1 curve shifted 70 mm (closest ~62 mm): fine for A (54.6), not for C (64.6)
+        let mut outer = create_piece("outer".into(), r1, Transform { x: 0.0, y: -70.0, rotation: 0.0 }, None);
+        outer.car_group = Some("C".into());
+        layout.pieces = vec![inner.clone(), outer.clone()];
+        let v = check_nem_clearances(&layout, &catalogs);
+        assert!(v.iter().any(|x| x.kind == ClearanceKind::HorizontalCurve && x.label.starts_with("NEM 112 (C)")), "{v:?}");
+        outer.car_group = Some("A".into());
+        inner.car_group = Some("A".into());
+        layout.pieces = vec![inner, outer];
+        let v = check_nem_clearances(&layout, &catalogs);
+        assert!(v.iter().all(|x| x.kind != ClearanceKind::HorizontalCurve), "{v:?}");
+    }
+
+    /// Lower track on the base layer, upper layer at `upper_h` with a 12 mm table plate and an
+    /// underfloor point motor (50 mm high) hanging below that plate right above the lower track.
+    fn motor_above_lower_track(upper_h: f64) -> (Layout, Vec<ClearanceViolation>) {
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let mut upper = crate::ui_panels::default_layer();
+        upper.id = "upper".into();
+        upper.height_mm = Some(upper_h);
+        upper.wood_plate_mode = Some("table".into());
+        upper.wood_plate_thickness_mm = Some(12.0);
+        let mut layers = layout.layers.clone().unwrap_or_default();
+        layers.push(upper);
+        layout.layers = Some(layers);
+        layout.pieces = vec![create_piece("lower".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None)];
+        let mut motor = clearance_model("motor", "underfloor-motor", 94.0, 0.0, 0.0, 70.0, 40.0, 50.0, 0.0);
+        motor.layer_id = Some("upper".into());
+        motor.elevation = Some(crate::model_tools::underfloor_elevation(&layout, &motor, 0.0));
+        layout.models = Some(vec![motor]);
+        let v = check_nem_clearances(&layout, &catalogs)
+            .into_iter()
+            .filter(|v| v.kind == ClearanceKind::ObjectClearance)
+            .collect();
+        (layout, v)
+    }
+
+    #[test]
+    fn underfloor_motor_reaching_into_lower_track_profile_is_reported() {
+        // upper layer 100 mm: motor spans 38..88 mm, lower profile reaches 9.6 + 59 = 68.6 mm
+        let (_, v) = motor_above_lower_track(100.0);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].piece_a, "lower");
+        assert_eq!(v[0].piece_b, "motor");
+        // upper layer 140 mm: motor bottom at 78 mm is above the profile -> fine
+        let (_, v) = motor_above_lower_track(140.0);
+        assert!(v.is_empty(), "{v:?}");
+    }
+
+    #[test]
+    fn underfloor_motor_below_its_own_turnout_is_no_conflict() {
+        // track on the upper layer right above the motor: the motor is below that rail top
+        let (mut layout, _) = motor_above_lower_track(140.0);
+        let catalogs = builtin_catalogs();
+        let e24188 = find_entry(&catalogs, "24188").unwrap();
+        layout.pieces = vec![create_piece("upper-track".into(), e24188, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, Some("upper".into()))];
+        let v: Vec<_> = check_nem_clearances(&layout, &catalogs)
+            .into_iter()
+            .filter(|v| v.kind == ClearanceKind::ObjectClearance)
+            .collect();
+        assert!(v.is_empty(), "{v:?}");
     }
 
     #[test]

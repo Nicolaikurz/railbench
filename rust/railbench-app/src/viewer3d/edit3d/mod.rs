@@ -37,6 +37,8 @@ pub struct Edit3DState {
     pub snap_preview_world: Option<[f32; 3]>,
     pub preview_piece: Option<TrackPiece>,
     pub preview_elev_mm: f32,
+    /// Object-type visibility; hidden types are not pickable in 3D edit mode.
+    pub type_vis: crate::object_types::ObjectTypeVisibility,
 }
 
 pub struct Edit3DParams<'a> {
@@ -349,6 +351,7 @@ pub fn pick_3d_object(
         catalogs,
         layer_protection,
         crate::SelectionScope::All,
+        crate::object_types::ObjectTypeVisibility::default(),
     )
 }
 
@@ -360,6 +363,7 @@ pub fn pick_3d_object_scoped(
     catalogs: &[Catalog],
     layer_protection: bool,
     scope: crate::SelectionScope,
+    type_vis: crate::object_types::ObjectTypeVisibility,
 ) -> Option<String> {
     let layers = layer_info_map(layout);
     let mut best: Option<(f32, String)> = None;
@@ -367,6 +371,7 @@ pub fn pick_3d_object_scoped(
     if scope.allows_any_piece() {
         for p in &layout.pieces {
             if !scope.allows_piece(catalogs, p)
+                || !type_vis.allows_piece(catalogs, p)
                 || !is_obj_editable(layout, &layers, p.layer_id.as_deref(), layer_protection)
             {
                 continue;
@@ -407,6 +412,7 @@ pub fn pick_3d_object_scoped(
         if let Some(models) = &layout.models {
             for m in models {
                 if !scope.allows_model(m)
+                    || !type_vis.allows_model(m)
                     || !is_obj_editable(layout, &layers, m.layer_id.as_deref(), layer_protection)
                 {
                     continue;

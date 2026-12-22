@@ -211,6 +211,9 @@ pub fn export_layout_xml(layout: &Layout) -> String {
         if p.has_bridge == Some(true) { xml.push_str(" hasBridge=\"true\""); }
         if p.has_tunnel == Some(true) { xml.push_str(" hasTunnel=\"true\""); }
         if p.has_sidewalk == Some(true) { xml.push_str(" hasSidewalk=\"true\""); }
+        if let Some(ref g) = p.car_group {
+            let _ = write!(xml, " carGroup=\"{g}\"");
+        }
         if p.has_lantern == Some(true) { xml.push_str(" hasLantern=\"true\""); }
         if p.has_decoder == Some(true) { xml.push_str(" hasDecoder=\"true\""); }
         if let Some(tma) = p.turnout_current_ma {
@@ -521,6 +524,7 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
                 has_bridge: None,
                 has_tunnel: None,
                 has_sidewalk: None,
+                car_group: None,
                 has_lantern: None,
                 has_decoder: None,
                 turnout_current_ma: None,
@@ -569,6 +573,7 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
         piece.has_bridge = xml_attr_bool(tag, "hasBridge");
         piece.has_tunnel = xml_attr_bool(tag, "hasTunnel");
         piece.has_sidewalk = xml_attr_bool(tag, "hasSidewalk");
+        piece.car_group = xml_attr(tag, "carGroup").filter(|g| matches!(g.as_str(), "A" | "B" | "C"));
         piece.has_lantern = xml_attr_bool(tag, "hasLantern");
         piece.has_decoder = xml_attr_bool(tag, "hasDecoder");
         piece.turnout_current_ma = xml_attr_f64(tag, "turnoutCurrentMa");
