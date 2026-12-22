@@ -134,11 +134,27 @@ pub fn apply_railbench_theme(ctx: &egui::Context, dark: bool) {
     v.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, p.text_main);
     v.widgets.hovered.corner_radius = CornerRadius::same(7);
 
-    v.widgets.active.bg_fill = p.primary_hover;
-    v.widgets.active.weak_bg_fill = p.primary_hover;
-    v.widgets.active.bg_stroke = Stroke::new(1.2_f32, p.primary);
-    v.widgets.active.fg_stroke = Stroke::new(1.5_f32, Color32::WHITE);
+    if dark {
+        v.widgets.active.bg_fill = p.primary_hover;
+        v.widgets.active.weak_bg_fill = p.primary_hover;
+        v.widgets.active.bg_stroke = Stroke::new(1.2_f32, p.primary);
+        v.widgets.active.fg_stroke = Stroke::new(1.5_f32, Color32::WHITE);
+    } else {
+        // egui's `Visuals::strong_text_color()` reads `widgets.active.fg_stroke.color`,
+        // so light mode must keep a dark active foreground to prevent white-on-white `RichText::strong()`.
+        let active_bg = Color32::from_rgb(219, 234, 254); // #dbeafe (soft studio blue press tint)
+        v.widgets.active.bg_fill = active_bg;
+        v.widgets.active.weak_bg_fill = active_bg;
+        v.widgets.active.bg_stroke = Stroke::new(1.2_f32, p.primary);
+        v.widgets.active.fg_stroke = Stroke::new(1.5_f32, p.text_main);
+    }
     v.widgets.active.corner_radius = CornerRadius::same(7);
+
+    v.widgets.open.bg_fill = p.bg_card_hover;
+    v.widgets.open.weak_bg_fill = p.bg_card_hover;
+    v.widgets.open.bg_stroke = Stroke::new(1.2_f32, p.primary);
+    v.widgets.open.fg_stroke = Stroke::new(1.2_f32, p.text_main);
+    v.widgets.open.corner_radius = CornerRadius::same(7);
 
     style.visuals = v;
     ctx.set_style(style);
@@ -653,6 +669,28 @@ mod tests {
             assert!(
                 btn_ratio >= 4.5,
                 "[{mode}] WHITE on primary_hover has contrast {btn_ratio:.2}:1 (< 4.5:1)"
+            );
+
+            // Verify applied egui visuals keep strong/active/open text readable (including ComboBox)
+            let ctx = egui::Context::default();
+            apply_railbench_theme(&ctx, dark);
+            let v = ctx.style().visuals.clone();
+            let strong_fg = v.strong_text_color();
+            for (bg_name, bg) in [
+                ("bg_card", p.bg_card),
+                ("bg_sidebar", p.bg_sidebar),
+                ("active.bg_fill", v.widgets.active.bg_fill),
+            ] {
+                let ratio = wcag_contrast(strong_fg, bg);
+                assert!(
+                    ratio >= 4.5,
+                    "[{mode}] strong_text_color on {bg_name} has contrast {ratio:.2}:1 (< 4.5:1)"
+                );
+            }
+            let open_ratio = wcag_contrast(v.widgets.open.fg_stroke.color, v.widgets.open.bg_fill);
+            assert!(
+                open_ratio >= 4.5,
+                "[{mode}] open widget text on open bg_fill has contrast {open_ratio:.2}:1 (< 4.5:1)"
             );
         }
     }

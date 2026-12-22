@@ -81,7 +81,7 @@ pub(super) fn draw_right_utility_buttons(
     app: &mut RailbenchApp,
     p: &crate::theme::RailbenchPalette,
     t: &crate::i18n::Strings,
-) {
+) -> f32 {
     let is_de = app.lang == Lang::De;
     let pill_btn = |ui: &mut egui::Ui, label: &str, active: bool| -> egui::Response {
         let fill = if active { p.primary_hover } else { p.toolbar_btn };
@@ -100,6 +100,7 @@ pub(super) fn draw_right_utility_buttons(
     };
 
     // Right-aligned utilities (matches TS toolbar-right: DE/EN, Collab, Theme, Layers)
+    let mut right_used_w = 0.0_f32;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         // Objekttypen-Panel (rechts neben dem Ebenen-Button); Warnfarbe, solange ein Typ ausgeblendet ist
         let any_hidden = !app.object_type_vis.all_visible();
@@ -306,5 +307,7 @@ pub(super) fn draw_right_utility_buttons(
                 app.save_layout_dialog();
             }
         }
+        right_used_w = ui.min_rect().width();
     });
+    right_used_w
 }

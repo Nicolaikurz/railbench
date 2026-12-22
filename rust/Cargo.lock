@@ -2361,7 +2361,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "railbench-app"
-version = "26.11.1"
+version = "26.12.2"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "railbench-core"
-version = "26.11.1"
+version = "26.12.2"
 dependencies = [
  "serde",
  "serde_json",

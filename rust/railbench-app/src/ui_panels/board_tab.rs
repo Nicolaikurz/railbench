@@ -36,7 +36,12 @@ pub(super) fn draw_board_tab(ui: &mut egui::Ui, app: &mut RailbenchApp) {
 
     let mut changed = false;
 
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+    let scroll_max_w = ui.available_width();
+    egui::ScrollArea::vertical()
+        .max_width(scroll_max_w)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_max_width(scroll_max_w);
         // Pinned CAD Sketcher active banner across all sub-views
         if app.sketcher.active {
             draw_sketcher_banner(ui, app, p, is_de, &mut changed);
@@ -157,62 +162,62 @@ fn draw_board_table_page(
         .stroke(Stroke::new(1.0_f32, p.border_main))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                let mut all_enabled = boards_snapshot.iter().any(|b| b.enabled);
+            let mut all_enabled = boards_snapshot.iter().any(|b| b.enabled);
+            if ui
+                .checkbox(
+                    &mut all_enabled,
+                    if is_de { "Grundplatten aktiv" } else { "Baseboards enabled" },
+                )
+                .changed()
+            {
+                app.push_undo();
+                if let Some(bs) = app.layout.baseboards.as_mut() {
+                    for b in bs.iter_mut() {
+                        b.enabled = all_enabled;
+                    }
+                }
+                *changed = true;
+            }
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
                 if ui
-                    .checkbox(
-                        &mut all_enabled,
-                        if is_de { "Grundplatten aktiv" } else { "Baseboards enabled" },
-                    )
-                    .changed()
+                    .small_button(if is_de { "+ Tisch" } else { "+ Table" })
+                    .on_hover_text(if is_de { "Neuen Tisch hinzufügen" } else { "Add a new table" })
+                    .clicked()
                 {
                     app.push_undo();
-                    if let Some(bs) = app.layout.baseboards.as_mut() {
-                        for b in bs.iter_mut() {
-                            b.enabled = all_enabled;
-                        }
-                    }
+                    let new_id = board_tools::add_baseboard(&mut app.layout, &mut app.next_piece_seq);
+                    app.active_board_id = Some(new_id);
                     *changed = true;
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if boards_snapshot.len() > 1
-                        && ui
-                            .small_button(if is_de { "Entf." } else { "Del" })
-                            .on_hover_text(if is_de { "Aktiven Tisch löschen" } else { "Delete active table" })
-                            .clicked()
+                if ui
+                    .small_button(if is_de { "Dup." } else { "Dup" })
+                    .on_hover_text(if is_de { "Tisch duplizieren" } else { "Duplicate table" })
+                    .clicked()
+                {
+                    app.push_undo();
+                    if let Some(new_id) =
+                        board_tools::duplicate_baseboard(&mut app.layout, cur_id, &mut app.next_piece_seq)
                     {
-                        app.push_undo();
-                        if board_tools::remove_baseboard(&mut app.layout, cur_id) {
-                            app.active_board_id = board_tools::ensure_baseboards(&mut app.layout)
-                                .first()
-                                .and_then(|b| b.id.clone());
-                            *changed = true;
-                        }
-                    }
-                    if ui
-                        .small_button(if is_de { "Dup." } else { "Dup" })
-                        .on_hover_text(if is_de { "Tisch duplizieren" } else { "Duplicate table" })
-                        .clicked()
-                    {
-                        app.push_undo();
-                        if let Some(new_id) =
-                            board_tools::duplicate_baseboard(&mut app.layout, cur_id, &mut app.next_piece_seq)
-                        {
-                            app.active_board_id = Some(new_id);
-                            *changed = true;
-                        }
-                    }
-                    if ui
-                        .small_button(if is_de { "+ Tisch" } else { "+ Table" })
-                        .on_hover_text(if is_de { "Neuen Tisch hinzufügen" } else { "Add a new table" })
-                        .clicked()
-                    {
-                        app.push_undo();
-                        let new_id = board_tools::add_baseboard(&mut app.layout, &mut app.next_piece_seq);
                         app.active_board_id = Some(new_id);
                         *changed = true;
                     }
-                });
+                }
+                if boards_snapshot.len() > 1
+                    && ui
+                        .small_button(if is_de { "Entf." } else { "Del" })
+                        .on_hover_text(if is_de { "Aktiven Tisch löschen" } else { "Delete active table" })
+                        .clicked()
+                {
+                    app.push_undo();
+                    if board_tools::remove_baseboard(&mut app.layout, cur_id) {
+                        app.active_board_id = board_tools::ensure_baseboards(&mut app.layout)
+                            .first()
+                            .and_then(|b| b.id.clone());
+                        *changed = true;
+                    }
+                }
             });
 
             if boards_snapshot.len() > 1 {
@@ -246,15 +251,19 @@ fn draw_board_table_page(
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Name:").size(11.0).color(p.text_sub));
-                        let name_buf = board
-                            .name
-                            .get_or_insert_with(|| if is_de { "Tisch" } else { "Table" }.into());
-                        let w = (ui.available_width() - 68.0).max(80.0);
-                        *changed |= ui.add(egui::TextEdit::singleline(name_buf).desired_width(w)).changed();
-                        *changed |= ui
-                            .checkbox(&mut board.enabled, if is_de { "Sichtb." } else { "Show" })
-                            .on_hover_text(if is_de { "Platte sichtbar" } else { "Table visible" })
-                            .changed();
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            *changed |= ui
+                                .checkbox(&mut board.enabled, if is_de { "Sichtb." } else { "Show" })
+                                .on_hover_text(if is_de { "Platte sichtbar" } else { "Table visible" })
+                                .changed();
+                            let name_buf = board
+                                .name
+                                .get_or_insert_with(|| if is_de { "Tisch" } else { "Table" }.into());
+                            let w = ui.available_width().max(60.0);
+                            *changed |= ui
+                                .add(egui::TextEdit::singleline(name_buf).desired_width(w))
+                                .changed();
+                        });
                     });
                 }
             }
@@ -310,7 +319,7 @@ fn draw_board_table_page(
                         ("custom", "Polygon", "Custom"),
                     ];
                     let gap = 5.0;
-                    let cell_w = ((ui.available_width() - gap * 2.0) / 3.0).max(66.0);
+                    let cell_w = ((ui.available_width() - gap * 2.0) / 3.0).max(56.0);
                     let cell_h = 36.0;
                     for row in shapes.chunks(3) {
                         ui.horizontal(|ui| {
@@ -863,4 +872,35 @@ fn draw_board_subplates_page(
                 app.sketcher.start_plate_sketch(&app.layout, mode, lid, bid, pid, create_new);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn board_tab_does_not_grow_left_sidebar_width_across_frames() {
+        let mut app = crate::RailbenchApp::default();
+        app.lang = crate::i18n::Lang::De;
+        app.sidebar_tab = SidebarTab::Board;
+        app.app_settings.left_sidebar_width = Some(280.0);
+        let ctx = egui::Context::default();
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::new(LEFT_SIDEBAR_MIN_W_KEY), 260.0_f32);
+            d.insert_temp(egui::Id::new(SIDEBAR_TABS_IN_LEFT_PANEL_KEY), true);
+        });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        for _ in 0..6 {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(screen);
+            let _ = ctx.run(raw, |c| draw_left_sidebar(c, &mut app));
+        }
+        let actual_w = ctx
+            .data(|d| d.get_temp::<f32>(egui::Id::new(LEFT_SIDEBAR_ACTUAL_W_KEY)))
+            .expect("sidebar actual width recorded");
+        assert!(
+            actual_w <= 284.0,
+            "Platte tab unexpectedly expanded left sidebar from 280.0 to {actual_w}"
+        );
+    }
 }

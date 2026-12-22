@@ -633,6 +633,18 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                         app.show_help_dialog = true;
                         ui.close_menu();
                     }
+                    if ui
+                        .button(if is_de {
+                            "Lizenz (GNU GPLv3)…"
+                        } else {
+                            "License (GNU GPLv3)..."
+                        })
+                        .clicked()
+                    {
+                        app.help_tab = 11;
+                        app.show_help_dialog = true;
+                        ui.close_menu();
+                    }
                 });
 
                 // Right side of Line 1: Window Controls (Close / Max / Min) + Track Count + Filename

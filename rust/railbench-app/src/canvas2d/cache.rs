@@ -1,5 +1,4 @@
 use super::*;
-use std::panic::{self, AssertUnwindSafe};
 use super::top_view_mesh::{build_model_top_view_mesh_2d, build_special_piece_top_view_mesh_2d};
 
 pub(super) use super::terrain_maps::{

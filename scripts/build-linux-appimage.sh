@@ -240,6 +240,7 @@ build_appimage_arch() {
     cp "$BIN_PATH" "$APPDIR/usr/bin/railbench"
     chmod +x "$APPDIR/usr/bin/railbench"
     strip_linux_binary "$APPDIR/usr/bin/railbench" "$APPIMAGE_ARCH"
+    verify_linux_glibc_max "$APPDIR/usr/bin/railbench" "${RAILBENCH_APPIMAGE_MAX_GLIBC:-2.38}"
 
     cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh

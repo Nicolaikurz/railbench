@@ -60,7 +60,7 @@ This script:
 
 ### Installing and Running Locally:
 ```bash
-flatpak install --user release/railbench-26.11.1-x86_64.flatpak
+flatpak install --user release/railbench-26.12.2-x86_64.flatpak
 flatpak run io.github.Nicolaikurz.railbench
 ```
 

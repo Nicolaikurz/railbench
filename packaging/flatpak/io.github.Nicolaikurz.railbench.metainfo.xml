@@ -62,6 +62,11 @@
     <color type="primary" scheme_preference="dark">#1f3a5f</color>
   </branding>
   <releases>
+    <release version="26.12.2" date="2026-12-22">
+      <description>
+        <p>Release 26.12.2: Light-mode select box and strong text contrast fix, SteamOS / Flatpak glibc compatibility via cargo-zigbuild, NEM clearance &amp; underfloor 3D object checks, overlap selection picker, and catalog/CI fixes.</p>
+      </description>
+    </release>
     <release version="26.11.1" date="2026-11-27">
       <description>
         <p>Release 26.11.1: Native Rust architecture (egui + wgpu) replacing the legacy Electron shell, WCAG AA light/dark theme contrast, Drive &amp; Signal Box window, 3D editing in Hall &amp; CAD modes, transparent engine shed/roundhouse roofs, tab-scoped selection, simplified Part List, and built-in vector PDF blueprint export.</p>

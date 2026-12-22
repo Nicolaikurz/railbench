@@ -669,7 +669,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                             let gauge = crate::catalog::find_entry(&app.catalogs, &sample.catalog_id)
                                 .and_then(|e| e.gauge)
                                 .unwrap_or(16.5);
-                            let groups: Vec<CarGroup> = selected_pieces.iter().map(|pc| CarGroup::of_piece(pc)).collect();
+                            let groups: Vec<CarGroup> = selected_pieces.iter().map(CarGroup::of_piece).collect();
                             let uniform = groups.first().copied().filter(|g| groups.iter().all(|x| x == g));
                             let cg_popup_id = egui::Id::new("sel_bar_car_group_popup");
                             let cg_open = ui.memory(|m| m.is_popup_open(cg_popup_id));
@@ -730,7 +730,7 @@ pub fn draw_floating_selection_bar(ctx: &egui::Context, app: &mut RailbenchApp) 
                                     ui.add_space(2.0);
                                     for g in CarGroup::ALL {
                                         let all = groups.iter().all(|x| *x == g);
-                                        let any = groups.iter().any(|x| *x == g);
+                                        let any = groups.contains(&g);
                                         let len = g.max_model_length_mm(gauge);
                                         let proto = match g {
                                             CarGroup::A => "20,0",

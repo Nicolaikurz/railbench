@@ -179,7 +179,7 @@ fn draw_vehicle_selector_bar(
         let combo_w = (ui.available_width() - 36.0).max(120.0);
         egui::ComboBox::from_id_salt("cab_fleet_selector_combo")
             .width(combo_w)
-            .selected_text(RichText::new(active_label).strong().size(11.5))
+            .selected_text(RichText::new(active_label).strong().size(11.5).color(p.text_main))
             .show_ui(ui, |ui| {
                 if app.vehicle_sim.vehicles.is_empty() {
                     ui.label(
@@ -699,7 +699,7 @@ fn draw_active_vehicle_card(
                         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                         for (ci, wk) in v.coupled_cars.iter().enumerate() {
                             let short = wk.short_label(is_de);
-                            if ui
+                            let chip_resp = ui
                                 .add(
                                     egui::Button::new(
                                         RichText::new(format!("#{} {} ×", ci + 1, short))
@@ -713,12 +713,13 @@ fn draw_active_vehicle_card(
                                     .corner_radius(CornerRadius::same(5)),
                                 )
                                 .on_hover_text(if is_de {
-                                    "Ab dieser Stelle abkuppeln"
+                                    "Linksklick: Ab dieser Stelle abkuppeln\nRechtsklick: Diesen Wagen löschen"
                                 } else {
-                                    "Disconnect from this coupler"
-                                })
-                                .clicked()
-                            {
+                                    "Left-click: Disconnect from this coupler\nRight-click: Delete this wagon"
+                                });
+                            if chip_resp.secondary_clicked() {
+                                actions.remove_wagon_at = Some((v.id.clone(), ci));
+                            } else if chip_resp.clicked() {
                                 actions.uncouple_at = Some((v.id.clone(), ci));
                             }
                         }
@@ -741,6 +742,21 @@ fn draw_active_vehicle_card(
                             .clicked()
                     {
                         actions.uncouple_at = Some((v.id.clone(), 0));
+                    }
+                    if !v.coupled_cars.is_empty()
+                        && ui
+                            .small_button(
+                                RichText::new(if is_de { "Letzten lösch." } else { "Delete last" })
+                                    .color(p.text_danger),
+                            )
+                            .on_hover_text(if is_de {
+                                "Letzten Wagen komplett entfernen (ohne Abkuppeln)"
+                            } else {
+                                "Delete the last wagon from the train (without leaving it on the track)"
+                            })
+                            .clicked()
+                    {
+                        actions.remove_last_wagon_id = Some(v.id.clone());
                     }
                     if has_nearby_couple
                         && ui

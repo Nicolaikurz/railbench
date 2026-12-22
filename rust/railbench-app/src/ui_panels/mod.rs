@@ -20,6 +20,8 @@ use crate::{RailbenchApp, SidebarTab};
 const TB_H: f32 = 26.0;
 pub(super) const LEFT_SIDEBAR_MIN_W_KEY: &str = "left_sidebar_min_w";
 pub(super) const LEFT_SIDEBAR_ACTUAL_W_KEY: &str = "left_sidebar_actual_w";
+pub(super) const SIDEBAR_TABS_IN_LEFT_PANEL_KEY: &str = "sidebar_tabs_in_left_panel";
+pub(super) const TOOLBAR_TOOLS_AND_RIGHT_W_KEY: &str = "toolbar_tools_and_right_w";
 
 pub(crate) fn stable_text_width(
     ui: &egui::Ui,
