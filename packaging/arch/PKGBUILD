@@ -1,6 +1,6 @@
 # Maintainer: Nicolai Kurz <https://github.com/Nicolaikurz/railbench>
 pkgname=railbench-native
-pkgver=26.12.2
+pkgver=26.12.24
 pkgrel=1
 pkgdesc="Native Rust/wgpu 2D & 3D Model Railway Track Planner with Power Simulation"
 arch=('x86_64')
