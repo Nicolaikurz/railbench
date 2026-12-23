@@ -180,6 +180,18 @@ pub const BUILTIN_MODELS: &[BuiltinModelDef] = &[
         depth: 55.0,
         height: 135.0,
     },
+    // 20 m prototype height including the star = 230 mm in H0
+    BuiltinModelDef {
+        id: "christmas-tree",
+        name_de: "Weihnachtsbaum",
+        name_en: "Christmas Tree",
+        category: "nature",
+        desc_de: "Geschmueckte Tanne (20 m) mit Kugeln, Girlanden, Lichterkette und Stern.",
+        desc_en: "Decorated fir tree (20 m) with baubles, garlands, fairy lights, and a star.",
+        width: 100.0,
+        depth: 100.0,
+        height: 230.0,
+    },
     BuiltinModelDef {
         id: "deciduous-tree",
         name_de: "Laubbaum / Eiche",

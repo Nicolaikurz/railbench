@@ -255,6 +255,23 @@ impl<'a> ModelBuilder<'a> {
         self.ellipsoid_perturbed(center, [rx, ry, rz], 6, 9, 0.16, seed, m);
     }
 
+    /// Tip `i` (of `segs`) on the lower rim of a `pine_whorl` with the same parameters.
+    pub(super) fn pine_whorl_tip(
+        base_center: [f32; 3],
+        radius: f32,
+        height: f32,
+        segs: usize,
+        yaw_offset: f32,
+        seed: u32,
+        i: usize,
+    ) -> [f32; 3] {
+        let a = yaw_offset + (i as f32 / segs as f32) * std::f32::consts::TAU;
+        let k = (i % segs) as u32;
+        let r = radius * (0.86 + 0.24 * hash_u32(seed.wrapping_add(k * 17)));
+        let droop = -height * 0.08 * hash_u32(seed.wrapping_add(k * 43 + 9));
+        [base_center[0] + a.cos() * r, base_center[1] + droop, base_center[2] + a.sin() * r]
+    }
+
     pub(super) fn pine_whorl(
         &mut self,
         base_center: [f32; 3],
@@ -271,12 +288,8 @@ impl<'a> ModelBuilder<'a> {
         for i in 0..segs {
             let a0 = yaw_offset + (i as f32 / segs as f32) * std::f32::consts::TAU;
             let a1 = yaw_offset + ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
-            let r0 = radius * (0.86 + 0.24 * hash_u32(seed.wrapping_add(i as u32 * 17)));
-            let r1 = radius * (0.86 + 0.24 * hash_u32(seed.wrapping_add(((i + 1) % segs) as u32 * 17)));
-            let droop0 = -height * 0.08 * hash_u32(seed.wrapping_add(i as u32 * 43 + 9));
-            let droop1 = -height * 0.08 * hash_u32(seed.wrapping_add(((i + 1) % segs) as u32 * 43 + 9));
-            let p0 = [base_center[0] + a0.cos() * r0, base_center[1] + droop0, base_center[2] + a0.sin() * r0];
-            let p1 = [base_center[0] + a1.cos() * r1, base_center[1] + droop1, base_center[2] + a1.sin() * r1];
+            let p0 = Self::pine_whorl_tip(base_center, radius, height, segs, yaw_offset, seed, i);
+            let p1 = Self::pine_whorl_tip(base_center, radius, height, segs, yaw_offset, seed, i + 1);
             self.tri_oriented(p0, p1, apex, [0.5 * (a0.cos() + a1.cos()), radius / height.max(1.0), 0.5 * (a0.sin() + a1.sin())], m);
             self.tri_oriented(base_center, p1, p0, [0.0, -1.0, 0.0], dark);
         }

@@ -630,6 +630,7 @@ pub(crate) fn push_builtin_model_3d_with_glass(
         Some("light-signal") => build_light_signal(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("buffer-stop") => build_buffer_stop(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("pine-tree") => build_pine_tree(verts, idxs, origin, rot_rad, [w, h, d]),
+        Some("christmas-tree") => build_christmas_tree(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("deciduous-tree") => build_deciduous_tree(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("platform-lamp") => build_platform_lamp(verts, idxs, origin, rot_rad, [w, h, d]),
         Some("platform") | Some("bahnsteig") => build_platform(verts, idxs, origin, rot_rad, [w, h, d]),

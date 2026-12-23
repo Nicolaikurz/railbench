@@ -236,6 +236,34 @@ pub(super) fn draw_model_preview_icon(
                 Stroke::NONE,
             ));
         }
+        Some("christmas-tree") => {
+            p.rect_filled(r(0.46, 0.76, 0.54, 0.88), 0.5, timber);
+            for (y0, y1, half, col) in [
+                (0.78, 0.48, 0.30, Color32::from_rgb(20, 83, 45)),
+                (0.60, 0.33, 0.23, Color32::from_rgb(22, 101, 52)),
+                (0.43, 0.18, 0.16, Color32::from_rgb(21, 128, 61)),
+            ] {
+                p.add(Shape::convex_polygon(vec![pt(0.50 - half, y0), pt(0.50, y1), pt(0.50 + half, y0)], col, Stroke::NONE));
+            }
+            // Baubles, lights & star
+            let (red, gold) = (Color32::from_rgb(220, 38, 38), Color32::from_rgb(250, 204, 21));
+            for (x, y, col) in [
+                (0.26, 0.78, red), (0.42, 0.79, gold), (0.58, 0.78, red), (0.74, 0.79, gold), (0.44, 0.67, red), (0.60, 0.68, gold),
+                (0.32, 0.60, gold), (0.50, 0.61, red), (0.68, 0.60, gold), (0.40, 0.43, red), (0.60, 0.43, gold), (0.50, 0.34, red),
+            ] {
+                p.circle_filled(pt(x, y), w * 0.026, col);
+            }
+            let star: Vec<_> = (0..10)
+                .map(|k| {
+                    let a = std::f32::consts::PI * (0.5 + k as f32 / 5.0);
+                    let rad = if k % 2 == 0 { 0.085 } else { 0.036 };
+                    pt(0.50 + a.cos() * rad, 0.17 - a.sin() * rad)
+                })
+                .collect();
+            for k in 0..10 {
+                p.add(Shape::convex_polygon(vec![pt(0.50, 0.17), star[k], star[(k + 1) % 10]], gold, Stroke::NONE));
+            }
+        }
         Some("deciduous-tree") => {
             // Trunk & fork
             p.rect_filled(r(0.44, 0.58, 0.56, 0.85), 1.0, timber);

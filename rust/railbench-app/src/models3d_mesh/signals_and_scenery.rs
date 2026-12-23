@@ -331,6 +331,98 @@ pub(super) fn build_pine_tree(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, or
 }
 
 // ----------------------------------------------------------------------------
+// 11B. CHRISTMAS TREE (Weihnachtsbaum — 10 fir whorls, baubles, garlands, fairy lights & star)
+// ----------------------------------------------------------------------------
+pub(super) fn build_christmas_tree(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, origin: [f32; 3], rot: f32, size: [f32; 3]) {
+    let mut b = ModelBuilder::new(verts, idxs, origin, rot, size, [100.0, 230.0, 100.0]);
+    let bark = Mat::matte(0x3f2e21, 0.94);
+    let greens = [0x0f3d22, 0x134e2a, 0x14532d, 0x166534].map(|c| Mat::matte(c, 0.94));
+    let baubles = [Mat::metal(0xc81e2b, 0.24, 0.35), Mat::metal(0xe0a526, 0.26, 0.55), Mat::metal(0xd5dbe3, 0.22, 0.60)];
+    let garland = Mat::metal(0xf2c14e, 0.34, 0.55);
+    let light = Mat::emissive(0xffb347, 0.80);
+    let star = Mat::emissive(0xffc933, 1.10);
+
+    b.cyl_y([0.0, 4.0, 0.0], 5.4, 8.6, 8.0, 10, bark);
+    b.cyl_y([0.0, 60.0, 0.0], 2.6, 5.4, 106.0, 10, bark);
+
+    const TIERS: usize = 10;
+    for t in 0..TIERS {
+        let up = t as f32 / (TIERS - 1) as f32;
+        let base = [0.0, 20.0 + 173.0 * up, 0.0];
+        let radius = 42.0 - 34.5 * up;
+        let height = if t + 1 == TIERS { 21.0 } else { 41.0 };
+        let segs = 18 - t;
+        let (yaw, seed) = (t as f32 * 0.61, 900 + t as u32 * 71);
+        b.pine_whorl(base, radius, height, segs, yaw, seed, greens[t % greens.len()]);
+
+        // Point on the surface of this whorl: `i` + `along` around the rim, `rise` towards the apex
+        let surface = |i: usize, along: f32, rise: f32, lift: f32| -> [f32; 3] {
+            let p0 = ModelBuilder::pine_whorl_tip(base, radius, height, segs, yaw, seed, i);
+            let p1 = ModelBuilder::pine_whorl_tip(base, radius, height, segs, yaw, seed, i + 1);
+            let rim = [0, 1, 2].map(|k| p0[k] + (p1[k] - p0[k]) * along);
+            let apex = [base[0], base[1] + height, base[2]];
+            let p = [0, 1, 2].map(|k| rim[k] + (apex[k] - rim[k]) * rise);
+            let r = p[0].hypot(p[2]).max(0.1);
+            [p[0] * (1.0 + lift / r), p[1] + lift * 0.4, p[2] * (1.0 + lift / r)]
+        };
+
+        // Garland hanging in arcs from branch to branch
+        let mut line = Vec::with_capacity(segs * 4 + 1);
+        for i in 0..segs {
+            for (along, sag) in [(0.0, 0.0), (0.25, 0.055), (0.5, 0.075), (0.75, 0.055)] {
+                line.push(surface(i, along, 0.29 - sag, 0.5));
+            }
+        }
+        line.push(line[0]);
+        // two visible faces per section are enough for the thin tinsel
+        for w in line.windows(2) {
+            let ridge = [w[0], w[1]].map(|p| {
+                let r = p[0].hypot(p[2]).max(0.1);
+                [p[0] * (1.0 + 0.9 / r), p[1], p[2] * (1.0 + 0.9 / r)]
+            });
+            for dy in [0.85_f32, -0.85] {
+                let edge = [0, 1].map(|k: usize| [w[k][0], w[k][1] + dy, w[k][2]]);
+                b.quad_oriented(edge[0], edge[1], ridge[1], ridge[0], [w[0][0], dy * 20.0, w[0][2]], garland);
+            }
+        }
+
+        let bauble_r = 2.7 - 1.1 * up;
+        for i in 0..segs {
+            if i % 2 == 0 {
+                let tip = ModelBuilder::pine_whorl_tip(base, radius, height, segs, yaw, seed, i);
+                let c = [tip[0] * 0.97, tip[1] - bauble_r * 0.8, tip[2] * 0.97];
+                b.ellipsoid_perturbed(c, [bauble_r; 3], 6, 10, 0.0, 0, baubles[(i / 2 + t) % baubles.len()]);
+            }
+            // Fairy lights: small octahedra between the branches
+            let [x, y, z] = surface(i, 0.5, 0.09, 0.8);
+            let s = 1.3 - 0.35 * up;
+            for (dx, dz) in [(1.0_f32, 1.0_f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                for dy in [1.0_f32, -1.0] {
+                    b.tri_oriented([x + dx * s, y, z], [x, y, z + dz * s], [x, y + dy * s * 1.3, z], [dx, dy, dz], light);
+                }
+            }
+        }
+    }
+
+    // Star on top: two crossed five-pointed stars, so it is visible from every side
+    let (cy, outer, inner, thick) = (219.0_f32, 11.0_f32, 4.6_f32, 2.2_f32);
+    for turned in [false, true] {
+        let place = |u: f32, v: f32, w: f32| if turned { [w, cy + v, u] } else { [u, cy + v, w] };
+        for i in 0..10 {
+            let corner = |k: usize| {
+                let a = std::f32::consts::FRAC_PI_2 + k as f32 * std::f32::consts::PI / 5.0;
+                let r = if k % 2 == 0 { outer } else { inner };
+                place(a.cos() * r, a.sin() * r, 0.0)
+            };
+            for side in [-1.0_f32, 1.0] {
+                let out = if turned { [side, 0.0, 0.0] } else { [0.0, 0.0, side] };
+                b.tri_oriented(corner(i), corner(i + 1), place(0.0, 0.0, side * thick), out, star);
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // 12. DECIDUOUS TREE (Laubbaum / Eiche — roots, forked limbs & 9 sculpted foliage clusters)
 // ----------------------------------------------------------------------------
 pub(super) fn build_deciduous_tree(verts: &mut Vec<Vertex3D>, idxs: &mut Vec<u32>, origin: [f32; 3], rot: f32, size: [f32; 3]) {

@@ -7,7 +7,7 @@ fn scale_conversion_matches_ts_ratios() {
     assert_eq!(parse_scale_code("LGB"), "G");
     assert!((scale_factor_from_h0("H0") - 1.0).abs() < 1e-6);
     assert!((scale_factor_from_h0("N") - 87.0 / 160.0).abs() < 1e-6);
-    assert_eq!(BUILTIN_MODELS.len(), 20);
+    assert_eq!(BUILTIN_MODELS.len(), 21);
     let st = find_builtin_def("station").unwrap();
     let n_st = create_scaled_builtin_model(st, "N", false);
     assert!((n_st.width - 174.0).abs() < 0.2);
