@@ -431,6 +431,8 @@ pub fn create_piece(id: String, entry: &CatalogEntry, tr: Transform, layer_id: O
         catenary_isolated_connector_index: None,
         has_lantern: None,
         has_decoder: None,
+        decoder_address: None,
+        decoder_protocol: None,
         turnout_current_ma: None,
         has_signal: None,
         signal_side: None,

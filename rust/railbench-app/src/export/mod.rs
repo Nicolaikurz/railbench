@@ -638,6 +638,9 @@ mod xml;
 #[allow(unused_imports)]
 use xml::*;
 pub use xml::{export_layout_xml, import_layout_xml};
+pub mod schematic;
+mod rocrail;
+pub use rocrail::{export_rocrail_plan_xml, import_rocrail_plan_xml, is_rocrail_plan_xml};
 mod svg;
 #[allow(unused_imports)]
 use svg::*;

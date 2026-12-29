@@ -55,7 +55,8 @@ use crate::catalog::create_piece;
 use crate::collab::CollabClient;
 use crate::export::{
     export_bom_csv_with_inventory, export_layout_pdf_with_options, export_layout_svg_with_options,
-    export_layout_xml, import_layout_xml, BlueprintExportOptions,
+    export_layout_xml, export_rocrail_plan_xml, import_layout_xml, import_rocrail_plan_xml,
+    is_rocrail_plan_xml, BlueprintExportOptions,
 };
 use crate::i18n::Lang;
 use crate::power_sim::{simulate_layout_power, PowerSimResult};

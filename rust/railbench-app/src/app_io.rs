@@ -428,6 +428,23 @@ impl RailbenchApp {
         }
     }
 
+    pub fn export_rocrail_xml_dialog(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Rocrail / RailControl Plan XML", &["xml"])
+            .set_file_name("plan.xml")
+            .save_file()
+        {
+            let xml = export_rocrail_plan_xml(&self.layout, &self.catalogs);
+            match std::fs::write(&path, xml) {
+                Ok(_) => {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("plan.xml");
+                    self.status_message = Some(format!("Exported Control Plan XML: {name}"));
+                }
+                Err(e) => self.status_message = Some(format!("Plan XML export error: {e}")),
+            }
+        }
+    }
+
     pub fn export_svg_dialog(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("SVG Blueprint", &["svg"])
@@ -917,7 +934,11 @@ impl RailbenchApp {
     pub(crate) fn open_layout_json_str(&mut self, raw: &str, source_label: &str, record_path: Option<&str>) {
         let trimmed = raw.trim_start();
         let parsed = if source_label.to_ascii_lowercase().ends_with(".xml") || trimmed.starts_with('<') {
-            import_layout_xml(raw, &self.catalogs)
+            if is_rocrail_plan_xml(raw) {
+                import_rocrail_plan_xml(raw, &self.catalogs)
+            } else {
+                import_layout_xml(raw, &self.catalogs)
+            }
         } else {
             load_layout_json(raw).map_err(|e| e.to_string())
         };

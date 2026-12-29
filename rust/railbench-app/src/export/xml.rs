@@ -527,6 +527,8 @@ pub fn import_layout_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout, Stri
                 car_group: None,
                 has_lantern: None,
                 has_decoder: None,
+                decoder_address: None,
+                decoder_protocol: None,
                 turnout_current_ma: None,
                 has_signal: None,
                 signal_side: None,

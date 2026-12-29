@@ -171,6 +171,17 @@ pub(super) fn draw_menu_bar(ctx: &egui::Context, app: &mut RailbenchApp) {
                         app.export_xml_dialog();
                         ui.close_menu();
                     }
+                    if ui
+                        .button(if app.lang == Lang::De {
+                            "Steuerungs-Plan exportieren (Rocrail plan.xml)..."
+                        } else {
+                            "Export Control Plan (Rocrail plan.xml)..."
+                        })
+                        .clicked()
+                    {
+                        app.export_rocrail_xml_dialog();
+                        ui.close_menu();
+                    }
                     let export_parts_lbl = if app.lang == Lang::De {
                         "Teileliste exportieren (CSV)..."
                     } else {

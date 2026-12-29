@@ -143,6 +143,10 @@ pub struct TrackPiece {
     pub has_lantern: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_decoder: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoder_address: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoder_protocol: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turnout_current_ma: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
