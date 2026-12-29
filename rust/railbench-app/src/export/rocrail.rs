@@ -87,7 +87,12 @@ pub fn export_schematic_to_rocrail_xml(plan: &SchematicPlan) -> String {
         let tk_type = match cell.kind {
             SchematicKind::Straight => "straight",
             SchematicKind::Curve => "curve",
+            SchematicKind::DoubleCurve => "dcurve",
+            SchematicKind::Link => "connector",
+            SchematicKind::Crossing => "crossing",
             SchematicKind::Buffer => "buffer",
+            SchematicKind::Turntable => "turntable",
+            SchematicKind::TransferTable => "transfertable",
             _ => continue,
         };
         tk_idx += 1;
@@ -117,7 +122,6 @@ pub fn export_schematic_to_rocrail_xml(plan: &SchematicPlan) -> String {
             SchematicKind::TurnoutLeft => "left",
             SchematicKind::TurnoutRight => "right",
             SchematicKind::ThreeWay => "threeway",
-            SchematicKind::Crossing => "crossing",
             SchematicKind::DoubleSlip => "dcrossing",
             _ => continue,
         };
@@ -294,7 +298,12 @@ pub fn import_rocrail_plan_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout
         let ori = parse_attr(tag, "ori");
         let kind = match parse_attr(tag, "type").as_deref().unwrap_or("straight") {
             "curve" | "ccurve" => SchematicKind::Curve,
+            "dcurve" => SchematicKind::DoubleCurve,
+            "connector" => SchematicKind::Link,
+            "crossing" => SchematicKind::Crossing,
             "buffer" => SchematicKind::Buffer,
+            "turntable" => SchematicKind::Turntable,
+            "transfertable" | "traverser" => SchematicKind::TransferTable,
             _ => SchematicKind::Straight,
         };
         let id = parse_attr(tag, "id").unwrap_or_else(|| format!("tk{}", idx + 1));
@@ -311,6 +320,58 @@ pub fn import_rocrail_plan_xml(raw: &str, catalogs: &[Catalog]) -> Result<Layout
             y,
             z,
             rot_90: rocrail_ori_to_rot90(ori.as_deref()),
+            address: None,
+            protocol: None,
+            inverted: false,
+            has_tunnel: false,
+            has_bridge: false,
+        });
+    }
+
+    // Turntables (<tt>) & Transfer tables (<seltab>)
+    for (idx, tag) in collect_tags(raw, "tt").into_iter().enumerate() {
+        let x = parse_attr(tag, "x").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let y = parse_attr(tag, "y").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let z = parse_attr(tag, "z").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let id = parse_attr(tag, "id").unwrap_or_else(|| format!("tt{}", idx + 1));
+        layer_map.entry(z).or_insert_with(|| SchematicLayer {
+            z,
+            id: format!("layer-{}", z + 1),
+            name: format!("Ebene {}", z + 1),
+        });
+        cells.push(SchematicCell {
+            id: format!("tt-{}", idx + 1),
+            name: id,
+            kind: SchematicKind::Turntable,
+            x,
+            y,
+            z,
+            rot_90: 0,
+            address: None,
+            protocol: None,
+            inverted: false,
+            has_tunnel: false,
+            has_bridge: false,
+        });
+    }
+    for (idx, tag) in collect_tags(raw, "seltab").into_iter().enumerate() {
+        let x = parse_attr(tag, "x").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let y = parse_attr(tag, "y").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let z = parse_attr(tag, "z").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let id = parse_attr(tag, "id").unwrap_or_else(|| format!("st{}", idx + 1));
+        layer_map.entry(z).or_insert_with(|| SchematicLayer {
+            z,
+            id: format!("layer-{}", z + 1),
+            name: format!("Ebene {}", z + 1),
+        });
+        cells.push(SchematicCell {
+            id: format!("st-{}", idx + 1),
+            name: id,
+            kind: SchematicKind::TransferTable,
+            x,
+            y,
+            z,
+            rot_90: 0,
             address: None,
             protocol: None,
             inverted: false,
