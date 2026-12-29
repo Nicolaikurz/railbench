@@ -559,4 +559,27 @@ mod tests {
             reimported.pieces.len()
         );
     }
+
+    #[test]
+    fn export_all_demotracks_to_rocrail_xml() {
+        let catalogs = builtin_catalogs();
+        let demos = [
+            "alpenland-h0.railbench",
+            "mainline-h0.railbench",
+            "switching-n.railbench",
+            "suitcase-z.railbench",
+            "shunting-0.railbench",
+            "garden-g.railbench",
+        ];
+        for name in demos {
+            let path = format!("../../demotracks/{name}");
+            let raw = std::fs::read_to_string(&path).expect(&path);
+            let layout = load_layout_json(&raw).expect(&path);
+            let xml = export_rocrail_plan_xml(&layout, &catalogs);
+            assert!(is_rocrail_plan_xml(&xml), "{name}: invalid plan.xml");
+            let reimp = import_rocrail_plan_xml(&xml, &catalogs).expect(&path);
+            assert!(!reimp.pieces.is_empty(), "{name}: empty reimport");
+            println!("{name}: {} bytes, {} pieces", xml.len(), reimp.pieces.len());
+        }
+    }
 }
