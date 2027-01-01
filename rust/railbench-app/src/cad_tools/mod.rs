@@ -619,6 +619,7 @@ pub fn generate_parallel_tracks(
 
 
 mod analysis;
+mod fan_zone;
 pub use analysis::*;
 
 #[cfg(test)]
@@ -1164,6 +1165,264 @@ mod tests {
             .filter(|v| v.kind == ClearanceKind::ObjectClearance)
             .collect();
         assert!(v.is_empty(), "{v:?}");
+    }
+
+    /// Straight piece of any length from (x, y) in direction `angle`.
+    fn straight_piece(id: String, catalog: &CatalogEntry, x: f64, y: f64, angle: f64, len: f64) -> TrackPiece {
+        let mut p = create_piece(id, catalog, Transform { x, y, rotation: angle }, None);
+        let (s, c) = angle.to_radians().sin_cos();
+        p.connectors.truncate(2);
+        for (i, (d, a)) in [(0.0, angle + 180.0), (len, angle)].into_iter().enumerate() {
+            p.connectors[i].x = x + c * d;
+            p.connectors[i].y = y + s * d;
+            p.connectors[i].angle = norm_angle_deg(a);
+        }
+        p
+    }
+
+    fn track_conflicts(layout: &mut Layout, catalogs: &[Catalog]) -> Vec<ClearanceViolation> {
+        update_layout_connections(layout, 0.5, 1.0, 1.0);
+        check_nem_clearances(layout, catalogs)
+    }
+
+    /// `entry` with `n` straights of `len` mm at every connector.
+    fn fan_layout(straight: &CatalogEntry, entry: &CatalogEntry, len: f64, n: usize) -> Layout {
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        let hub = create_piece("hub".into(), entry, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        let conns = hub.connectors.clone();
+        layout.pieces = vec![hub];
+        for (i, c) in conns.iter().enumerate() {
+            let (s, co) = c.angle.to_radians().sin_cos();
+            for k in 0..n {
+                let d = k as f64 * len;
+                layout.pieces.push(straight_piece(format!("c{i}-{k}"), straight, c.x + co * d, c.y + s * d, c.angle, len));
+            }
+        }
+        layout
+    }
+
+    #[test]
+    fn fan_zone_does_not_depend_on_piece_lengths() {
+        // The same turnout followed by 1 x 83102 (83 mm) or by 2 x 83103 (41.5 mm)
+        let catalogs = builtin_catalogs();
+        let turnout = find_entry(&catalogs, "83322").unwrap();
+        for (cat, len, n) in [("83102", 83.0, 1), ("83103", 41.5, 2)] {
+            let straight = find_entry(&catalogs, cat).unwrap();
+            let v = track_conflicts(&mut fan_layout(straight, turnout, len, n), &catalogs);
+            assert!(v.is_empty(), "{n} x {cat}: {v:?}");
+        }
+    }
+
+    #[test]
+    fn diverging_tracks_of_all_turnouts_and_crossings_are_no_conflict() {
+        let catalogs = builtin_catalogs();
+        let mut checked = 0;
+        for (cat, e) in catalogs.iter().filter(|c| c.is_road != Some(true)).flat_map(|c| c.entries.iter().map(move |e| (c, e))) {
+            if !(e.kind.contains("turnout") || ["three-way", "crossing", "double-slip", "turntable"].contains(&e.kind.as_str())) {
+                continue;
+            }
+            let locals = local_connectors(e);
+            let flattest = locals
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| locals[i + 1..].iter().map(move |b| signed_angle_diff(a.angle, b.angle).abs()))
+                .fold(90.0, f64::min);
+            let Some(straight) = cat.entries.iter().find(|s| s.kind == "straight" && s.gauge == e.gauge && local_connectors(s).len() == 2) else {
+                continue;
+            };
+            // Outlets pointing the same way (curved turnouts, crossovers) are parallel, not diverging
+            if flattest < 3.0 {
+                continue;
+            }
+            let g = e.gauge.unwrap_or(16.5);
+            for len in [g * 1.3, g * 6.0] {
+                // long enough to reach the NEM 112 distance (~4 gauges) at the outlet angle
+                let arm = g * (4.0 / flattest.to_radians().sin()).clamp(6.0, 50.0);
+                let mut layout = fan_layout(straight, e, len, (arm / len).ceil() as usize);
+                let v = track_conflicts(&mut layout, &catalogs);
+                assert!(v.is_empty(), "{} {} ({len:.0} mm): {:?}", e.id, e.name, v.iter().map(|x| (&x.piece_a, &x.piece_b, &x.label)).collect::<Vec<_>>());
+            }
+            checked += 1;
+        }
+        assert!(checked > 100, "{checked}");
+    }
+
+    #[test]
+    fn parallel_tracks_behind_a_turnout_are_still_checked() {
+        let catalogs = builtin_catalogs();
+        let turnout = find_entry(&catalogs, "83322").unwrap();
+        let straight = find_entry(&catalogs, "83103").unwrap();
+        for len in [20.0, 41.5, 83.0] {
+            // The branch turns parallel right behind the turnout, about 25 mm beside the main
+            // track (NEM 112 needs 34 mm in TT)
+            let mut layout = h0_layout_with_board(2000.0, 1000.0);
+            let hub = create_piece("hub".into(), turnout, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+            let (main, branch) = (hub.connectors[1].clone(), hub.connectors[2].clone());
+            let mut back = straight_piece("back".into(), straight, branch.x, branch.y, branch.angle, 26.0);
+            back.connectors[1].x = branch.x + 100.0 * 15f64.to_radians().sin();
+            back.connectors[1].y = branch.y - 100.0 * (1.0 - 15f64.to_radians().cos());
+            back.connectors[1].angle = 0.0;
+            let (bx, by) = (back.connectors[1].x, back.connectors[1].y);
+            layout.pieces = vec![hub, back];
+            for k in 0..(400.0 / len) as usize {
+                let d = k as f64 * len;
+                layout.pieces.push(straight_piece(format!("m{k}"), straight, main.x + d, main.y, 0.0, len));
+                layout.pieces.push(straight_piece(format!("b{k}"), straight, bx + d, by, 0.0, len));
+            }
+            let v = track_conflicts(&mut layout, &catalogs);
+            assert!(v.iter().any(|x| x.kind == ClearanceKind::HorizontalCurve && (x.actual_mm - 24.9).abs() < 0.2), "{len}: {v:?}");
+        }
+    }
+
+    #[test]
+    fn short_pieces_of_one_track_are_no_conflict() {
+        let catalogs = builtin_catalogs();
+        let straight = find_entry(&catalogs, "24188").unwrap();
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        layout.pieces = (0..12).map(|k| straight_piece(format!("s{k}"), straight, k as f64 * 8.0, 0.0, 0.0, 8.0)).collect();
+        let v = track_conflicts(&mut layout, &catalogs);
+        assert!(v.is_empty(), "{v:?}");
+    }
+
+    /// Turnout 83322 with a straight and a flex track (83500) directly at its outlets; the flex
+    /// track bends back and then runs parallel to the straight, `spacing` mm beside it.
+    fn turnout_with_flex(spacing: f64) -> Vec<ClearanceViolation> {
+        let catalogs = builtin_catalogs();
+        let piece = |id: &str, cat: &str, x: f64, y: f64, rotation: f64| {
+            create_piece(id.into(), find_entry(&catalogs, cat).unwrap(), Transform { x, y, rotation }, None)
+        };
+        let hub = piece("hub", "83322", 0.0, 0.0, 0.0);
+        let (main, branch) = (hub.connectors[1].clone(), hub.connectors[2].clone());
+        let straight = straight_piece("straight".into(), find_entry(&catalogs, "83101").unwrap(), main.x, main.y, 0.0, 400.0);
+        let (dx, dy) = (380.0, -spacing - branch.y);
+        let mut flex = piece("flex", "83500", branch.x, branch.y, dy.atan2(dx).to_degrees());
+        flex.custom_chord_dist = Some(dx.hypot(dy));
+        flex.custom_offsets = Some(vec![dy * 0.75, dy * 0.5, dy * 0.25]);
+        flex.connectors[0] = railbench_core::types::Connector { x: branch.x, y: branch.y, angle: 165.0, connected_to: None };
+        flex.connectors[1] = railbench_core::types::Connector { x: branch.x + dx, y: -spacing, angle: 0.0, connected_to: None };
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        layout.pieces = vec![hub, straight, flex];
+        let v = track_conflicts(&mut layout, &catalogs);
+        assert!(layout.pieces[0].connectors[1..].iter().all(|c| c.connected_to.is_some()), "both tracks at the turnout");
+        v
+    }
+
+    #[test]
+    fn flex_track_running_too_close_right_at_the_turnout_is_reported() {
+        let v = turnout_with_flex(31.0);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!((v[0].piece_a.as_str(), v[0].piece_b.as_str()), ("straight", "flex"));
+        assert!(v[0].label.starts_with("NEM 112: 3") && (v[0].actual_mm - 31.0).abs() < 1.0, "{v:?}");
+        assert!(turnout_with_flex(43.0).is_empty(), "normal track spacing");
+    }
+
+    /// Curved turnout 24671 with one `cat` piece at each outlet.
+    fn curved_turnout_with(cat: &str) -> Vec<ClearanceViolation> {
+        let catalogs = builtin_catalogs();
+        let e = find_entry(&catalogs, cat).unwrap();
+        let hub = create_piece("hub".into(), find_entry(&catalogs, "24671").unwrap(), Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+        let mut layout = h0_layout_with_board(2000.0, 1000.0);
+        layout.pieces = vec![hub.clone()];
+        for (n, c) in hub.connectors[1..].iter().enumerate() {
+            // of the two ways to attach a curve, take the one that continues to the left
+            let piece = (0..2)
+                .map(|i| (i, create_piece(format!("t{n}"), e, snap_transform_for_entry(e, Vec2 { x: c.x, y: c.y }, c.angle, i).unwrap(), None)))
+                .min_by(|a, b| {
+                    let turn = |p: &(usize, TrackPiece)| signed_angle_diff(c.angle, p.1.connectors[1 - p.0].angle);
+                    turn(a).total_cmp(&turn(b))
+                })
+                .unwrap();
+            layout.pieces.push(piece.1);
+        }
+        track_conflicts(&mut layout, &catalogs)
+    }
+
+    #[test]
+    fn curved_turnout_may_continue_with_curves_but_not_with_close_parallel_straights() {
+        assert!(curved_turnout_with("24130").is_empty(), "both tracks continue as R1");
+        // Outlets point the same way, about 39 mm apart
+        let v = curved_turnout_with("24188");
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert!((v[0].actual_mm - 38.75).abs() < 0.5, "{v:?}");
+    }
+
+    #[test]
+    fn every_branch_of_a_turnout_uses_its_own_radius() {
+        // 10 x 10 mm pillar whose edge is `gap` mm from branch `branch` of the turnout at `along`
+        // (0..1), on side `side` (+1 = right of the running direction)
+        let pillar = |cat: &str, branch: usize, along: f64, side: f64, gap: f64| {
+            let catalogs = builtin_catalogs();
+            let e = find_entry(&catalogs, cat).unwrap();
+            let t = create_piece("t".into(), e, Transform { x: 0.0, y: 0.0, rotation: 0.0 }, None);
+            let pts = sample_track_branches_world(&t, Some(e)).swap_remove(branch);
+            let k = (((pts.len() - 1) as f64 * along) as usize).clamp(1, pts.len() - 2);
+            let dir = (pts[k + 1].y - pts[k - 1].y).atan2(pts[k + 1].x - pts[k - 1].x);
+            let off = side * (gap + 5.0);
+            let mut layout = h0_layout_with_board(2000.0, 1000.0);
+            let (x, y) = (pts[k].x - dir.sin() * off, pts[k].y + dir.cos() * off);
+            layout.models = Some(vec![clearance_model("pillar", "industry-building", x, y, dir.to_degrees(), 10.0, 10.0, 40.0, 0.0)]);
+            layout.pieces = vec![t];
+            check_nem_clearances(&layout, &catalogs)
+        };
+        let required = |v: Vec<ClearanceViolation>| {
+            assert_eq!(v.len(), 1, "exactly one message: {v:?}");
+            v[0].required_mm
+        };
+        // 83363 (curves to the right): main R 631 -> 18 + 1, branch R 310 -> 18 + 4.6
+        assert!((required(pillar("83363", 0, 0.8, -1.0, 17.0)) - 19.0).abs() < 1e-6);
+        assert!(pillar("83363", 0, 0.8, -1.0, 20.0).is_empty(), "outside the main curve R 631 is enough");
+        assert!((required(pillar("83363", 1, 0.8, 1.0, 20.0)) - 22.6).abs() < 1e-6);
+        // left part: both branches share the track, the wider one decides, reported once
+        assert!((required(pillar("83363", 0, 0.1, -1.0, 17.0)) - 22.6).abs() < 1e-6);
+        assert!((required(pillar("83363", 0, 0.1, -1.0, 20.0)) - 22.6).abs() < 1e-6);
+        // 83322: the straight branch needs no curve widening
+        assert!(pillar("83322", 0, 0.8, 1.0, 19.0).is_empty());
+        assert!((required(pillar("83322", 0, 0.8, 1.0, 17.0)) - 18.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn one_message_per_conflict_not_per_piece() {
+        let catalogs = builtin_catalogs();
+        let straight = find_entry(&catalogs, "24188").unwrap();
+        let track = |name: &str, y: f64, lens: &[f64]| {
+            let mut x = 0.0;
+            let mut out = Vec::new();
+            for (k, len) in lens.iter().enumerate() {
+                out.push(straight_piece(format!("{name}{k}"), straight, x, y, 0.0, *len));
+                x += len;
+            }
+            out
+        };
+        let check = |tracks: Vec<Vec<TrackPiece>>| {
+            let mut layout = h0_layout_with_board(2000.0, 1000.0);
+            layout.pieces = tracks.into_iter().flatten().collect();
+            track_conflicts(&mut layout, &catalogs)
+        };
+        // two parallel tracks 40 mm apart, built from different pieces
+        let v = check(vec![track("a", 0.0, &[188.0; 3]), track("b", 40.0, &[94.0; 6])]);
+        assert_eq!(v.len(), 1, "{v:?}");
+        // three tracks = two conflicts
+        let v = check(vec![track("a", 0.0, &[188.0; 3]), track("b", 40.0, &[94.0; 6]), track("c", 80.0, &[188.0; 3])]);
+        assert_eq!(v.len(), 2, "{v:?}");
+        // low bridge: only the height, although the tracks are also close side by side
+        let v: Vec<_> = two_tracks(0.0, 30.0, true, false);
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].kind, ClearanceKind::VerticalHeadroom);
+    }
+
+    #[test]
+    fn shortfall_below_half_a_millimetre_counts_as_passed() {
+        // side by side: 46 mm required
+        assert!(two_tracks(45.6, 0.0, false, false).is_empty(), "0.4 mm short");
+        assert_eq!(two_tracks(45.5, 0.0, false, false).len(), 1, "0.5 mm short");
+        assert_eq!(two_tracks(45.4, 0.0, false, false).len(), 1, "0.6 mm short");
+        // bridge: clear height = dz - 9.6 - 15, 59 mm required
+        assert!(two_tracks(0.0, 83.2, true, false).is_empty(), "0.4 mm short");
+        assert_eq!(two_tracks(0.0, 83.0, true, false).len(), 1, "0.6 mm short");
+        // wall beside the track: 24 mm required
+        let wall = |gap: f64| object_check(0.0, false, vec![clearance_model("wall", "town-house", 94.0, gap + 40.0, 0.0, 100.0, 80.0, 120.0, 0.0)]);
+        assert!(wall(23.6).is_empty(), "0.4 mm short");
+        assert_eq!(wall(23.4).len(), 1, "0.6 mm short");
     }
 
     #[test]

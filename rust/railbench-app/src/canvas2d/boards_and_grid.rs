@@ -507,7 +507,6 @@ pub(super) fn draw_layer_wood_plates(
     camera: &Camera2D,
     layout: &Layout,
     cache: &Canvas2DCache,
-    catalogs: &[Catalog],
     layer_id: &str,
     is_active_layer: bool,
     layer_color_hex: Option<&str>,
@@ -578,65 +577,18 @@ pub(super) fn draw_layer_wood_plates(
         }
     }
 
-    let mode = layer.wood_plate_mode.as_deref().unwrap_or("none");
-    if mode == "tight" && !cache.baseboards.is_empty() {
-        let (base_fill, _, _) =
-            board_style_colors(layer.wood_plate_style.as_deref().unwrap_or("plywood"));
-        let roadbed_col = Color32::from_rgba_unmultiplied(
-            base_fill.r(),
-            base_fill.g(),
-            base_fill.b(),
-            if is_active_layer { 150 } else { 65 },
+    if let Some(bed) = cache.track_beds.get(layer_id) {
+        let (base_fill, border, _) = board_style_colors(layer.wood_plate_style.as_deref().unwrap_or("plywood"));
+        let with_alpha = |c: Color32, a: u8| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a);
+        super::track_bed::draw_track_bed(
+            painter,
+            rect,
+            camera,
+            bed,
+            with_alpha(base_fill, if is_active_layer { 150 } else { 65 }),
+            with_alpha(border, if is_active_layer { 230 } else { 110 }),
+            view_aabb,
         );
-        let w_scr = (72.0 * camera.zoom).max(6.0);
-        if let Some(p_indices) = cache.layer_piece_indices.get(layer_id) {
-            for &pi in p_indices {
-                let pg = &cache.pieces[pi];
-                if !aabb_intersects(
-                    (pg.min_x, pg.min_y, pg.max_x, pg.max_y),
-                    view_aabb.0,
-                    view_aabb.1,
-                    view_aabb.2,
-                    view_aabb.3,
-                ) {
-                    continue;
-                }
-                let p = &layout.pieces[pi];
-                let entry = find_entry(catalogs, &p.catalog_id);
-                if let Some(e) = entry {
-                    if e.kind == "turntable" {
-                        let outer_r = crate::turntables_3d::turntable_outer_radius(p, entry);
-                        let sc = camera.world_to_screen(rect, p.transform.x, p.transform.y);
-                        painter.circle_filled(sc, ((outer_r + 12.0) as f32) * camera.zoom, roadbed_col);
-                        continue;
-                    }
-                    if e.kind == "transfer-table" {
-                        let (lx0, lx1, ly0, ly1) = crate::turntables_3d::transfer_table_local_bounds(entry);
-                        let pad = 12.0;
-                        let spts = [
-                            Vec2 { x: lx0 - pad, y: ly0 - pad },
-                            Vec2 { x: lx1 + pad, y: ly0 - pad },
-                            Vec2 { x: lx1 + pad, y: ly1 + pad },
-                            Vec2 { x: lx0 - pad, y: ly1 + pad },
-                        ]
-                        .into_iter()
-                        .map(|lc| {
-                            let rp = rotate(lc, p.transform.rotation);
-                            camera.world_to_screen(rect, p.transform.x + rp.x, p.transform.y + rp.y)
-                        })
-                        .collect();
-                        painter.add(egui::Shape::convex_polygon(spts, roadbed_col, Stroke::NONE));
-                        continue;
-                    }
-                }
-                if p.connectors.len() < 2 {
-                    continue;
-                }
-                let p0 = camera.world_to_screen(rect, p.connectors[0].x, p.connectors[0].y);
-                let p1 = camera.world_to_screen(rect, p.connectors[1].x, p.connectors[1].y);
-                painter.line_segment([p0, p1], Stroke::new(w_scr, roadbed_col));
-            }
-        }
     }
 }
 

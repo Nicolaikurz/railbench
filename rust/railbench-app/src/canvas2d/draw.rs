@@ -188,7 +188,6 @@ pub fn draw_canvas_2d(
                 camera,
                 layout,
                 cache,
-                catalogs,
                 lid,
                 is_active_layer,
                 lcolor.as_deref(),

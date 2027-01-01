@@ -1,3 +1,4 @@
+use super::fan_zone::{Route, TrackGraph};
 use super::*;
 
 // ============================================================================
@@ -5,6 +6,7 @@ use super::*;
 //
 //  Track over track: clear height above the lower rail top vs. NEM 102 (HL4 / HL5).
 //  Track beside track: centre distance vs. NEM 112 (straight / curve, car group A).
+//  Tracks still diverging from a common turnout / crossing are exempt (see fan_zone.rs).
 //  3D objects vs. track: box of the model vs. NEM 102 profile widened by NEM 103.
 // ============================================================================
 
@@ -12,7 +14,8 @@ struct SampledPieceGeom {
     id: String,
     gauge: f64,
     has_catenary: bool,
-    min_radius: Option<f64>,
+    /// Curve radius of each branch (`None` = straight), e.g. 83363: main R 631, branch R 310.
+    branch_radii: Vec<Option<f64>>,
     /// Construction height below this track (bridge girder or layer plate), in mm.
     construction_below: f64,
     /// Longest car group allowed on this track (NEM 103 / 112), default A.
@@ -26,7 +29,7 @@ struct SampledPieceGeom {
     max_y: f64,
 }
 
-fn seg_seg_closest_points(
+pub(super) fn seg_seg_closest_points(
     ax: f64,
     ay: f64,
     bx: f64,
@@ -118,6 +121,119 @@ fn seg_seg_closest_points(
     )
 }
 
+/// A shortfall below this many millimetres counts as passed (required - actual < 0.5 mm).
+const NEM_TOLERANCE_MM: f64 = 0.5;
+
+/// True when the actual value misses the required one by more than the tolerance allows.
+fn violates(actual: f64, required: f64) -> bool {
+    required - actual >= NEM_TOLERANCE_MM - 1e-9
+}
+
+/// Curve radius of one branch of a piece, `None` when that branch is straight.
+fn branch_radius(p: &TrackPiece, entry: Option<&CatalogEntry>, idx: usize, count: usize, pts: &[Vec2]) -> Option<f64> {
+    let nominal = p.custom_radius.or_else(|| entry.and_then(|e| e.radius.or(e.branch_radius)));
+    let radius = if count < 2 {
+        nominal
+    } else {
+        // turnouts, crossings: straight branches have no radius
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        let len = (b.x - a.x).hypot(b.y - a.y).max(1e-9);
+        let straight = pts.iter().all(|q| ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)).abs() / len < 0.2);
+        match entry {
+            _ if straight => None,
+            Some(e) if e.radius.is_some() && e.kind.contains("turnout") => {
+                let (main, branch) = crate::catalog::curved_turnout_radii(e);
+                Some(if idx == 0 { main } else { branch })
+            }
+            Some(e) => e.branch_radius.or(nominal),
+            None => nominal,
+        }
+    };
+    radius.map(f64::abs).filter(|r| *r > 1.0)
+}
+
+/// One message per conflict: two tracks running too close side by side are reported once, at
+/// their worst point, no matter how many pieces (or branches of a turnout) are involved.
+fn merge_track_conflicts(
+    geoms: &[SampledPieceGeom],
+    conflicts: Vec<(usize, usize, ClearanceViolation)>,
+) -> Vec<ClearanceViolation> {
+    let index: HashMap<&str, usize> = geoms.iter().enumerate().map(|(i, g)| (g.id.as_str(), i)).collect();
+    let neighbours = |i: usize| geoms[i].connected_to.iter().filter_map(|id| index.get(id.as_str()).copied());
+    let mut by_pair: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    for (k, (i, j, _)) in conflicts.iter().enumerate() {
+        by_pair.entry((*i, *j)).or_default().push(k);
+    }
+    // Conflicts of the same or adjoining pieces. Pieces that only share a neighbour (the two legs
+    // of a turnout) belong together when the conflicts are at the same spot.
+    let related = |k: usize| -> Vec<usize> {
+        let (i, j, v) = &conflicts[k];
+        let reach = |p: usize| {
+            let mut near: HashMap<usize, bool> = HashMap::new(); // piece -> directly adjoining
+            for n in neighbours(p) {
+                for m in neighbours(n) {
+                    near.entry(m).or_insert(false);
+                }
+            }
+            near.extend(neighbours(p).map(|n| (n, true)));
+            near.insert(p, true);
+            near
+        };
+        let (near_i, near_j) = (reach(*i), reach(*j));
+        let mut out = Vec::new();
+        for (&p, &p_direct) in &near_i {
+            for (&q, &q_direct) in &near_j {
+                for &other in by_pair.get(&(p.min(q), p.max(q))).into_iter().flatten() {
+                    let o = &conflicts[other].2;
+                    let same_spot = (o.pos.x - v.pos.x).hypot(o.pos.y - v.pos.y) < 2.0 * o.required_mm.max(v.required_mm);
+                    if other != k && ((p_direct && q_direct) || same_spot) {
+                        out.push(other);
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    // Where one track crosses over another too low, only the height counts: the tracks are
+    // necessarily close to each other around that point.
+    let dropped: Vec<bool> = (0..conflicts.len())
+        .map(|k| {
+            let (i, _, v) = &conflicts[k];
+            v.kind == ClearanceKind::HorizontalCurve
+                && related(k).iter().any(|&o| {
+                    let o = &conflicts[o].2;
+                    o.kind == ClearanceKind::VerticalHeadroom
+                        && (o.pos.x - v.pos.x).hypot(o.pos.y - v.pos.y) < 12.0 * geoms[*i].gauge
+                })
+        })
+        .collect();
+
+    let shortfall = |k: usize| conflicts[k].2.required_mm - conflicts[k].2.actual_mm;
+    let mut seen = dropped;
+    let mut keep = vec![false; conflicts.len()];
+    for start in 0..conflicts.len() {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let (mut stack, mut worst) = (vec![start], start);
+        while let Some(k) = stack.pop() {
+            if shortfall(k) > shortfall(worst) + 1e-6 || (shortfall(k) > shortfall(worst) - 1e-6 && k < worst) {
+                worst = k;
+            }
+            for o in related(k) {
+                if !seen[o] && conflicts[o].2.kind == conflicts[k].2.kind {
+                    seen[o] = true;
+                    stack.push(o);
+                }
+            }
+        }
+        keep[worst] = true;
+    }
+    conflicts.into_iter().zip(keep).filter(|(_, k)| *k).map(|((_, _, v), _)| v).collect()
+}
+
 pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<ClearanceViolation> {
     let layers = layer_height_map(layout);
     // Per layer: (plate thickness, plate follows the track ("tight" trackbed)) for layers that
@@ -159,7 +275,9 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
         let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
         let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
 
-        for br in raw_branches {
+        let br_count = raw_branches.len();
+        let mut branch_radii = Vec::with_capacity(br_count);
+        for (br_idx, br) in raw_branches.into_iter().enumerate() {
             if br.len() < 2 {
                 continue;
             }
@@ -173,6 +291,7 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                 let t = k as f64 / n;
                 pts.push((pt.x, pt.y, e0 + (e1 - e0) * t));
             }
+            branch_radii.push(branch_radius(p, entry, br_idx, br_count, &br));
             branches.push(pts);
         }
         if !min_x.is_finite() {
@@ -185,10 +304,6 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                 connected_to.insert(ct.piece_id.clone());
             }
         }
-        let min_radius = p
-            .custom_radius
-            .or_else(|| entry.and_then(|e| e.radius.or(e.branch_radius)))
-            .map(|r| r.abs());
 
         // What sits below this track when it passes over another one: the bridge girder
         // (bridges_3d: stringers reach ~15 mm below the track base in H0) or the layer plate.
@@ -208,7 +323,7 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
             id: p.id.clone(),
             gauge,
             has_catenary: p.has_catenary == Some(true),
-            min_radius,
+            branch_radii,
             construction_below,
             car_group: CarGroup::of_piece(p),
             connected_to,
@@ -220,7 +335,16 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
         });
     }
 
-    let mut violations_map: HashMap<(String, String, u8), ClearanceViolation> = HashMap::new();
+    // (index of piece a, index of piece b, conflict)
+    let mut track_conflicts: Vec<(usize, usize, ClearanceViolation)> = Vec::new();
+    let transfer_tables: HashSet<&str> = layout
+        .pieces
+        .iter()
+        .filter(|p| find_entry(catalogs, &p.catalog_id).is_some_and(|e| e.kind == "transfer-table"))
+        .map(|p| p.id.as_str())
+        .collect();
+    // Only needed once two tracks come too close to each other
+    let graph: std::cell::OnceCell<TrackGraph> = std::cell::OnceCell::new();
 
     for i in 0..geoms.len() {
         for j in (i + 1)..geoms.len() {
@@ -229,39 +353,57 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
             if a.connected_to.contains(&b.id) || b.connected_to.contains(&a.id) {
                 continue;
             }
-            // Skip pairs sharing an immediate turnout/crossing junction neighbor (diverging branches naturally fan out)
-            if a.connected_to.iter().any(|n| b.connected_to.contains(n)) {
+            // The outlets of a transfer table are parallel by design. All other neighbours of a
+            // common piece (turnout, crossing, turntable) are judged by their fan zone below.
+            if a.connected_to.iter().any(|n| transfer_tables.contains(n.as_str()) && b.connected_to.contains(n)) {
                 continue;
             }
 
-            // NEM 112 minimum centre distance (car group A): straight value, or the curve table
-            // for the smaller ("inner") radius when at least one of the two pieces is curved.
+            // NEM 112 minimum centre distance: straight value, or the curve table for the smaller
+            // ("inner") radius when at least one of the two branches is curved. Every branch of a
+            // turnout counts with its own radius; where they overlap both are checked.
             let gauge = a.gauge.max(b.gauge);
-            let inner_radius = match (a.min_radius, b.min_radius) {
-                (Some(ra), Some(rb)) => Some(ra.min(rb)),
-                (r, None) | (None, r) => r,
-            }
-            .filter(|r| *r > 1.0);
             // both tracks must take the longer cars of either of them
             let group = a.car_group.max(b.car_group);
-            let req_h = inner_radius.map_or_else(|| nem112_straight(gauge), |r| nem112_curve(gauge, r, group));
+            let required = |ra: Option<f64>, rb: Option<f64>| {
+                let inner = match (ra, rb) {
+                    (Some(ra), Some(rb)) => Some(ra.min(rb)),
+                    (r, None) | (None, r) => r,
+                };
+                (inner.map_or_else(|| nem112_straight(gauge), |r| nem112_curve(gauge, r, group)), inner.is_some())
+            };
+            let max_req_h = a
+                .branch_radii
+                .iter()
+                .flat_map(|ra| b.branch_radii.iter().map(|rb| required(*ra, *rb).0))
+                .fold(0.0, f64::max);
             let prof = nem102_profile_for_gauge(gauge);
 
-            if a.max_x + req_h < b.min_x
-                || b.max_x + req_h < a.min_x
-                || a.max_y + req_h < b.min_y
-                || b.max_y + req_h < a.min_y
+            if a.max_x + max_req_h < b.min_x
+                || b.max_x + max_req_h < a.min_x
+                || a.max_y + max_req_h < b.min_y
+                || b.max_y + max_req_h < a.min_y
             {
                 continue;
             }
 
             // Vertical: (actual clear height, required, position)
             let mut worst_v: Option<(f64, f64, Vec2)> = None;
-            let mut worst_h: Option<(f64, f64, Vec2)> = None;
+            // Horizontal: (distance, required, position, in a curve), largest shortfall
+            let mut worst_h: Option<(f64, f64, Vec2, bool)> = None;
+            // Track connections between the two pieces, for the fan zone behind turnouts
+            let routes: std::cell::OnceCell<Vec<Route>> = std::cell::OnceCell::new();
+            let in_fan_zone = |pa: Vec2, pb: Vec2| {
+                routes
+                    .get_or_init(|| graph.get_or_init(|| TrackGraph::build(layout, catalogs)).routes(&a.id, &b.id, gauge))
+                    .iter()
+                    .any(|r| r.diverges_to(pa, pb, gauge))
+            };
 
-            for br_a in &a.branches {
+            for (br_a, ra) in a.branches.iter().zip(&a.branch_radii) {
                 for sa in br_a.windows(2) {
-                    for br_b in &b.branches {
+                    for (br_b, rb) in b.branches.iter().zip(&b.branch_radii) {
+                        let (req_h, curved) = required(*ra, *rb);
                         for sb in br_b.windows(2) {
                             let (dist2d, sc, tc, mid) = seg_seg_closest_points(
                                 sa[0].0, sa[0].1, sa[1].0, sa[1].1, sb[0].0, sb[0].1, sb[1].0,
@@ -273,6 +415,8 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                             let ea = sa[0].2 + (sa[1].2 - sa[0].2) * sc;
                             let eb = sb[0].2 + (sb[1].2 - sb[0].2) * tc;
                             let dz = (ea - eb).abs();
+                            let pa = Vec2 { x: sa[0].0 + (sa[1].0 - sa[0].0) * sc, y: sa[0].1 + (sa[1].1 - sa[0].1) * sc };
+                            let pb = Vec2 { x: sb[0].0 + (sb[1].0 - sb[0].0) * tc, y: sb[0].1 + (sb[1].1 - sb[0].1) * tc };
                             let (lower, upper) = if ea <= eb { (a, b) } else { (b, a) };
                             // NEM 102: clear height from the lower rail top to the underside of the
                             // structure carrying the upper track; HL5 + catenary construction height
@@ -286,16 +430,18 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
 
                             if dist2d < (a.gauge + b.gauge) * 0.55 {
                                 if dz >= 1.5
-                                    && clear < req_v
+                                    && violates(clear, req_v)
                                     && worst_v.is_none_or(|(cur, _, _)| clear < cur)
+                                    && !in_fan_zone(pa, pb)
                                 {
                                     worst_v = Some((clear, req_v, mid));
                                 }
                             } else if dz < (req_v + crate::vehicle_sim::RAIL_TOP_Y_MM) * 0.65
-                                && dist2d < req_h
-                                && worst_h.is_none_or(|(cur, _, _)| dist2d < cur)
+                                && violates(dist2d, req_h)
+                                && worst_h.is_none_or(|(d, r, _, _)| req_h - dist2d > r - d)
+                                && !in_fan_zone(pa, pb)
                             {
-                                worst_h = Some((dist2d, req_h, mid));
+                                worst_h = Some((dist2d, req_h, mid, curved));
                             }
                         }
                     }
@@ -303,9 +449,9 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
             }
 
             if let Some((actual_v, req_v, pos)) = worst_v {
-                let key = (a.id.clone(), b.id.clone(), 0);
-                violations_map.insert(
-                    key,
+                track_conflicts.push((
+                    i,
+                    j,
                     ClearanceViolation {
                         kind: ClearanceKind::VerticalHeadroom,
                         pos,
@@ -315,12 +461,12 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                         required_mm: req_v,
                         label: format!("NEM 102: Höhe {}", fmt_lt(actual_v.max(0.0), req_v)),
                     },
-                );
+                ));
             }
-            if let Some((actual_h, req_h_v, pos)) = worst_h {
-                let key = (a.id.clone(), b.id.clone(), 1);
-                violations_map.insert(
-                    key,
+            if let Some((actual_h, req_h_v, pos, curved)) = worst_h {
+                track_conflicts.push((
+                    i,
+                    j,
                     ClearanceViolation {
                         kind: ClearanceKind::HorizontalCurve,
                         pos,
@@ -328,20 +474,19 @@ pub fn check_nem_clearances(layout: &Layout, catalogs: &[Catalog]) -> Vec<Cleara
                         piece_b: b.id.clone(),
                         actual_mm: actual_h,
                         required_mm: req_h_v,
-                        label: if inner_radius.is_some() {
+                        label: if curved {
                             format!("NEM 112 ({}): {}", group.letter(), fmt_lt(actual_h, req_h_v))
                         } else {
                             format!("NEM 112: {}", fmt_lt(actual_h, req_h_v))
                         },
                     },
-                );
+                ));
             }
         }
     }
 
-    check_object_clearances(layout, &geoms, &mut violations_map);
-
-    let mut out: Vec<ClearanceViolation> = violations_map.into_values().collect();
+    let mut out = merge_track_conflicts(&geoms, track_conflicts);
+    check_object_clearances(layout, &geoms, &mut out);
     out.sort_by(|a, b| a.piece_a.cmp(&b.piece_a).then(a.piece_b.cmp(&b.piece_b)));
     out
 }
@@ -802,7 +947,7 @@ pub(super) fn segment_rect_distance(p0: Vec2, p1: Vec2, hw: f64, hd: f64) -> (f6
 fn check_object_clearances(
     layout: &Layout,
     geoms: &[SampledPieceGeom],
-    violations_map: &mut HashMap<(String, String, u8), ClearanceViolation>,
+    out: &mut Vec<ClearanceViolation>,
 ) {
     let Some(models) = layout.models.as_ref() else {
         return;
@@ -831,15 +976,13 @@ fn check_object_clearances(
 
         for g in geoms {
             let prof = nem102_profile_for_gauge(g.gauge);
-            // NEM 103 widening for curved pieces (turnouts: their diverging radius)
-            let e = g
-                .min_radius
-                .filter(|r| *r > 1.0)
-                .map_or(0.0, |r| nem103_widening(g.gauge, r, g.car_group));
+            // NEM 103 widening, for every branch with its own radius
+            let widening = |r: Option<f64>| r.map_or(0.0, |r| nem103_widening(g.gauge, r, g.car_group));
+            let max_e = g.branch_radii.iter().map(|r| widening(*r)).fold(0.0, f64::max);
             let catenary = g.has_catenary;
             let height = if catenary { prof.hl5 } else { prof.hl4 };
             // widest point of the profile = cheap pre-filter distance
-            let half_w = (prof.bl1 * 0.5 + e).max(prof.bl4 * 0.5);
+            let half_w = (prof.bl1 * 0.5 + max_e).max(prof.bl4 * 0.5);
 
             // Cheap reject: model's bounding circle vs. the track's bounding box
             if cx + reach + half_w < g.min_x
@@ -850,9 +993,10 @@ fn check_object_clearances(
                 continue;
             }
 
-            // Worst point of this track/model pair: (shortfall, actual, required, world pos)
-            let mut worst: Option<(f64, f64, f64, Vec2)> = None;
-            for br in &g.branches {
+            // Worst point of this track/model pair: (shortfall, actual, required, world pos, widening)
+            let mut worst: Option<(f64, f64, f64, Vec2, f64)> = None;
+            for (br, radius) in g.branches.iter().zip(&g.branch_radii) {
+                let e = widening(*radius);
                 for seg in br.windows(2) {
                     let (a, b) = (seg[0], seg[1]);
                     let (dist, t) = segment_rect_distance(to_local(a.0, a.1), to_local(b.0, b.1), hw, hd);
@@ -868,21 +1012,21 @@ fn check_object_clearances(
                     let Some(required) = nem102_max_half_width(&prof, catenary, e, z_bottom - so, z_top - so) else {
                         continue;
                     };
-                    if dist >= required {
+                    if !violates(dist, required) {
                         continue;
                     }
                     let shortfall = required - dist;
-                    if worst.is_none_or(|(cur, _, _, _)| shortfall > cur) {
+                    if worst.is_none_or(|(cur, ..)| shortfall > cur) {
                         let pos = Vec2 {
                             x: a.0 + (b.0 - a.0) * t,
                             y: a.1 + (b.1 - a.1) * t,
                         };
-                        worst = Some((shortfall, dist, required, pos));
+                        worst = Some((shortfall, dist, required, pos, e));
                     }
                 }
             }
 
-            if let Some((shortfall, actual, required, pos)) = worst {
+            if let Some((shortfall, actual, required, pos, e)) = worst {
                 if worst_overall.as_ref().is_none_or(|(cur, ..)| shortfall > *cur) {
                     worst_overall = Some((shortfall, g.id.clone(), actual, required, pos, e, g.car_group));
                 }
@@ -897,18 +1041,15 @@ fn check_object_clearances(
             } else {
                 "NEM 102".to_string()
             };
-            violations_map.insert(
-                (m.id.clone(), String::new(), 2),
-                ClearanceViolation {
-                    kind: ClearanceKind::ObjectClearance,
-                    pos,
-                    piece_a: track_id,
-                    piece_b: m.id.clone(),
-                    actual_mm: actual,
-                    required_mm: required,
-                    label: format!("{norm}: {name} {}", fmt_lt(actual, required)),
-                },
-            );
+            out.push(ClearanceViolation {
+                kind: ClearanceKind::ObjectClearance,
+                pos,
+                piece_a: track_id,
+                piece_b: m.id.clone(),
+                actual_mm: actual,
+                required_mm: required,
+                label: format!("{norm}: {name} {}", fmt_lt(actual, required)),
+            });
         }
     }
 }
