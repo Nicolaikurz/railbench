@@ -34,6 +34,8 @@ pub struct Canvas2DCache {
     pub(super) baseboards: Vec<CachedBaseboard2D>,
     pub(super) layer_plates_built: bool,
     pub(super) layer_plates: HashMap<String, Vec<CachedLayerPlate2D>>,
+    /// Merged trackbed boards of layers in "tight" mode.
+    pub(super) track_beds: HashMap<String, super::track_bed::TrackBed2D>,
     /// Object-type visibility for the current frame (set by `draw_canvas_2d`).
     pub type_vis: crate::object_types::ObjectTypeVisibility,
 }
@@ -57,7 +59,8 @@ pub(super) fn compute_layout_cache_sig(layout: &Layout, layout_version: u64) -> 
                     ^ (tf.rows as u64).rotate_left(29);
             }
             if let Some(ref mode) = l.wood_plate_mode {
-                bits ^= (mode.len() as u64).rotate_left(19);
+                // "table" and "tight" have the same length
+                bits ^= mode.bytes().fold(0_u64, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u64)).rotate_left(19);
             }
             if let Some(ref plates) = l.plates {
                 bits ^= (plates.len() as u64).rotate_left(11);
@@ -689,6 +692,7 @@ impl Canvas2DCache {
         }
         self.layer_plates_built = true;
         self.layer_plates.clear();
+        self.track_beds.clear();
 
         let Some(layers) = &layout.layers else {
             return;
@@ -750,6 +754,12 @@ impl Canvas2DCache {
             }
 
             let mode = layer.wood_plate_mode.as_deref().unwrap_or("none");
+            if mode == "tight" {
+                if let Some(indices) = self.layer_piece_indices.get(&layer.id) {
+                    let bed = super::track_bed::build_track_bed(layout, catalogs, &self.pieces, &self.piece_id_to_idx, indices);
+                    self.track_beds.insert(layer.id.clone(), bed);
+                }
+            }
             if mode == "table" && lh.abs() >= 1e-6 {
                 let thick = layer.wood_plate_thickness_mm.unwrap_or(12.0);
                 let style = layer

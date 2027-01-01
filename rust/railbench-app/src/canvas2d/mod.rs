@@ -626,6 +626,7 @@ use snapping::*;
 #[allow(unused_imports)]
 pub use snapping::{snap_selected_pieces};
 mod terrain_maps;
+mod track_bed;
 #[allow(unused_imports)]
 pub(crate) use terrain_maps::{
     build_ground_map_2d, build_heightfield_map_2d, build_mountain_map_2d, CachedGroundMap2D,
