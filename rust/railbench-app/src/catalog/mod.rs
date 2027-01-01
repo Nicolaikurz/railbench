@@ -191,12 +191,9 @@ pub fn is_illuminated_buffer_entry(entry: &CatalogEntry) -> bool {
         || contains_lit(&entry.description)
 }
 
-fn curved_turnout_connectors(entry: &CatalogEntry, dir: f64) -> Vec<Connector> {
+/// Radii of a curved turnout as it is drawn: (main curve, branch curve).
+pub(crate) fn curved_turnout_radii(entry: &CatalogEntry) -> (f64, f64) {
     let r1 = entry.radius.unwrap_or(360.0);
-    let a1 = entry.angle.unwrap_or(30.0);
-    let lead = entry.branch_length.unwrap_or_else(|| {
-        entry.branch_radius.filter(|&br| br > r1).map_or(0.0, |br| br - r1)
-    });
     let r2 = if entry.branch_length.is_some() {
         entry.branch_radius.unwrap_or(r1)
     } else if entry.branch_radius.is_some_and(|br| br > r1) {
@@ -204,6 +201,15 @@ fn curved_turnout_connectors(entry: &CatalogEntry, dir: f64) -> Vec<Connector> {
     } else {
         entry.branch_radius.unwrap_or(r1)
     };
+    (r1, r2)
+}
+
+fn curved_turnout_connectors(entry: &CatalogEntry, dir: f64) -> Vec<Connector> {
+    let (r1, r2) = curved_turnout_radii(entry);
+    let a1 = entry.angle.unwrap_or(30.0);
+    let lead = entry.branch_length.unwrap_or_else(|| {
+        entry.branch_radius.filter(|&br| br > r1).map_or(0.0, |br| br - r1)
+    });
     let a2 = entry.branch_angle.unwrap_or(30.0);
     let rad1 = deg2rad(a1);
     let rad2 = deg2rad(a2);
